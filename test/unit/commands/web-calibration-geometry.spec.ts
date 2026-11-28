@@ -410,6 +410,11 @@ describe('web calibration overlay', () => {
   for (const [title, keyboard, expectedY] of [
     ['centers the taps above a docked keyboard', {x: 0, y: 450, width: 400, height: 200}, 250],
     ['keeps the taps at the center when no keyboard is shown', null, 350],
+    [
+      'keeps the taps at the center when the keyboard is below the webview',
+      {x: 0, y: 700, width: 400, height: 100},
+      350,
+    ],
   ] as const) {
     it(title, async () => {
       const driver = new XCUITestDriver({} as any);
