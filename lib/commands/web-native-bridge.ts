@@ -37,6 +37,7 @@ const CALIBRATION_TAP_READBACK_INTERVAL_MS = 100;
 // state across the several `execute_script` round trips a calibration takes.
 const CALIBRATION_OVERLAY_MARKER = '__appiumCalibrationOverlay';
 const CALIBRATION_TAPS_MARKER = '__appiumCalibrationTaps';
+const CALIBRATION_FOCUS_GUARD_MARKER = '__appiumCalibrationFocusGuard';
 
 // Injects a temporary, full-viewport, click-capturing overlay into the
 // current DOM. This is what lets calibration be fitted against whatever
@@ -65,6 +66,9 @@ const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
   if (window.${CALIBRATION_OVERLAY_MARKER}) {
     window.${CALIBRATION_OVERLAY_MARKER}.remove();
   }
+  if (window.${CALIBRATION_FOCUS_GUARD_MARKER}) {
+    window.removeEventListener('mousedown', window.${CALIBRATION_FOCUS_GUARD_MARKER}, true);
+  }
   var overlay = document.createElement('iframe');
   overlay.setAttribute('aria-hidden', 'true');
   overlay.tabIndex = -1;
@@ -75,9 +79,11 @@ const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
   document.documentElement.appendChild(overlay);
   var taps = window.${CALIBRATION_TAPS_MARKER};
   // Keep focus where it is, so calibration doesn't blur an active input and dismiss the keyboard.
-  overlay.contentDocument.addEventListener('mousedown', function (e) {
-    e.preventDefault();
-  }, true);
+  // Guard the page too: a tap can hit it before the new overlay becomes hit-testable.
+  var keepFocus = function (e) { e.preventDefault(); };
+  window.${CALIBRATION_FOCUS_GUARD_MARKER} = keepFocus;
+  window.addEventListener('mousedown', keepFocus, true);
+  overlay.contentDocument.addEventListener('mousedown', keepFocus, true);
   overlay.contentDocument.addEventListener('click', function (e) {
     // Match the parent-page client coordinates used by element geometry atoms.
     // A fixed iframe can move relative to that viewport when Safari zooms/pans.
@@ -88,6 +94,10 @@ const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
 })();`;
 
 const REMOVE_CALIBRATION_OVERLAY_SCRIPT = `(function () {
+  if (window.${CALIBRATION_FOCUS_GUARD_MARKER}) {
+    window.removeEventListener('mousedown', window.${CALIBRATION_FOCUS_GUARD_MARKER}, true);
+    delete window.${CALIBRATION_FOCUS_GUARD_MARKER};
+  }
   if (window.${CALIBRATION_OVERLAY_MARKER}) {
     window.${CALIBRATION_OVERLAY_MARKER}.remove();
     delete window.${CALIBRATION_OVERLAY_MARKER};
@@ -419,14 +429,14 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
   await retryInterval(CALIBRATION_RETRIES, CALIBRATION_RETRY_INTERVAL_MS, async () => {
     const rect = await findWebviewRect.call(this);
     const centerX = rect.x + rect.width / 2;
-    const centerY = rect.y + rect.height / 2;
+    const anchorY = await getCalibrationAnchorY.call(this, rect);
 
     await this.waitForAtom(this.remote.execute(INJECT_CALIBRATION_OVERLAY_SCRIPT));
     try {
       const samples: CalibrationSample[] = [];
       for (const [i, sign] of [-1, 1].entries()) {
         const nativeX = centerX + sign * CALIBRATION_TAP_DELTA_PX;
-        const nativeY = centerY + sign * CALIBRATION_TAP_DELTA_PX;
+        const nativeY = anchorY + sign * CALIBRATION_TAP_DELTA_PX;
         await this.mobileTap(nativeX, nativeY);
         // Correlate by index rather than trusting "the last entry in the
         // array" to be this tap's: WDA's tap response can resolve before the
@@ -480,6 +490,28 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
     }
   });
   return entry as CalibrationCacheEntry;
+}
+
+/**
+ * Returns the native Y to calibrate around: the webview's center, or the center of the area
+ * above a docked keyboard (the keyboard and its toolbars would swallow the taps otherwise).
+ */
+async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<number> {
+  const centerY = rect.y + rect.height / 2;
+  try {
+    const keyboards = await withoutImplicitWait(this, () =>
+      this.findNativeElementOrElements('class name', 'XCUIElementTypeKeyboard', true),
+    );
+    if (!keyboards.length) {
+      return centerY;
+    }
+    const kb = (await this.proxyCommand(`/element/${util.unwrapElement(keyboards[0])}/rect`, 'GET')) as Rect;
+    const isDocked = kb.y + kb.height >= rect.y + rect.height - 1;
+    return isDocked && kb.y > rect.y ? rect.y + (kb.y - rect.y) / 2 : centerY;
+  } catch (err) {
+    this.log.debug(`Could not look up the keyboard, calibrating at the center: ${toErrorMessage(err)}`);
+    return centerY;
+  }
 }
 
 /** Result of {@linkcode READ_FRAME_CHAIN_OFFSET_SCRIPT}. */

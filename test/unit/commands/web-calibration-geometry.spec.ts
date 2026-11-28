@@ -268,7 +268,7 @@ describe('web calibration zoom', () => {
         };
         // A fixed overlay may have a nonzero client rect after visual-viewport panning.
         const overlayRect = {left: -15, top: -80};
-        const page: any = {};
+        const page: any = {addEventListener() {}, removeEventListener() {}};
         let onClick!: (event: {clientX: number; clientY: number}) => void;
         const overlay = {
           style: {},
@@ -331,7 +331,7 @@ describe('web calibration zoom', () => {
 });
 
 describe('web calibration overlay', () => {
-  it('attaches to the root element so a shadow root on body cannot hide it', async () => {
+  it('attaches to the root element and guards page focus while it is up', async () => {
     const driver = new XCUITestDriver({} as any);
     driver.curContext = 'WEBVIEW_shadow';
     const rect = {x: 20, y: 50, width: 400, height: 600};
@@ -347,7 +347,13 @@ describe('web calibration overlay', () => {
       visualViewportOffsetTop: 0,
       visualViewportScale: 1,
     };
-    const page: any = {};
+    const guards: {added: unknown[]; removed: unknown[]} = {added: [], removed: []};
+    const page: any = {
+      addEventListener: (name: string, fn: unknown, capture: boolean) =>
+        capture && name === 'mousedown' && guards.added.push(fn),
+      removeEventListener: (name: string, fn: unknown, capture: boolean) =>
+        capture && name === 'mousedown' && guards.removed.push(fn),
+    };
     let onClick!: (event: {clientX: number; clientY: number}) => void;
     let parent: unknown;
     const overlay = {
@@ -382,6 +388,10 @@ describe('web calibration overlay', () => {
             runInNewContext(script, {window: page, document});
             return;
           }
+          if (script.includes('delete window.__appiumCalibrationOverlay')) {
+            runInNewContext(script, {window: page});
+            return;
+          }
           if (script.includes('return window.__appiumCalibrationTaps')) {
             return page.__appiumCalibrationTaps;
           }
@@ -391,8 +401,87 @@ describe('web calibration overlay', () => {
 
       assert.deepEqual(await driver.translateWebCoords(100, 100), {x: 120, y: 150});
       assert.equal(parent, documentElement);
+      assert.equal(guards.added.length, 1);
+      assert.deepEqual(guards.removed, guards.added);
     } finally {
       sandbox.restore();
     }
   });
+  for (const [title, keyboard, expectedY] of [
+    ['centers the taps above a docked keyboard', {x: 0, y: 450, width: 400, height: 200}, 250],
+    ['keeps the taps at the center when no keyboard is shown', null, 350],
+  ] as const) {
+    it(title, async () => {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = 'WEBVIEW_keyboard';
+      const rect = {x: 0, y: 50, width: 400, height: 600};
+      const state = {
+        innerWidth: 400,
+        innerHeight: 600,
+        outerWidth: 400,
+        outerHeight: 600,
+        isScrolledToTop: true,
+        visualViewportWidth: 400,
+        visualViewportHeight: 600,
+        visualViewportOffsetLeft: 0,
+        visualViewportOffsetTop: 0,
+        visualViewportScale: 1,
+      };
+      const page: any = {addEventListener() {}, removeEventListener() {}};
+      let onClick!: (event: {clientX: number; clientY: number}) => void;
+      const overlay = {
+        style: {},
+        setAttribute() {},
+        remove() {},
+        getBoundingClientRect: () => ({left: 0, top: 0}),
+        contentDocument: {
+          addEventListener: (_name: string, listener: typeof onClick) => {
+            onClick = listener;
+          },
+        },
+      };
+      const document = {createElement: () => overlay, documentElement: {appendChild() {}}};
+      const taps: number[] = [];
+      const sandbox = sinon.createSandbox();
+      try {
+        sandbox.stub(driver, 'waitForAtom').callsFake(async (p: any) => await p);
+        sandbox
+          .stub(driver, 'findNativeElementOrElements')
+          .callsFake((async (_by: string, value: string) =>
+            value === 'XCUIElementTypeKeyboard'
+              ? keyboard
+                ? [{'element-6066-11e4-a52e-4f735466cecf': 'keyboard'}]
+                : []
+              : {'element-6066-11e4-a52e-4f735466cecf': 'webview'}) as any);
+        sandbox
+          .stub(driver, 'proxyCommand')
+          .callsFake(async (path: string) =>
+            path.includes('/keyboard/') ? keyboard : path.endsWith('/rect') ? rect : {},
+          );
+        sandbox.stub(driver, 'mobileTap').callsFake(async (x: number, y: number) => {
+          taps.push(y);
+          onClick({clientX: x - rect.x, clientY: y - rect.y});
+        });
+        driver._remote = {
+          executeAtom: async () => true,
+          execute: async (script: string) => {
+            if (script.includes('createElement')) {
+              runInNewContext(script, {window: page, document});
+              return;
+            }
+            if (script.includes('return window.__appiumCalibrationTaps')) {
+              return page.__appiumCalibrationTaps;
+            }
+            return state;
+          },
+        } as any;
+
+        await driver.translateWebCoords(100, 100);
+
+        assert.deepEqual(taps, [expectedY - 7, expectedY + 7]);
+      } finally {
+        sandbox.restore();
+      }
+    });
+  }
 });
