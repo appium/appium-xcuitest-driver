@@ -1,3 +1,9 @@
+## [13.8.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.4...v13.8.5) (2026-11-30)
+
+### Bug Fixes
+
+* keep the keyboard open during native web tap calibration ([#3169](https://github.com/appium/appium-xcuitest-driver/issues/3169)) ([0cf3f3f](https://github.com/appium/appium-xcuitest-driver/commit/0cf3f3f303ca7a1b803cd3d4175b9562b5210906))
+
 ## [13.8.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.3...v13.8.4) (2026-11-28)
 
 ### Bug Fixes
