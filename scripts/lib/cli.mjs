@@ -60,28 +60,34 @@ export function exitWithError(message) {
  */
 export function parseCli(spec, argv = process.argv.slice(2)) {
   const options = spec.options ?? [];
-  exitOnMetaFlag(spec, argv);
+  exitOnMetaFlag(spec, findMetaFlags(argv));
   /** @type {Record<string, any>} */
   let values;
   try {
     ({values} = parseArgs({
       args: argv,
-      options: Object.fromEntries(
-        options.map((o) => [
-          o.name,
-          {
-            type: o.arg ? 'string' : 'boolean',
-            ...(o.short ? {short: o.short} : {}),
-            ...(o.multiple ? {multiple: true} : {}),
-          },
-        ]),
-      ),
+      options: {
+        // Registered so grouped short flags like `-hi value` parse; handled right below
+        help: {type: 'boolean', short: 'h'},
+        ...(spec.version ? {version: {type: 'boolean', short: 'V'}} : {}),
+        ...Object.fromEntries(
+          options.map((o) => [
+            o.name,
+            {
+              type: o.arg ? 'string' : 'boolean',
+              ...(o.short ? {short: o.short} : {}),
+              ...(o.multiple ? {multiple: true} : {}),
+            },
+          ]),
+        ),
+      },
       strict: true,
       allowPositionals: false,
     }));
   } catch (err) {
     return exitWithError(toMessage(err));
   }
+  exitOnMetaFlag(spec, values);
 
   /** @type {Record<string, any>} */
   const result = {};
@@ -121,7 +127,7 @@ export function parseCliCommand(spec, argv = process.argv.slice(2)) {
     process.exit(1);
   }
   if (first.startsWith('-')) {
-    exitOnMetaFlag(spec, [first]);
+    exitOnMetaFlag(spec, findMetaFlags([first]));
     return exitWithError(`unknown option '${first}'`);
   }
   if (first === 'help') {
@@ -152,20 +158,33 @@ function getCommandSpec(spec, command) {
 }
 
 /**
- * Prints help/version and exits if the arguments contain `-h`/`--help` or `-V`/`--version`,
- * so they work regardless of any other (possibly invalid) arguments.
+ * Detects standalone `-h`/`--help` and `-V`/`--version`, so they work regardless of
+ * any other (possibly invalid) arguments.
  *
- * @param {CliSpec | CliCommandsSpec} spec
  * @param {string[]} argv
+ * @returns {{help: boolean, version: boolean}}
  */
-function exitOnMetaFlag(spec, argv) {
+function findMetaFlags(argv) {
   const end = argv.indexOf('--');
   const args = end === -1 ? argv : argv.slice(0, end);
-  if (args.includes('-h') || args.includes('--help')) {
+  return {
+    help: args.includes('-h') || args.includes('--help'),
+    version: args.includes('-V') || args.includes('--version'),
+  };
+}
+
+/**
+ * Prints help/version and exits if the respective flag is set.
+ *
+ * @param {CliSpec | CliCommandsSpec} spec
+ * @param {{help?: boolean, version?: boolean}} flags
+ */
+function exitOnMetaFlag(spec, flags) {
+  if (flags.help) {
     process.stdout.write(renderHelp(spec));
     process.exit(0);
   }
-  if (spec.version && (args.includes('-V') || args.includes('--version'))) {
+  if (spec.version && flags.version) {
     process.stdout.write(`${spec.version}\n`);
     process.exit(0);
   }

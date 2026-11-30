@@ -116,6 +116,14 @@ describe('scripts/lib/cli', () => {
       assert.match(help, /EXAMPLES: foo\n$/);
     });
 
+    it('prints help for grouped short flags', () => {
+      assert.throws(
+        () => parseCli(spec, ['-ho', 'out']),
+        (err: ExitError) => err.code === 0,
+      );
+      assert.match(stdout.join(''), /^Usage: tool/);
+    });
+
     it('prints the version', () => {
       assert.throws(
         () => parseCli({...spec, version: '1.2.3'}, ['-V']),
