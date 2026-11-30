@@ -24,6 +24,8 @@ declare module '../driver.js' {
 const CALIBRATION_TAP_DELTA_PX = 7;
 const CALIBRATION_RETRIES = 6;
 const CALIBRATION_RETRY_INTERVAL_MS = 500;
+// How many times nativeWebTap re-measures an element if the viewport shifts under it.
+const NATIVE_TAP_MAX_MEASURE_ATTEMPTS = 3;
 
 // A native tap resolves once WDA has dispatched the touch, which can race
 // the webview's own JS click handler recording it; poll briefly rather than
@@ -35,6 +37,7 @@ const CALIBRATION_TAP_READBACK_INTERVAL_MS = 100;
 // state across the several `execute_script` round trips a calibration takes.
 const CALIBRATION_OVERLAY_MARKER = '__appiumCalibrationOverlay';
 const CALIBRATION_TAPS_MARKER = '__appiumCalibrationTaps';
+const CALIBRATION_FOCUS_GUARD_MARKER = '__appiumCalibrationFocusGuard';
 
 // Injects a temporary, full-viewport, click-capturing overlay into the
 // current DOM. This is what lets calibration be fitted against whatever
@@ -63,6 +66,9 @@ const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
   if (window.${CALIBRATION_OVERLAY_MARKER}) {
     window.${CALIBRATION_OVERLAY_MARKER}.remove();
   }
+  if (window.${CALIBRATION_FOCUS_GUARD_MARKER}) {
+    window.removeEventListener('mousedown', window.${CALIBRATION_FOCUS_GUARD_MARKER}, true);
+  }
   var overlay = document.createElement('iframe');
   overlay.setAttribute('aria-hidden', 'true');
   overlay.tabIndex = -1;
@@ -72,6 +78,12 @@ const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
   // Not body: a shadow root on body hides its light DOM children.
   document.documentElement.appendChild(overlay);
   var taps = window.${CALIBRATION_TAPS_MARKER};
+  // Keep focus where it is, so calibration doesn't blur an active input and dismiss the keyboard.
+  // Guard the page too: a tap can hit it before the new overlay becomes hit-testable.
+  var keepFocus = function (e) { e.preventDefault(); };
+  window.${CALIBRATION_FOCUS_GUARD_MARKER} = keepFocus;
+  window.addEventListener('mousedown', keepFocus, true);
+  overlay.contentDocument.addEventListener('mousedown', keepFocus, true);
   overlay.contentDocument.addEventListener('click', function (e) {
     // Match the parent-page client coordinates used by element geometry atoms.
     // A fixed iframe can move relative to that viewport when Safari zooms/pans.
@@ -82,6 +94,10 @@ const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
 })();`;
 
 const REMOVE_CALIBRATION_OVERLAY_SCRIPT = `(function () {
+  if (window.${CALIBRATION_FOCUS_GUARD_MARKER}) {
+    window.removeEventListener('mousedown', window.${CALIBRATION_FOCUS_GUARD_MARKER}, true);
+    delete window.${CALIBRATION_FOCUS_GUARD_MARKER};
+  }
   if (window.${CALIBRATION_OVERLAY_MARKER}) {
     window.${CALIBRATION_OVERLAY_MARKER}.remove();
     delete window.${CALIBRATION_OVERLAY_MARKER};
@@ -242,9 +258,10 @@ export function fitAffineTransform(samples: readonly CalibrationSample[]): Calib
  * Pure and driver-independent so it can be unit tested directly.
  */
 export function viewportSignature(state: ViewportState): string {
+  // Offsets are rounded: Safari reports sub-pixel jitter (e.g. -0.34 vs 0) that doesn't affect taps.
   const vv =
     `${state.visualViewportWidth}x${state.visualViewportHeight}` +
-    `@${state.visualViewportOffsetLeft},${state.visualViewportOffsetTop}x${state.visualViewportScale}`;
+    `@${Math.round(state.visualViewportOffsetLeft)},${Math.round(state.visualViewportOffsetTop)}x${state.visualViewportScale}`;
   return `${state.orientation}:${state.innerWidth}x${state.innerHeight}:${state.isScrolledToTop ? 'top' : 'scrolled'}:${vv}`;
 }
 
@@ -277,14 +294,26 @@ export async function nativeWebTap(this: XCUITestDriver, el: Element | string): 
   }
   this.log.warn('Unable to do simple native web tap. Attempting to convert coordinates');
 
-  // Keep these atom requests sequential. Concurrent requests can leave one
-  // response unresolved through the real-device Safari Web Inspector transport,
-  // timing out before calibration or a native tap can run (also inside iframes).
-  const size = (await this.executeAtom('get_size', [atomsElement])) as Size;
-  const coordinates = (await this.executeAtom('get_top_left_coordinates', [atomsElement])) as Position;
-  const {width, height} = size;
-  const {x, y} = coordinates;
-  await this.clickWebCoords(x + width / 2, y + height / 2);
+  // Calibrate first, as calibration can change the viewport; re-measure if it moves again.
+  for (let attempt = 1; attempt <= NATIVE_TAP_MAX_MEASURE_ATTEMPTS; attempt++) {
+    const {signature, data} = await getOrCreateWebviewCalibration.call(this);
+    const center = await measureElementCenter.call(this, atomsElement);
+    const currentSignature = await withoutImplicitWait(this, () => computeViewportSignature.call(this));
+    if (currentSignature === signature) {
+      const {x, y} = await applyCalibration.call(this, data, center.x, center.y);
+      await this.mobileTap(x, y);
+      return;
+    }
+    this.log.debug(
+      `The viewport changed while measuring the element (attempt ${attempt}/${NATIVE_TAP_MAX_MEASURE_ATTEMPTS}): ` +
+        `'${signature}' -> '${currentSignature}'`,
+    );
+  }
+  throw new Error(
+    `Cannot tap the web element: the page viewport kept changing while measuring it ` +
+      `(${NATIVE_TAP_MAX_MEASURE_ATTEMPTS} attempts). Wait for the page to settle ` +
+      `(e.g. keyboard or toolbar animations) or hide the keyboard, then retry.`,
+  );
 }
 
 /**
@@ -306,30 +335,8 @@ export async function nativeWebTap(this: XCUITestDriver, el: Element | string): 
 export async function translateWebCoords(this: XCUITestDriver, x: number, y: number): Promise<Position> {
   this.log.debug(`Translating web coordinates (${JSON.stringify({x, y})}) to native coordinates`);
 
-  const [{offsetX, offsetY, pixelRatioX, pixelRatioY}, frameOffset] = await Promise.all([
-    getOrCreateWebviewCalibration.call(this),
-    getFrameChainOffset.call(this),
-  ]);
-  if (frameOffset.crossOrigin) {
-    throw new Error(
-      'Cannot translate coordinates for the current frame: it (or one of its ancestor frames) has a ' +
-        "different origin than the top-level page. Safari's remote debugger cannot determine a cross-origin " +
-        "frame's position, which is required to compute where to tap. Switch back to the top-level frame " +
-        'or a same-origin ancestor before tapping elements here.',
-    );
-  }
-  const frameX = x + frameOffset.offsetX;
-  const frameY = y + frameOffset.offsetY;
-
-  // Calibration already measures the CSS-to-native scale, including viewport zoom.
-  // Inner/outer window dimensions cannot determine whether that fitted scale applies.
-  const newCoords = {
-    x: offsetX + frameX * pixelRatioX,
-    y: offsetY + frameY * pixelRatioY,
-  };
-
-  this.log.debug(`Converted web coords ${JSON.stringify({x, y})} into real coords ${JSON.stringify(newCoords)}`);
-  return newCoords;
+  const {data} = await getOrCreateWebviewCalibration.call(this);
+  return await applyCalibration.call(this, data, x, y);
 }
 
 /**
@@ -350,7 +357,7 @@ export async function translateWebCoords(this: XCUITestDriver, x: number, y: num
 export async function mobileCalibrateWebToRealCoordinatesTranslation(this: XCUITestDriver): Promise<CalibrationData> {
   requireWebContext(this, 'This API can only be called from a web context');
 
-  const result = await getOrCreateWebviewCalibration.call(this, true);
+  const {data: result} = await getOrCreateWebviewCalibration.call(this, true);
   return {
     ...result,
     offsetX: Math.round(result.offsetX),
@@ -422,14 +429,14 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
   await retryInterval(CALIBRATION_RETRIES, CALIBRATION_RETRY_INTERVAL_MS, async () => {
     const rect = await findWebviewRect.call(this);
     const centerX = rect.x + rect.width / 2;
-    const centerY = rect.y + rect.height / 2;
+    const anchorY = await getCalibrationAnchorY.call(this, rect);
 
     await this.waitForAtom(this.remote.execute(INJECT_CALIBRATION_OVERLAY_SCRIPT));
     try {
       const samples: CalibrationSample[] = [];
       for (const [i, sign] of [-1, 1].entries()) {
         const nativeX = centerX + sign * CALIBRATION_TAP_DELTA_PX;
-        const nativeY = centerY + sign * CALIBRATION_TAP_DELTA_PX;
+        const nativeY = anchorY + sign * CALIBRATION_TAP_DELTA_PX;
         await this.mobileTap(nativeX, nativeY);
         // Correlate by index rather than trusting "the last entry in the
         // array" to be this tap's: WDA's tap response can resolve before the
@@ -485,6 +492,29 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
   return entry as CalibrationCacheEntry;
 }
 
+/**
+ * Returns the native Y to calibrate around: the webview's center, or the center of the part
+ * above a docked keyboard that overlaps it (the keyboard and its toolbars would swallow the taps otherwise).
+ */
+async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<number> {
+  const centerY = rect.y + rect.height / 2;
+  try {
+    const keyboards = await withoutImplicitWait(this, () =>
+      this.findNativeElementOrElements('class name', 'XCUIElementTypeKeyboard', true),
+    );
+    if (!keyboards.length) {
+      return centerY;
+    }
+    const kb = (await this.proxyCommand(`/element/${util.unwrapElement(keyboards[0])}/rect`, 'GET')) as Rect;
+    const bottom = rect.y + rect.height;
+    const coversWebview = kb.y > rect.y && kb.y < bottom && kb.y + kb.height >= bottom - 1;
+    return coversWebview ? rect.y + (kb.y - rect.y) / 2 : centerY;
+  } catch (err) {
+    this.log.debug(`Could not look up the keyboard, calibrating at the center: ${toErrorMessage(err)}`);
+    return centerY;
+  }
+}
+
 /** Result of {@linkcode READ_FRAME_CHAIN_OFFSET_SCRIPT}. */
 type FrameChainOffset = {crossOrigin: true} | {crossOrigin: false; offsetX: number; offsetY: number};
 
@@ -501,6 +531,53 @@ async function getFrameChainOffset(this: XCUITestDriver): Promise<FrameChainOffs
 }
 
 /**
+ * Returns the center of a web element in web (client) coordinates.
+ * The atom requests are sequential: concurrent ones can leave a response
+ * unresolved on the real-device Web Inspector transport (also inside iframes).
+ */
+async function measureElementCenter(this: XCUITestDriver, atomsElement: AtomsElement): Promise<Position> {
+  const size = (await this.executeAtom('get_size', [atomsElement])) as Size;
+  const {x, y} = (await this.executeAtom('get_top_left_coordinates', [atomsElement])) as Position;
+  return {x: x + size.width / 2, y: y + size.height / 2};
+}
+
+/**
+ * Applies a fitted calibration to web coordinates, first shifting them by the
+ * current sub-frame's offset (see {@linkcode getFrameChainOffset}), if any.
+ *
+ * @throws {Error} If the current frame (or one of its ancestors) has a different
+ *   origin than the top-level page
+ */
+async function applyCalibration(
+  this: XCUITestDriver,
+  {offsetX, offsetY, pixelRatioX, pixelRatioY}: CalibrationData,
+  x: number,
+  y: number,
+): Promise<Position> {
+  const frameOffset = await getFrameChainOffset.call(this);
+  if (frameOffset.crossOrigin) {
+    throw new Error(
+      'Cannot translate coordinates for the current frame: it (or one of its ancestor frames) has a ' +
+        "different origin than the top-level page. Safari's remote debugger cannot determine a cross-origin " +
+        "frame's position, which is required to compute where to tap. Switch back to the top-level frame " +
+        'or a same-origin ancestor before tapping elements here.',
+    );
+  }
+  const frameX = x + frameOffset.offsetX;
+  const frameY = y + frameOffset.offsetY;
+
+  // Calibration already measures the CSS-to-native scale, including viewport zoom.
+  // Inner/outer window dimensions cannot determine whether that fitted scale applies.
+  const newCoords = {
+    x: offsetX + frameX * pixelRatioX,
+    y: offsetY + frameY * pixelRatioY,
+  };
+
+  this.log.debug(`Converted web coords ${JSON.stringify({x, y})} into real coords ${JSON.stringify(newCoords)}`);
+  return newCoords;
+}
+
+/**
  * Returns a cached web-to-native calibration transform if the webview's
  * orientation/size/scroll state hasn't changed since it was fitted,
  * otherwise transparently (re)calibrates. This is what makes calibration
@@ -508,18 +585,18 @@ async function getFrameChainOffset(this: XCUITestDriver): Promise<FrameChainOffs
  *
  * @param force - Recalibrate unconditionally, ignoring any cached entry
  */
-async function getOrCreateWebviewCalibration(this: XCUITestDriver, force = false): Promise<CalibrationData> {
+async function getOrCreateWebviewCalibration(this: XCUITestDriver, force = false): Promise<CalibrationCacheEntry> {
   return await withoutImplicitWait(this, async () => {
     if (!force) {
       const signature = await computeViewportSignature.call(this);
       if (this._webviewCalibrationCache?.signature === signature) {
         this.log.debug(`Reusing cached web-to-native calibration for signature '${signature}'`);
-        return this._webviewCalibrationCache.data;
+        return this._webviewCalibrationCache;
       }
     }
     this.log.debug('Fitting a new web-to-native coordinates calibration');
     this._webviewCalibrationCache = await performCalibration.call(this);
-    return this._webviewCalibrationCache.data;
+    return this._webviewCalibrationCache;
   });
 }
 
