@@ -203,6 +203,7 @@ async function prepareRootDir(outdir) {
 }
 
 async function main() {
+  /** @type {DownloadOptions} */
   const options = parseCli({
     name: 'appium driver run xcuitest download-wda',
     description: 'Download a prebuilt WebDriverAgentRunner for iOS/tvOS/watchOS real devices or simulators',
@@ -245,7 +246,7 @@ EXAMPLES:
   });
 
   await getWDAPrebuiltPackage({
-    .../** @type {any} */ (options),
+    ...options,
     kind: options.kind ?? WDA_KIND_REAL,
   });
 }

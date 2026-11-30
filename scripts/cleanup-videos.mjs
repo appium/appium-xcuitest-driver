@@ -134,6 +134,7 @@ function filterAttachmentUuids(names) {
 
 async function main() {
   const cleanup = new CleanupVideos();
+  /** @type {CleanupVideosOpts} */
   const options = parseCli({
     name: 'appium driver run xcuitest cleanup-videos',
     description:
@@ -143,7 +144,7 @@ async function main() {
       {name: 'dry-run', description: 'list UUIDs only; do not delete', default: false},
     ],
   });
-  await cleanup.run(/** @type {any} */ (options));
+  await cleanup.run(options);
 }
 
 await main();

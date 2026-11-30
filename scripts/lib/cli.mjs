@@ -51,46 +51,36 @@ export function exitWithError(message) {
 /**
  * Parses command line arguments according to the spec.
  * Handles `--help`/`--version`, required options, defaults, choices and value coercion.
+ * Note: like `util.parseArgs`, a value starting with `-` must be given as `--option=-value`.
  *
+ * @template {Record<string, any>} [T=Record<string, any>] Shape of the result, declared by the caller
  * @param {CliSpec} spec
  * @param {string[]} [argv] Arguments without the node binary and script path
- * @returns {Record<string, any>} Parsed values keyed by camelCased option name
+ * @returns {T} Parsed values keyed by camelCased option name
  */
 export function parseCli(spec, argv = process.argv.slice(2)) {
   const options = spec.options ?? [];
+  exitOnMetaFlag(spec, argv);
   /** @type {Record<string, any>} */
   let values;
   try {
     ({values} = parseArgs({
       args: argv,
-      options: {
-        help: {type: 'boolean', short: 'h'},
-        ...(spec.version ? {version: {type: 'boolean', short: 'V'}} : {}),
-        ...Object.fromEntries(
-          options.map((o) => [
-            o.name,
-            {
-              type: o.arg ? 'string' : 'boolean',
-              ...(o.short ? {short: o.short} : {}),
-              ...(o.multiple ? {multiple: true} : {}),
-            },
-          ]),
-        ),
-      },
+      options: Object.fromEntries(
+        options.map((o) => [
+          o.name,
+          {
+            type: o.arg ? 'string' : 'boolean',
+            ...(o.short ? {short: o.short} : {}),
+            ...(o.multiple ? {multiple: true} : {}),
+          },
+        ]),
+      ),
       strict: true,
       allowPositionals: false,
     }));
   } catch (err) {
     return exitWithError(toMessage(err));
-  }
-
-  if (values.help) {
-    process.stdout.write(renderHelp(spec));
-    process.exit(0);
-  }
-  if (values.version) {
-    process.stdout.write(`${spec.version}\n`);
-    process.exit(0);
   }
 
   /** @type {Record<string, any>} */
@@ -108,12 +98,12 @@ export function parseCli(spec, argv = process.argv.slice(2)) {
     }
     try {
       const coerce = (/** @type {string} */ v) => coerceValue(opt, v);
-      result[toCamelCase(opt.name)] = opt.multiple ? raw.map(coerce) : coerce(raw);
+      result[toCamelCase(opt.name)] = !opt.arg ? raw : opt.multiple ? raw.map(coerce) : coerce(raw);
     } catch (err) {
       return exitWithError(toMessage(err));
     }
   }
-  return result;
+  return /** @type {T} */ (result);
 }
 
 /**
@@ -130,25 +120,55 @@ export function parseCliCommand(spec, argv = process.argv.slice(2)) {
     process.stderr.write(renderHelp(spec));
     process.exit(1);
   }
-  if (first === '-h' || first === '--help') {
-    process.stdout.write(renderHelp(spec));
-    process.exit(0);
-  }
-  if (spec.version && (first === '-V' || first === '--version')) {
-    process.stdout.write(`${spec.version}\n`);
-    process.exit(0);
-  }
   if (first.startsWith('-')) {
+    exitOnMetaFlag(spec, [first]);
     return exitWithError(`unknown option '${first}'`);
   }
-  const commandSpec = Object.hasOwn(spec.commands, first) ? spec.commands[first] : undefined;
-  if (!commandSpec) {
-    return exitWithError(`unknown command '${first}'`);
+  if (first === 'help') {
+    const target = rest[0];
+    if (target === undefined) {
+      process.stdout.write(renderHelp(spec));
+      process.exit(0);
+    }
+    process.stdout.write(renderHelp(getCommandSpec(spec, target)));
+    process.exit(0);
   }
   return {
     command: first,
-    options: parseCli({...commandSpec, name: `${spec.name} ${first}`}, rest),
+    options: parseCli(getCommandSpec(spec, first), rest),
   };
+}
+
+/**
+ * @param {CliCommandsSpec} spec
+ * @param {string} command
+ * @returns {CliSpec}
+ */
+function getCommandSpec(spec, command) {
+  if (!Object.hasOwn(spec.commands, command)) {
+    return exitWithError(`unknown command '${command}'`);
+  }
+  return {...spec.commands[command], name: `${spec.name} ${command}`};
+}
+
+/**
+ * Prints help/version and exits if the arguments contain `-h`/`--help` or `-V`/`--version`,
+ * so they work regardless of any other (possibly invalid) arguments.
+ *
+ * @param {CliSpec | CliCommandsSpec} spec
+ * @param {string[]} argv
+ */
+function exitOnMetaFlag(spec, argv) {
+  const end = argv.indexOf('--');
+  const args = end === -1 ? argv : argv.slice(0, end);
+  if (args.includes('-h') || args.includes('--help')) {
+    process.stdout.write(renderHelp(spec));
+    process.exit(0);
+  }
+  if (spec.version && (args.includes('-V') || args.includes('--version'))) {
+    process.stdout.write(`${spec.version}\n`);
+    process.exit(0);
+  }
 }
 
 /**
@@ -211,13 +231,10 @@ function describe(opt) {
 
 /**
  * @param {CliOption} opt
- * @param {string | boolean} value
+ * @param {string} value
  * @returns {any}
  */
 function coerceValue(opt, value) {
-  if (typeof value !== 'string') {
-    return value;
-  }
   if (opt.choices && !opt.choices.includes(value)) {
     throw new Error(
       `option '${formatFlags(opt)}' argument '${value}' is invalid. ` +

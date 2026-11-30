@@ -248,8 +248,10 @@ EXAMPLES:
 
   if (command === 'mount') {
     await imageMounter.mount(options.image, options.manifest, options.trustcache, options.udid);
-  } else {
+  } else if (command === 'unmount') {
     await imageMounter.unmount(options.udid, options.mountPath);
+  } else {
+    throw new Error(`Unhandled command '${command}'`);
   }
 }
 

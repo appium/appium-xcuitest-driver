@@ -336,7 +336,7 @@ async function main() {
       },
     ],
   });
-  await lister.run(/** @type {any} */ (options));
+  await lister.run(options);
 }
 
 await main();

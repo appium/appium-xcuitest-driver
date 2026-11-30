@@ -12,6 +12,7 @@ async function main() {
     await getWDAPrebuiltPackage({...options, kind: 'sim'});
   }, DEPRECATION_MESSAGE);
 
+  /** @type {DownloadOptions} */
   const options = parseCli({
     name: 'appium driver run xcuitest download-wda-sim',
     description: 'Download a prebuilt WebDriverAgentRunner for iOS/tvOS simulator',
@@ -29,7 +30,7 @@ EXAMPLES:
   appium driver run xcuitest download-wda-sim -- --outdir ./wda-sim-tvos --platform tvOS`,
   });
 
-  await oldHandler(/** @type {DownloadOptions} */ (options));
+  await oldHandler(options);
 }
 
 await main();

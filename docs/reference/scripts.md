@@ -16,6 +16,11 @@ For more information about the `appium driver run` command, refer to [the Appium
     Script arguments should be provided after an additional double dash (`--`), to ensure they are
     passed to the script itself, instead of the `appium driver run` command.
 
+!!! note
+
+    An option value that starts with a dash must be passed in the `--option=value` form, for
+    example `--bundle-id=-value`.
+
 ### `build-wda`
 
 Builds the WebDriverAgent (WDA) project of the installed XCUITest driver for a simulator device.
