@@ -25,8 +25,8 @@ import {fileURLToPath} from 'node:url';
 
 import {AppleTVPairingService, UserInputService} from 'appium-ios-remotexpc';
 import {logger} from 'appium/support.js';
-import {Command} from 'commander';
 
+import {parseCli} from './lib/cli.mjs';
 import {parsePositiveIntegerOption} from './lib/options.mjs';
 import {startTimeoutProgressLogger} from './lib/progress.mjs';
 import {assertRoot} from './lib/root.mjs';
@@ -37,20 +37,25 @@ const DEFAULT_APPLETV_PAIRING_DISCOVERY_TIMEOUT_MS = Number(process.env.APPLETV_
 const APPLETV_PAIRING_DISCOVERY_PROGRESS_BAR_WIDTH = 24;
 
 async function main() {
-  const program = new Command();
-  program
-    .name('appium driver run xcuitest pair-appletv')
-    .description('Pair Apple TV / tvOS devices over WiFi for Remote XPC tunnels')
-    .option('-d, --device <selector>', 'Apple TV device selector (name, identifier, or index)')
-    .option(
-      '--discovery-timeout-ms <ms>',
-      'Apple TV pairing discovery timeout in milliseconds',
-      (value) => parsePositiveIntegerOption(value, 'discovery timeout'),
-      DEFAULT_APPLETV_PAIRING_DISCOVERY_TIMEOUT_MS,
-    );
-
-  program.parse(process.argv);
-  const options = program.opts();
+  const options = parseCli({
+    name: 'appium driver run xcuitest pair-appletv',
+    description: 'Pair Apple TV / tvOS devices over WiFi for Remote XPC tunnels',
+    options: [
+      {
+        name: 'device',
+        short: 'd',
+        arg: '<selector>',
+        description: 'Apple TV device selector (name, identifier, or index)',
+      },
+      {
+        name: 'discovery-timeout-ms',
+        arg: '<ms>',
+        description: 'Apple TV pairing discovery timeout in milliseconds',
+        parse: (value) => parsePositiveIntegerOption(value, 'discovery timeout'),
+        default: DEFAULT_APPLETV_PAIRING_DISCOVERY_TIMEOUT_MS,
+      },
+    ],
+  });
 
   await assertRoot(path.parse(fileURLToPath(import.meta.url)).name);
 

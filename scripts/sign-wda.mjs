@@ -4,8 +4,9 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 import {fs, logger} from 'appium/support.js';
-import {Command} from 'commander';
 import {exec} from 'teen_process';
+
+import {parseCli} from './lib/cli.mjs';
 
 const scriptFilePath = fileURLToPath(import.meta.url);
 const SCRIPT_NAME = path.basename(scriptFilePath, path.extname(scriptFilePath));
@@ -397,42 +398,48 @@ class SignWdaCli {
   }
 
   /**
-   * @param {string[]} argv
+   * @param {string[]} [argv] Arguments without the node binary and script path (defaults to process.argv)
    * @returns {Promise<void>}
    */
   async run(argv) {
-    const program = this._createProgram();
-    await program.parseAsync(argv);
-  }
-
-  /**
-   * @returns {Command}
-   */
-  _createProgram() {
-    const program = new Command();
-
-    program
-      .name('appium driver run xcuitest sign-wda')
-      .description('Sign a WebDriverAgentRunner app bundle with code signing certificate')
-      .requiredOption('--wda-path <path>', 'Path to the WebDriverAgentRunner.app bundle to sign')
-      .option('--inspect', 'Run resigner inspect only (no signing)')
-      .option(
-        '--p12-file <path>',
-        'Path to the .p12 signing certificate file (requires P12_PASSWORD env var; mutually exclusive with --p12-cert/--p12-key)',
-      )
-      .option(
-        '--p12-cert <path>',
-        'Path to the .cer certificate file from Apple Developer portal (auto-converted to .p12 with generated password; mutually exclusive with --p12-file; must use with --p12-key)',
-      )
-      .option(
-        '--p12-key <path>',
-        'Path to the .key private key file from Apple Developer portal (auto-converted to .p12 with generated password; mutually exclusive with --p12-file; must use with --p12-cert)',
-      )
-      .option('--profile-dir <path>', 'Directory containing provisioning profiles (auto-discovered if omitted)')
-      .option('--bundle-id <id>', 'Target bundle ID for remapping (e.g., com.example.wda)')
-      .addHelpText(
-        'after',
-        `
+    const options = parseCli(
+      {
+        name: 'appium driver run xcuitest sign-wda',
+        description: 'Sign a WebDriverAgentRunner app bundle with code signing certificate',
+        options: [
+          {
+            name: 'wda-path',
+            arg: '<path>',
+            required: true,
+            description: 'Path to the WebDriverAgentRunner.app bundle to sign',
+          },
+          {name: 'inspect', description: 'Run resigner inspect only (no signing)'},
+          {
+            name: 'p12-file',
+            arg: '<path>',
+            description:
+              'Path to the .p12 signing certificate file (requires P12_PASSWORD env var; mutually exclusive with --p12-cert/--p12-key)',
+          },
+          {
+            name: 'p12-cert',
+            arg: '<path>',
+            description:
+              'Path to the .cer certificate file from Apple Developer portal (auto-converted to .p12 with generated password; mutually exclusive with --p12-file; must use with --p12-key)',
+          },
+          {
+            name: 'p12-key',
+            arg: '<path>',
+            description:
+              'Path to the .key private key file from Apple Developer portal (auto-converted to .p12 with generated password; mutually exclusive with --p12-file; must use with --p12-cert)',
+          },
+          {
+            name: 'profile-dir',
+            arg: '<path>',
+            description: 'Directory containing provisioning profiles (auto-discovered if omitted)',
+          },
+          {name: 'bundle-id', arg: '<id>', description: 'Target bundle ID for remapping (e.g., com.example.wda)'},
+        ],
+        footer: `
 EXAMPLES:
   # Sign downloaded WDA with .p12 certificate (requires P12_PASSWORD)
   P12_PASSWORD=mypassword appium driver run xcuitest sign-wda -- --wda-path ./wda-real/WebDriverAgentRunner-Runner.app \
@@ -456,12 +463,10 @@ EXAMPLES:
 
   # Inspect a WDA app without signing
   appium driver run xcuitest sign-wda -- --wda-path ./wda-real/WebDriverAgentRunner-Runner.app --inspect`,
-      )
-      .action(async (options) => {
-        await this._handleParsedOptions(options);
-      });
-
-    return program;
+      },
+      argv,
+    );
+    await this._handleParsedOptions(options);
   }
 
   /**
@@ -521,7 +526,7 @@ EXAMPLES:
 
 const isMainModule = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMainModule) {
-  await new SignWdaCli().run(process.argv);
+  await new SignWdaCli().run();
 }
 
 /**

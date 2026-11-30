@@ -23,8 +23,8 @@ import {
  * Must be run as root (e.g. sudo appium driver run xcuitest tunnel-creation).
  */
 import {logger} from 'appium/support.js';
-import {Command} from 'commander';
 
+import {parseCli, exitWithError} from './lib/cli.mjs';
 import {parsePositiveIntegerOption} from './lib/options.mjs';
 import {startTimeoutProgressLogger} from './lib/progress.mjs';
 import {
@@ -852,16 +852,6 @@ function parseRetryBackoffJitterOption(value, label) {
 }
 
 /**
- * @param {string} value
- * @param {string[]} previous
- * @returns {string[]}
- */
-function collectStringValues(value, previous = []) {
-  previous.push(value);
-  return previous;
-}
-
-/**
  * Sets up signal and error handlers to ensure tunnels are cleaned up exactly once
  * and the process exits with an appropriate code on shutdown. A repeated shutdown
  * signal during cleanup forces an immediate exit.
@@ -930,74 +920,90 @@ function setupCleanupHandlers(tunnelCreator) {
 }
 
 async function main() {
-  const program = new Command();
-  program
-    .name('appium driver run xcuitest tunnel-creation')
-    .description('Create tunnels for connected iOS devices')
-    .option(
-      '--udid <udid>',
-      'UDID of the device to create tunnel for (repeatable). ' +
-        'If omitted, tunnels are created for all connected devices.',
-      collectStringValues,
-      [],
-    )
-    .option('--tunnel-registry-port <port>', 'Port for the tunnel registry API server (1-65535)', (value) =>
-      parsePortOption(value, 'tunnel registry port'),
-    )
-    .option(
-      '--appletv-device-id <identifier>',
-      'Apple TV device identifier to tunnel (repeatable, from pair-appletv; ' +
-        'omit to tunnel all discovered paired Apple TVs)',
-      collectStringValues,
-      [],
-    )
-    .option(
-      '--appletv-discovery-timeout-ms <ms>',
-      'Apple TV wireless discovery timeout in milliseconds',
-      (value) => parsePositiveIntegerOption(value, 'Apple TV discovery timeout'),
-      DEFAULT_WIRELESS_APPLETV_DISCOVERY_TIMEOUT_MS,
-    )
-    .option(
-      '--disconnect-retry-max-attempts <count>',
-      'Max tunnel recreation attempts after unexpected disconnect: 0 = unlimited; omit to disable retries',
-      (value) => parseNonNegativeIntegerOption(value, 'disconnect retry max attempts'),
-    )
-    .option(
-      '--disconnect-retry-strategy <strategy>',
-      "Delay strategy between tunnel recreation attempts: 'fixed' or 'exponential'",
-      (value) => parseRetryStrategyOption(value),
-      'fixed',
-    )
-    .option(
-      '--disconnect-retry-interval-ms <ms>',
-      'Delay between tunnel recreation attempts in milliseconds. ' +
-        'With --disconnect-retry-strategy exponential, this is the initial delay, before it starts growing',
-      (value) => parsePositiveIntegerOption(value, 'disconnect retry interval'),
-      DEFAULT_DISCONNECT_RETRY_INTERVAL_MS,
-    )
-    .option(
-      '--disconnect-retry-backoff-multiplier <factor>',
-      'Factor the delay grows by on each attempt when --disconnect-retry-strategy is exponential (must be > 1)',
-      (value) => parseRetryBackoffMultiplierOption(value, 'disconnect retry backoff multiplier'),
-      DEFAULT_DISCONNECT_RETRY_BACKOFF_MULTIPLIER,
-    )
-    .option(
-      '--disconnect-retry-backoff-max-interval-ms <ms>',
-      'Upper bound on the delay between tunnel recreation attempts when --disconnect-retry-strategy is exponential',
-      (value) => parsePositiveIntegerOption(value, 'disconnect retry backoff max interval'),
-      DEFAULT_DISCONNECT_RETRY_BACKOFF_MAX_INTERVAL_MS,
-    )
-    .option(
-      '--disconnect-retry-backoff-jitter <factor>',
-      'Fraction of the delay to randomize away on each attempt when --disconnect-retry-strategy is exponential, ' +
-        'between 0 (no jitter) and 1 (full jitter). Spreads out devices that dropped together instead of having ' +
-        'them retry in lockstep',
-      (value) => parseRetryBackoffJitterOption(value, 'disconnect retry backoff jitter'),
-      DEFAULT_DISCONNECT_RETRY_BACKOFF_JITTER,
-    );
-
-  program.parse(process.argv);
-  const options = program.opts();
+  const options = parseCli({
+    name: 'appium driver run xcuitest tunnel-creation',
+    description: 'Create tunnels for connected iOS devices',
+    options: [
+      {
+        name: 'udid',
+        arg: '<udid>',
+        multiple: true,
+        description:
+          'UDID of the device to create tunnel for (repeatable). ' +
+          'If omitted, tunnels are created for all connected devices.',
+      },
+      {
+        name: 'tunnel-registry-port',
+        arg: '<port>',
+        description: 'Port for the tunnel registry API server (1-65535)',
+        parse: (value) => parsePortOption(value, 'tunnel registry port'),
+      },
+      {
+        name: 'appletv-device-id',
+        arg: '<identifier>',
+        multiple: true,
+        description:
+          'Apple TV device identifier to tunnel (repeatable, from pair-appletv; ' +
+          'omit to tunnel all discovered paired Apple TVs)',
+      },
+      {
+        name: 'appletv-discovery-timeout-ms',
+        arg: '<ms>',
+        description: 'Apple TV wireless discovery timeout in milliseconds',
+        parse: (value) => parsePositiveIntegerOption(value, 'Apple TV discovery timeout'),
+        default: DEFAULT_WIRELESS_APPLETV_DISCOVERY_TIMEOUT_MS,
+      },
+      {
+        name: 'disconnect-retry-max-attempts',
+        arg: '<count>',
+        description:
+          'Max tunnel recreation attempts after unexpected disconnect: 0 = unlimited; omit to disable retries',
+        parse: (value) => parseNonNegativeIntegerOption(value, 'disconnect retry max attempts'),
+      },
+      {
+        name: 'disconnect-retry-strategy',
+        arg: '<strategy>',
+        description: "Delay strategy between tunnel recreation attempts: 'fixed' or 'exponential'",
+        parse: (value) => parseRetryStrategyOption(value),
+        default: 'fixed',
+      },
+      {
+        name: 'disconnect-retry-interval-ms',
+        arg: '<ms>',
+        description:
+          'Delay between tunnel recreation attempts in milliseconds. ' +
+          'With --disconnect-retry-strategy exponential, this is the initial delay, before it starts growing',
+        parse: (value) => parsePositiveIntegerOption(value, 'disconnect retry interval'),
+        default: DEFAULT_DISCONNECT_RETRY_INTERVAL_MS,
+      },
+      {
+        name: 'disconnect-retry-backoff-multiplier',
+        arg: '<factor>',
+        description:
+          'Factor the delay grows by on each attempt when --disconnect-retry-strategy is exponential (must be > 1)',
+        parse: (value) => parseRetryBackoffMultiplierOption(value, 'disconnect retry backoff multiplier'),
+        default: DEFAULT_DISCONNECT_RETRY_BACKOFF_MULTIPLIER,
+      },
+      {
+        name: 'disconnect-retry-backoff-max-interval-ms',
+        arg: '<ms>',
+        description:
+          'Upper bound on the delay between tunnel recreation attempts when --disconnect-retry-strategy is exponential',
+        parse: (value) => parsePositiveIntegerOption(value, 'disconnect retry backoff max interval'),
+        default: DEFAULT_DISCONNECT_RETRY_BACKOFF_MAX_INTERVAL_MS,
+      },
+      {
+        name: 'disconnect-retry-backoff-jitter',
+        arg: '<factor>',
+        description:
+          'Fraction of the delay to randomize away on each attempt when --disconnect-retry-strategy is exponential, ' +
+          'between 0 (no jitter) and 1 (full jitter). Spreads out devices that dropped together instead of having ' +
+          'them retry in lockstep',
+        parse: (value) => parseRetryBackoffJitterOption(value, 'disconnect retry backoff jitter'),
+        default: DEFAULT_DISCONNECT_RETRY_BACKOFF_JITTER,
+      },
+    ],
+  });
   const requestedUdids = [...new Set(options.udid ?? [])];
   const requestedAppleTVIds = [...new Set(options.appletvDeviceId ?? [])];
   const hasRequestedUdids = requestedUdids.length > 0;
@@ -1017,10 +1023,7 @@ async function main() {
       jitter: options.disconnectRetryBackoffJitter,
     });
   } catch (err) {
-    // program.error() never returns (it exits the process); the throw below is unreachable and
-    // only here so TS can see disconnectRetryPolicy is always assigned past this point.
-    program.error(/** @type {Error} */ (err).message);
-    throw err;
+    return exitWithError(/** @type {Error} */ (err).message);
   }
 
   await assertRoot(path.parse(fileURLToPath(import.meta.url)).name);

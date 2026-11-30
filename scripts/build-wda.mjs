@@ -2,7 +2,8 @@ import {getSimulator, listSimulators} from 'appium-ios-simulator';
 import {WebDriverAgent} from 'appium-webdriveragent';
 import * as xcode from 'appium-xcode';
 import {logger} from 'appium/support.js';
-import {Command} from 'commander';
+
+import {parseCli} from './lib/cli.mjs';
 
 const log = logger.getLogger('WDA');
 
@@ -44,28 +45,23 @@ async function build(options) {
 }
 
 async function main() {
-  const program = new Command();
-
-  program
-    .name('appium driver run xcuitest build-wda')
-    .description('Build WebDriverAgent for a target iOS simulator')
-    .option('--name <deviceName>', 'Simulator name to build for (defaults to iPhone*)')
-    .option('--sdk <sdkVersion>', 'iOS SDK / platform version (e.g. 17.2)')
-    .addHelpText(
-      'after',
-      `
+  const options = parseCli({
+    name: 'appium driver run xcuitest build-wda',
+    description: 'Build WebDriverAgent for a target iOS simulator',
+    options: [
+      {name: 'name', arg: '<deviceName>', description: 'Simulator name to build for (defaults to iPhone*)'},
+      {name: 'sdk', arg: '<sdkVersion>', description: 'iOS SDK / platform version (e.g. 17.2)'},
+    ],
+    footer: `
 EXAMPLES:
   # Build WDA for default simulator
   appium driver run xcuitest build-wda
 
   # Build WDA for specific simulator and SDK
   appium driver run xcuitest build-wda --name "iPhone 15" --sdk 17.2`,
-    )
-    .action(async (options) => {
-      await build(options);
-    });
+  });
 
-  await program.parseAsync(process.argv);
+  await build(options);
 }
 
 await main();

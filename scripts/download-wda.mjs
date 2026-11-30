@@ -4,8 +4,9 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 import {fs, logger, zip, net, node} from 'appium/support.js';
-import {Command, InvalidArgumentError} from 'commander';
 import semver from 'semver';
+
+import {parseCli} from './lib/cli.mjs';
 
 const log = logger.getLogger('download-wda');
 const WDA_KIND_REAL = 'real';
@@ -202,30 +203,36 @@ async function prepareRootDir(outdir) {
 }
 
 async function main() {
-  const program = new Command();
-
-  program
-    .name('appium driver run xcuitest download-wda')
-    .description('Download a prebuilt WebDriverAgentRunner for iOS/tvOS/watchOS real devices or simulators')
-    .requiredOption('--outdir <path>', 'Destination directory to download and unpack into')
-    .requiredOption('--platform <platform>', 'Target platform (e.g. iOS, tvOS or watchOS)', (value) => value)
-    .option(
-      '--kind <kind>',
-      `Target package type: ${WDA_KIND_REAL} (real devices) or ${WDA_KIND_SIM} (simulators). Default: ${WDA_KIND_REAL}`,
-    )
-    .option(
-      '--fallback-queue-max-len <number>',
-      'If the archive for the installed WDA version is not published yet, try up to this many lower versions allowed by package.json (newest first). Default: 0 (no fallback)',
-      (value) => {
-        if (!/^\d+$/.test(value)) {
-          throw new InvalidArgumentError('Must be a non-negative integer');
-        }
-        return Number(value);
+  const options = parseCli({
+    name: 'appium driver run xcuitest download-wda',
+    description: 'Download a prebuilt WebDriverAgentRunner for iOS/tvOS/watchOS real devices or simulators',
+    options: [
+      {name: 'outdir', arg: '<path>', required: true, description: 'Destination directory to download and unpack into'},
+      {
+        name: 'platform',
+        arg: '<platform>',
+        required: true,
+        description: 'Target platform (e.g. iOS, tvOS or watchOS)',
       },
-    )
-    .addHelpText(
-      'after',
-      `
+      {
+        name: 'kind',
+        arg: '<kind>',
+        description: `Target package type: ${WDA_KIND_REAL} (real devices) or ${WDA_KIND_SIM} (simulators). Default: ${WDA_KIND_REAL}`,
+      },
+      {
+        name: 'fallback-queue-max-len',
+        arg: '<number>',
+        description:
+          'If the archive for the installed WDA version is not published yet, try up to this many lower versions allowed by package.json (newest first). Default: 0 (no fallback)',
+        parse: (value) => {
+          if (!/^\d+$/.test(value)) {
+            throw new Error(`Invalid fallback queue max length: ${value}. Expected a non-negative integer.`);
+          }
+          return Number(value);
+        },
+      },
+    ],
+    footer: `
 EXAMPLES:
   # Download WDA for iOS real device (default)
   appium driver run xcuitest download-wda -- --outdir ./wda-real --platform iOS
@@ -235,15 +242,12 @@ EXAMPLES:
 
   # Download WDA for watchOS simulator (watchOS only supports the Simulator, not real devices)
   appium driver run xcuitest download-wda -- --outdir ./wda-sim-watchos --platform watchOS --kind sim`,
-    )
-    .action(async (options) => {
-      await getWDAPrebuiltPackage({
-        ...options,
-        kind: options.kind ?? WDA_KIND_REAL,
-      });
-    });
+  });
 
-  await program.parseAsync(process.argv);
+  await getWDAPrebuiltPackage({
+    .../** @type {any} */ (options),
+    kind: options.kind ?? WDA_KIND_REAL,
+  });
 }
 
 const isMainModule = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(process.argv[1]).href;
