@@ -179,7 +179,7 @@ function findMetaFlags(argv) {
  * Prints help/version and exits if the respective flag is set.
  *
  * @param {CliSpec | CliCommandsSpec} spec
- * @param {{help?: boolean, version?: boolean}} flags
+ * @param {{help?: unknown, version?: unknown}} flags
  */
 function exitOnMetaFlag(spec, flags) {
   if (flags.help) {
