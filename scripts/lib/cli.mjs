@@ -61,10 +61,9 @@ export function exitWithError(message) {
 export function parseCli(spec, argv = process.argv.slice(2)) {
   const options = spec.options ?? [];
   exitOnMetaFlag(spec, findMetaFlags(argv));
-  /** @type {Record<string, any>} */
-  let values;
+  let parsed;
   try {
-    ({values} = parseArgs({
+    parsed = parseArgs({
       args: argv,
       options: {
         // Registered so grouped short flags like `-hi value` parse; handled right below
@@ -83,17 +82,20 @@ export function parseCli(spec, argv = process.argv.slice(2)) {
       },
       strict: true,
       allowPositionals: false,
-    }));
+      tokens: true,
+    });
   } catch (err) {
     return exitWithError(toMessage(err));
   }
+  const {values, tokens} = parsed;
   exitOnMetaFlag(spec, values);
 
   /** @type {Record<string, any>} */
   const result = {};
   for (const opt of options) {
-    const raw = values[opt.name];
-    if (raw === undefined) {
+    // Every occurrence is validated, not just the last one that parseArgs keeps in `values`
+    const occurrences = tokens.flatMap((t) => (t.kind === 'option' && t.name === opt.name ? [t] : []));
+    if (!occurrences.length) {
       if (opt.required) {
         return exitWithError(`required option '${formatFlags(opt)}' not specified`);
       }
@@ -103,8 +105,8 @@ export function parseCli(spec, argv = process.argv.slice(2)) {
       continue;
     }
     try {
-      const coerce = (/** @type {string} */ v) => coerceValue(opt, v);
-      result[toCamelCase(opt.name)] = !opt.arg ? raw : opt.multiple ? raw.map(coerce) : coerce(raw);
+      const coerced = opt.arg ? occurrences.map((t) => coerceValue(opt, /** @type {string} */ (t.value))) : [true];
+      result[toCamelCase(opt.name)] = opt.multiple ? coerced : coerced.at(-1);
     } catch (err) {
       return exitWithError(toMessage(err));
     }
@@ -154,7 +156,7 @@ function getCommandSpec(spec, command) {
   if (!Object.hasOwn(spec.commands, command)) {
     return exitWithError(`unknown command '${command}'`);
   }
-  return {...spec.commands[command], name: `${spec.name} ${command}`};
+  return {...spec.commands[command], name: `${spec.name} ${command}`, version: spec.version};
 }
 
 /**

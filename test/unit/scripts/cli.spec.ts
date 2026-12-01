@@ -60,6 +60,15 @@ describe('scripts/lib/cli', () => {
       assert.deepEqual(parseCli(spec, ['--outdir', 'x']).tags, []);
     });
 
+    it('validates every occurrence of a repeated single-valued option and keeps the last one', () => {
+      assert.equal(parseCli(spec, ['--outdir', 'a', '--outdir', 'b']).outdir, 'b');
+      assert.throws(
+        () => parseCli(spec, ['--outdir', 'x', '--conn', 'typo', '--conn', 'wired']),
+        (err: ExitError) => err.code === 1,
+      );
+      assert.match(stderr.join(''), /Allowed choices are all, wired/);
+    });
+
     it('collects repeated options', () => {
       const res = parseCli(spec, ['--outdir', 'x', '--udid', 'a', '--udid', 'b']);
       assert.deepEqual(res.udid, ['a', 'b']);
@@ -188,6 +197,14 @@ describe('scripts/lib/cli', () => {
         (err: ExitError) => err.code === 0,
       );
       assert.match(stdout.join(''), /Usage: tool mount \[options\]/);
+    });
+
+    it('prints the version when given after a sub-command', () => {
+      assert.throws(
+        () => parseCliCommand(cmdSpec, ['mount', '--version']),
+        (err: ExitError) => err.code === 0,
+      );
+      assert.equal(stdout.join(''), '1.0.0\n');
     });
 
     it('prints the version', () => {
