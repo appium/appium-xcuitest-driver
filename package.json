@@ -79,7 +79,6 @@
     "appium-xcode": "^8.0.0",
     "asyncbox": "^7.1.0",
     "axios": "^1.18.0",
-    "commander": "^15.0.0",
     "dayjs": "^1.11.21",
     "js2xmlparser2": "^0.x",
     "lru-cache": "^11.1.0",

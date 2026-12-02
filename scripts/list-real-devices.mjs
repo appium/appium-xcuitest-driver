@@ -21,8 +21,9 @@
 
 import {createUsbmux} from 'appium-ios-remotexpc';
 import {logger, util} from 'appium/support.js';
-import {Command, Option} from 'commander';
 import {Devicectl} from 'node-devicectl';
+
+import {parseCli} from './lib/cli.mjs';
 
 const log = logger.getLogger('Lister');
 
@@ -318,27 +319,24 @@ class RealDevicesLister {
 
 async function main() {
   const lister = new RealDevicesLister();
-  const program = new Command();
-  program
-    .name('appium driver run xcuitest list-real-devices')
-    .description(
+  const options = parseCli({
+    name: 'appium driver run xcuitest list-real-devices',
+    description:
       'List real devices via usbmuxd by default, or via xcrun devicectl with --devicectl. ' +
-        'Wireless Apple TV is not available from usbmux; use --devicectl for Core Device (includes tvOS).',
-    )
-    .option('--devicectl', 'list devices via xcrun devicectl (Core Device) instead of usbmuxd')
-    .addOption(
-      new Option(
-        '--connection <type>',
-        'filter by connection (usbmux: USB vs Network; devicectl: wired/usb vs wireless e.g. localNetwork)',
-      )
-        .choices(['all', 'wired', 'wireless'])
-        .default('all'),
-    )
-    .action(async (options) => {
-      await lister.run(options);
-    });
-
-  await program.parseAsync(process.argv);
+      'Wireless Apple TV is not available from usbmux; use --devicectl for Core Device (includes tvOS).',
+    options: [
+      {name: 'devicectl', description: 'list devices via xcrun devicectl (Core Device) instead of usbmuxd'},
+      {
+        name: 'connection',
+        arg: '<type>',
+        description:
+          'filter by connection (usbmux: USB vs Network; devicectl: wired/usb vs wireless e.g. localNetwork)',
+        choices: ['all', 'wired', 'wireless'],
+        default: 'all',
+      },
+    ],
+  });
+  await lister.run(options);
 }
 
 await main();

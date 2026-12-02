@@ -21,8 +21,9 @@
 
 import {XCTestAttachment} from 'appium-ios-remotexpc';
 import {logger, util} from 'appium/support.js';
-import {Command} from 'commander';
 import {Devicectl} from 'node-devicectl';
+
+import {parseCli} from './lib/cli.mjs';
 
 const log = logger.getLogger('cleanup-videos');
 
@@ -133,19 +134,17 @@ function filterAttachmentUuids(names) {
 
 async function main() {
   const cleanup = new CleanupVideos();
-  const program = new Command();
-  program
-    .name('appium driver run xcuitest cleanup-videos')
-    .description(
+  /** @type {CleanupVideosOpts} */
+  const options = parseCli({
+    name: 'appium driver run xcuitest cleanup-videos',
+    description:
       'List and delete XCTest screen-recording attachment UUIDs on a real device (iOS 18+, tunnel + remotexpc).',
-    )
-    .requiredOption('--udid <udid>', 'device UDID (Core Device / devicectl)')
-    .option('--dry-run', 'list UUIDs only; do not delete', false)
-    .action(async (options) => {
-      await cleanup.run(options);
-    });
-
-  await program.parseAsync(process.argv);
+    options: [
+      {name: 'udid', arg: '<udid>', required: true, description: 'device UDID (Core Device / devicectl)'},
+      {name: 'dry-run', description: 'list UUIDs only; do not delete', default: false},
+    ],
+  });
+  await cleanup.run(options);
 }
 
 await main();

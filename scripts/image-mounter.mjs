@@ -8,8 +8,8 @@ import {promises as fs} from 'node:fs';
 import path from 'node:path';
 
 import {logger} from 'appium/support.js';
-import {Command} from 'commander';
 
+import {parseCliCommand} from './lib/cli.mjs';
 const log = logger.getLogger('ImageMounter');
 
 /**
@@ -181,67 +181,78 @@ class ImageMounter {
 }
 
 /**
- * CLI with Commander.js
+ * CLI entry point
  */
 async function main() {
-  const program = new Command();
   const imageMounter = new ImageMounter();
+  const udidOption = {
+    name: 'udid',
+    short: 'u',
+    arg: '<udid>',
+    description: 'Target device UDID (optional, uses first device if not specified)',
+  };
 
-  program
-    .name('appium driver run xcuitest image-mounter')
-    .description('Mount and unmount Developer Disk Images on iOS devices')
-    .version('1.0.0')
-    .addHelpText(
-      'after',
-      `
+  const {command, options} = parseCliCommand({
+    name: 'appium driver run xcuitest image-mounter',
+    description: 'Mount and unmount Developer Disk Images on iOS devices',
+    version: '1.0.0',
+    footer: `
 NOTE:
   This script requires the 'appium-ios-remotexpc' package to be installed.
   Install it using: npm install appium-ios-remotexpc`,
-    );
-
-  // Mount command
-  program
-    .command('mount')
-    .description('Mount a Developer Disk Image on iOS device')
-    .requiredOption('-i, --image <path>', 'Path to the .dmg image file')
-    .requiredOption('-m, --manifest <path>', 'Path to the BuildManifest.plist file')
-    .requiredOption('-t, --trustcache <path>', 'Path to the .trustcache file')
-    .option('-u, --udid <udid>', 'Target device UDID (optional, uses first device if not specified)')
-    .addHelpText(
-      'after',
-      `
+    commands: {
+      mount: {
+        description: 'Mount a Developer Disk Image on iOS device',
+        options: [
+          {name: 'image', short: 'i', arg: '<path>', required: true, description: 'Path to the .dmg image file'},
+          {
+            name: 'manifest',
+            short: 'm',
+            arg: '<path>',
+            required: true,
+            description: 'Path to the BuildManifest.plist file',
+          },
+          {name: 'trustcache', short: 't', arg: '<path>', required: true, description: 'Path to the .trustcache file'},
+          udidOption,
+        ],
+        footer: `
 EXAMPLES:
   # Mount Developer Disk Image
   appium driver run xcuitest image-mounter mount --image DeveloperDiskImage.dmg --manifest BuildManifest.plist --trustcache DeveloperDiskImage.trustcache
 
   # Mount on specific device
   appium driver run xcuitest image-mounter mount --image DeveloperDiskImage.dmg --manifest BuildManifest.plist --trustcache DeveloperDiskImage.trustcache --udid <udid>`,
-    )
-    .action(async (options) => {
-      await imageMounter.mount(options.image, options.manifest, options.trustcache, options.udid);
-    });
-
-  // Unmount command
-  program
-    .command('unmount')
-    .description('Unmount a Developer Disk Image from iOS device')
-    .option('-u, --udid <udid>', 'Target device UDID (optional, uses first device if not specified)')
-    .option('-p, --mount-path <path>', 'Mount path to unmount', '/System/Developer')
-    .addHelpText(
-      'after',
-      `
+      },
+      unmount: {
+        description: 'Unmount a Developer Disk Image from iOS device',
+        options: [
+          udidOption,
+          {
+            name: 'mount-path',
+            short: 'p',
+            arg: '<path>',
+            description: 'Mount path to unmount',
+            default: '/System/Developer',
+          },
+        ],
+        footer: `
 EXAMPLES:
   # Unmount from default path
   appium driver run xcuitest image-mounter unmount
 
   # Unmount from specific device
   appium driver run xcuitest image-mounter unmount --udid <udid>`,
-    )
-    .action(async (options) => {
-      await imageMounter.unmount(options.udid, options.mountPath);
-    });
+      },
+    },
+  });
 
-  await program.parseAsync(process.argv);
+  if (command === 'mount') {
+    await imageMounter.mount(options.image, options.manifest, options.trustcache, options.udid);
+  } else if (command === 'unmount') {
+    await imageMounter.unmount(options.udid, options.mountPath);
+  } else {
+    throw new Error(`Unhandled command '${command}'`);
+  }
 }
 
 void main();
