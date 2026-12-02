@@ -38,6 +38,7 @@ describe('scripts/lib/cli', () => {
       {name: 'port', arg: '<port>', description: 'Port', parse: (v: string) => Number(v)},
       {name: 'conn', arg: '<type>', description: 'Connection', choices: ['all', 'wired'], default: 'all'},
       {name: 'tags', arg: '<tag>', multiple: true, description: 'Tags', default: []},
+      {name: 'verbose', short: 'v', multiple: true, description: 'Verbosity'},
     ],
   };
 
@@ -67,6 +68,11 @@ describe('scripts/lib/cli', () => {
         (err: ExitError) => err.code === 1,
       );
       assert.match(stderr.join(''), /Allowed choices are all, wired/);
+    });
+
+    it('keeps every occurrence of a repeated boolean flag', () => {
+      assert.deepEqual(parseCli(spec, ['--outdir', 'x', '-vv']).verbose, [true, true]);
+      assert.deepEqual(parseCli(spec, ['--outdir', 'x', '-v']).verbose, [true]);
     });
 
     it('collects repeated options', () => {

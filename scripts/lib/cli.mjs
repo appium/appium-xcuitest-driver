@@ -105,7 +105,9 @@ export function parseCli(spec, argv = process.argv.slice(2)) {
       continue;
     }
     try {
-      const coerced = opt.arg ? occurrences.map((t) => coerceValue(opt, /** @type {string} */ (t.value))) : [true];
+      const coerced = opt.arg
+        ? occurrences.map((t) => coerceValue(opt, /** @type {string} */ (t.value)))
+        : occurrences.map(() => true);
       result[toCamelCase(opt.name)] = opt.multiple ? coerced : coerced.at(-1);
     } catch (err) {
       return exitWithError(toMessage(err));
