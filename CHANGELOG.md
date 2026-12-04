@@ -1,3 +1,13 @@
+## [13.8.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.5...v13.8.6) (2026-12-04)
+
+### Bug Fixes
+
+* bump appium-ios-remotexpc to 6.2.0 and @appium/media-proxy to 1.2.0 ([#3173](https://github.com/appium/appium-xcuitest-driver/issues/3173)) ([3c400e5](https://github.com/appium/appium-xcuitest-driver/commit/3c400e5bacc58e69cf3717d5b37773c2a7ef03f5))
+
+### Code Refactoring
+
+* replace commander with native util.parseArgs ([#3172](https://github.com/appium/appium-xcuitest-driver/issues/3172)) ([f573cdb](https://github.com/appium/appium-xcuitest-driver/commit/f573cdbe027466d37dd183b111dc518a0907f1cb))
+
 ## [13.8.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.4...v13.8.5) (2026-11-30)
 
 ### Bug Fixes
