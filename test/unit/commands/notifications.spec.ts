@@ -49,7 +49,15 @@ describe('notification commands', function () {
         assert.strictEqual(pushStub.notCalled, true);
       });
 
-      it('should reject a payload without an aps dictionary', async function () {
+      it('should reject a payload without an aps key', async function () {
+        await assert.rejects(
+          driver.mobilePushNotification(bundleId, {} as any),
+          /'payload.aps' value must be a valid dictionary/,
+        );
+        assert.strictEqual(pushStub.notCalled, true);
+      });
+
+      it('should reject a payload whose aps value is not a dictionary', async function () {
         await assert.rejects(
           driver.mobilePushNotification(bundleId, {aps: 'hello'} as any),
           /'payload.aps' value must be a valid dictionary/,

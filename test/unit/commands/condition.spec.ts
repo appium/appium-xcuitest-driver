@@ -126,9 +126,18 @@ describe('condition inducer commands', function () {
         driver.enableConditionInducer('SlowNetworkCondition', 'SlowNetwork3GGood'),
         /already running/,
       );
-      assert.strictEqual(inducer.enable.notCalled, true);
       assert.strictEqual(startDVTService.notCalled, true);
       assert.strictEqual(driver._conditionInducer, inducer as any);
+    });
+
+    it('should replace an existing inducer that is no longer active', async function () {
+      inducer.isActive.returns(false);
+      driver._conditionInducer = inducer as any;
+      assert.strictEqual(await driver.enableConditionInducer('SlowNetworkCondition', 'SlowNetwork3GGood'), true);
+      assert.strictEqual(startDVTService.calledOnceWithExactly('udid'), true);
+      assert.strictEqual(dvt.conditionInducer.set.calledOnceWithExactly('SlowNetwork3GGood'), true);
+      assert.notStrictEqual(driver._conditionInducer, inducer as any);
+      assert.strictEqual(driver._conditionInducer?.isActive(), true);
     });
 
     it('should return false when disabling without an active inducer', async function () {
@@ -144,11 +153,18 @@ describe('condition inducer commands', function () {
       assert.strictEqual(driver._conditionInducer, null);
     });
 
-    it('should still close and forget the inducer if disabling fails', async function () {
-      inducer.disable.rejects(new Error('boom'));
+    it('should return false and still close and forget the inducer if disabling fails', async function () {
+      inducer.disable.resolves(false);
+      driver._conditionInducer = inducer as any;
+      assert.strictEqual(await driver.disableConditionInducer(), false);
+      assert.strictEqual(inducer.close.calledOnce, true);
+      assert.strictEqual(driver._conditionInducer, null);
+    });
+
+    it('should forget the inducer even if closing it throws', async function () {
       inducer.close.rejects(new Error('already closed'));
       driver._conditionInducer = inducer as any;
-      await assert.rejects(driver.disableConditionInducer(), /boom/);
+      assert.strictEqual(await driver.disableConditionInducer(), true);
       assert.strictEqual(inducer.close.calledOnce, true);
       assert.strictEqual(driver._conditionInducer, null);
     });

@@ -57,6 +57,7 @@ describe('appearance commands', function () {
       asSimulator();
       simulatorSetStub.rejects(new Error('simctl failed'));
       await driver.mobileSetAppearance('light');
+      assert.strictEqual(simulatorSetStub.calledOnceWithExactly('light'), true);
       assert.deepStrictEqual(proxyStub.firstCall.args, ['/wda/device/appearance', 'POST', {name: 'light'}, false]);
       assert.strictEqual(siriStub.notCalled, true);
     });
@@ -103,6 +104,15 @@ describe('appearance commands', function () {
       simulatorGetStub.rejects(new Error('simctl failed'));
       proxyStub.resolves({userInterfaceStyle: 'light'});
       assert.deepStrictEqual(await driver.mobileGetAppearance(), {style: 'light'});
+      assert.strictEqual(proxyStub.calledOnceWithExactly('/wda/device/info', 'GET'), true);
+    });
+
+    it('should fall back to WDA device info if simctl returns no style', async function () {
+      asSimulator();
+      simulatorGetStub.resolves('');
+      proxyStub.resolves({userInterfaceStyle: 'light'});
+      assert.deepStrictEqual(await driver.mobileGetAppearance(), {style: 'light'});
+      assert.strictEqual(simulatorGetStub.calledOnce, true);
       assert.strictEqual(proxyStub.calledOnceWithExactly('/wda/device/info', 'GET'), true);
     });
 
