@@ -6,22 +6,19 @@ import {fs, tempDir, zip} from 'appium/support.js';
 
 import {AppInfosCache} from '../../lib/app-infos-cache.js';
 import {log} from '../../lib/logger.js';
-import {getUIKitCatalogPath, UICATALOG_BUNDLE_ID} from '../setup.js';
+import {FIXTURE_APP_BUNDLE_ID, FIXTURE_APP_PATH} from '../setup.js';
 
 describe('AppInfosCache', function () {
   describe('retrives info from different types of apps', function () {
     let ipaPath: string;
-    let appPath: string;
     let cache: AppInfosCache;
 
     before(async function () {
-      // Download the UIKitCatalog app dynamically
-      appPath = await getUIKitCatalogPath();
       const tmpDir = await tempDir.openDir();
       try {
-        const destDir = path.join(tmpDir, 'Payload', 'UIKitCatalog-iphonesimulator.app');
+        const destDir = path.join(tmpDir, 'Payload', 'FixtureApp.app');
         await fs.mkdirp(destDir);
-        await fs.copyFile(appPath, destDir);
+        await fs.copyFile(FIXTURE_APP_PATH, destDir);
         ipaPath = await tempDir.path({
           prefix: 'foo',
           suffix: '.ipa',
@@ -47,22 +44,22 @@ describe('AppInfosCache', function () {
 
     it('should cache ipa', async function () {
       const info = await cache.put(ipaPath);
-      assert.strictEqual(info.CFBundleIdentifier, UICATALOG_BUNDLE_ID);
+      assert.strictEqual(info.CFBundleIdentifier, FIXTURE_APP_BUNDLE_ID);
       const info2 = await cache.put(ipaPath);
       assert.strictEqual(info, info2);
     });
 
     it('should cache app', async function () {
-      const info = await cache.put(appPath);
-      assert.strictEqual(info.CFBundleIdentifier, UICATALOG_BUNDLE_ID);
-      const info2 = await cache.put(appPath);
+      const info = await cache.put(FIXTURE_APP_PATH);
+      assert.strictEqual(info.CFBundleIdentifier, FIXTURE_APP_BUNDLE_ID);
+      const info2 = await cache.put(FIXTURE_APP_PATH);
       assert.strictEqual(info, info2);
     });
 
     it('should extract cached info', async function () {
-      assert.deepStrictEqual(await cache.extractAppPlatforms(appPath), ['iPhoneSimulator']);
-      assert.strictEqual(await cache.extractBundleId(ipaPath), UICATALOG_BUNDLE_ID);
-      assert.strictEqual(await cache.extractExecutableName(ipaPath), 'UIKitCatalog');
+      assert.deepStrictEqual(await cache.extractAppPlatforms(FIXTURE_APP_PATH), ['iPhoneSimulator']);
+      assert.strictEqual(await cache.extractBundleId(ipaPath), FIXTURE_APP_BUNDLE_ID);
+      assert.strictEqual(await cache.extractExecutableName(ipaPath), 'FixtureApp');
     });
   });
 });
