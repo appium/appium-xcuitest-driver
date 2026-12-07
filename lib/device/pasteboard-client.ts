@@ -20,10 +20,10 @@ export class PasteboardClient {
           await pasteboardService.setImage(Buffer.from(content, 'base64'));
           break;
         case 'url':
-          await pasteboardService.setUrl(content);
+          await pasteboardService.setUrl(fromBase64(content));
           break;
         default:
-          await pasteboardService.setText(content);
+          await pasteboardService.setText(fromBase64(content));
           break;
       }
     });
@@ -34,7 +34,7 @@ export class PasteboardClient {
       switch (contentType) {
         case 'url': {
           const url = await pasteboardService.getUrl();
-          return url === undefined ? undefined : url.toString();
+          return url === undefined ? undefined : toBase64(url.toString());
         }
         case 'image': {
           const image = await pasteboardService.getImage();
@@ -42,7 +42,7 @@ export class PasteboardClient {
         }
         default: {
           const text = await pasteboardService.getText();
-          return text === undefined ? undefined : text;
+          return text === undefined ? undefined : toBase64(text);
         }
       }
     });
@@ -58,4 +58,14 @@ export class PasteboardClient {
       await pasteboardService.close();
     }
   }
+}
+
+// `mobile: setClipboard` / `mobile: getClipboard` take and return base64 for every
+// content type (as the WDA endpoints do), while the pasteboard service works with plain strings
+function fromBase64(content: string): string {
+  return Buffer.from(content, 'base64').toString('utf8');
+}
+
+function toBase64(content: string): string {
+  return Buffer.from(content, 'utf8').toString('base64');
 }
