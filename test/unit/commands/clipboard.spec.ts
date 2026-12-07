@@ -92,6 +92,12 @@ describe('clipboard commands', function () {
         assert.strictEqual(proxyStub.notCalled, true);
       });
 
+      it('should decode non-ASCII text as UTF-8', async function () {
+        const text = 'h\u00e9llo \u2713';
+        await driver.setClipboard(Buffer.from(text, 'utf8').toString('base64'), 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(text), true);
+      });
+
       it('should set text when the content type is not provided', async function () {
         await driver.setClipboard(TEXT_B64, undefined, 'xpc');
         assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
@@ -143,6 +149,12 @@ describe('clipboard commands', function () {
         assert.strictEqual(await driver.getClipboard('plaintext', 'xpc'), TEXT_B64);
         assert.strictEqual(pasteboardService.close.calledOnce, true);
         assert.strictEqual(proxyStub.notCalled, true);
+      });
+
+      it('should encode non-ASCII text as UTF-8', async function () {
+        const text = 'h\u00e9llo \u2713';
+        pasteboardService.getText.resolves(text);
+        assert.strictEqual(await driver.getClipboard('plaintext', 'xpc'), Buffer.from(text, 'utf8').toString('base64'));
       });
 
       it('should return the url encoded into base64', async function () {
