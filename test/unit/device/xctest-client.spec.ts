@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {describe, it, beforeEach, afterEach} from 'node:test';
+
+import {errors} from 'appium/driver.js';
+import sinon from 'sinon';
+
+import {InstallationProxyClient} from '../../../lib/device/installation-proxy-client.js';
+import {TunnelRequiredError} from '../../../lib/device/remote-xpc/utils.js';
+import {XCTestClient} from '../../../lib/device/xctest-client.js';
+import {XCUITestDriver} from '../../../lib/driver.js';
+
+type RunnerEvent = ['xctest', Record<string, any>] | ['step', string];
+
+class FakeRunner extends EventEmitter {
+  static instances: FakeRunner[] = [];
+  static events: RunnerEvent[] = [];
+  static result: Record<string, any> = {status: 'completed'};
+
+  constructor(readonly options: Record<string, any>) {
+    super();
+    FakeRunner.instances.push(this);
+  }
+
+  async run(): Promise<Record<string, any>> {
+    for (const [name, payload] of FakeRunner.events) {
+      this.emit(name, payload);
+    }
+    return FakeRunner.result;
+  }
+}
+
+function finished(identifier: string, status: string, duration = 1.5): RunnerEvent {
+  return ['xctest', {type: 'testCaseFinished', identifier, status, duration}];
+}
+
+describe('XCTestClient', function () {
+  let driver: XCUITestDriver;
+  let facade: {getXCTestRunner: sinon.SinonStub; assertTunnelTier: sinon.SinonStub};
+  let installProxy: {listApplications: sinon.SinonStub; installApplication: sinon.SinonStub; close: sinon.SinonStub};
+  let createInstallProxy: sinon.SinonStub;
+
+  beforeEach(function () {
+    FakeRunner.instances = [];
+    FakeRunner.events = [];
+    FakeRunner.result = {status: 'completed'};
+    driver = new XCUITestDriver({} as any);
+    driver.opts.platformVersion = '18.2';
+    sinon.stub(driver, 'isRealDevice').returns(true);
+    sinon.stub(driver, 'device').get(() => ({udid: 'device-udid'}));
+    facade = {
+      getXCTestRunner: sinon.stub().resolves(FakeRunner),
+      assertTunnelTier: sinon.stub().resolves(),
+    };
+    sinon.stub(driver, 'remoteXPCFacade').get(() => facade);
+    installProxy = {
+      listApplications: sinon.stub().resolves({}),
+      installApplication: sinon.stub().resolves(),
+      close: sinon.stub().resolves(),
+    };
+    createInstallProxy = sinon.stub(InstallationProxyClient, 'create').resolves(installProxy as any);
+  });
+
+  afterEach(function () {
+    sinon.restore();
+  });
+
+  describe('device gating', function () {
+    for (const [title, isRealDevice, platformVersion] of [
+      ['a simulator', false, '18.2'],
+      ['a real device below iOS 18', true, '17.5'],
+      ['a real device without a platform version', true, undefined],
+    ] as const) {
+      it(`should reject ${title} without contacting RemoteXPC`, async function () {
+        (driver.isRealDevice as sinon.SinonStub).returns(isRealDevice);
+        driver.opts.platformVersion = platformVersion;
+        await assert.rejects(driver.mobileListXCTestBundles(), /only supported on real devices/);
+        await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests'), /only supported on real devices/);
+        await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.ipa'), /only supported/);
+        assert.strictEqual(facade.getXCTestRunner.notCalled, true);
+        assert.strictEqual(facade.assertTunnelTier.notCalled, true);
+        assert.strictEqual(createInstallProxy.notCalled, true);
+      });
+    }
+  });
+
+  describe('run', function () {
+    it('should pass every option to the XCTest runner', async function () {
+      await driver.execute('mobile: runXCTest', [
+        {
+          testRunnerBundleId: 'com.example.Runner.xctrunner',
+          appUnderTestBundleId: 'com.example.App',
+          xctestBundleId: 'com.example.RunnerTests',
+          args: ['-flag'],
+          testType: 'app',
+          env: {MODE: 'ci'},
+          timeout: 1234,
+        },
+      ]);
+      assert.strictEqual(FakeRunner.instances.length, 1);
+      assert.deepStrictEqual(FakeRunner.instances[0].options, {
+        udid: 'device-udid',
+        testRunnerBundleId: 'com.example.Runner.xctrunner',
+        appUnderTestBundleId: 'com.example.App',
+        xctestBundleId: 'com.example.RunnerTests',
+        timeoutMs: 1234,
+        launchEnvironment: {MODE: 'ci'},
+        launchArguments: ['-flag'],
+        killExisting: true,
+        testType: 'app',
+      });
+    });
+
+    it('should default to a UI test with no arguments and a six minute timeout', async function () {
+      await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      const {options} = FakeRunner.instances[0];
+      assert.strictEqual(options.testType, 'ui');
+      assert.deepStrictEqual(options.launchArguments, []);
+      assert.strictEqual(options.timeoutMs, 360000);
+    });
+
+    it('should reject logic tests before loading the runner', async function () {
+      await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests', [], 'logic'), /Logic/);
+      assert.strictEqual(facade.getXCTestRunner.notCalled, true);
+    });
+
+    it('should collect per-test results and attach failure details', async function () {
+      FakeRunner.events = [
+        ['step', 'launching'],
+        [
+          'xctest',
+          {type: 'testCaseFailed', testClass: 'SuiteTests', method: 'testB', message: 'boom', file: 'B.swift', line: 7},
+        ],
+        finished('SuiteTests/testA', 'passed', 0.5),
+        finished('SuiteTests/testB', 'failed', 2),
+        finished('SuiteTests/testC', 'crashed', 3),
+      ];
+      const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.deepStrictEqual(result, {
+        results: [
+          {testName: 'SuiteTests/testA', passed: true, crashed: false, status: 'passed', duration: 0.5},
+          {
+            testName: 'SuiteTests/testB',
+            passed: false,
+            crashed: false,
+            status: 'failed',
+            duration: 2,
+            failureMessage: 'boom',
+            location: 'B.swift:7',
+          },
+          {testName: 'SuiteTests/testC', passed: false, crashed: true, status: 'crashed', duration: 3},
+        ],
+        code: 1,
+        signal: null,
+        passed: false,
+      });
+    });
+
+    it('should report success when every test passed', async function () {
+      FakeRunner.events = [finished('SuiteTests/testA', 'passed'), finished('SuiteTests/testB', 'passed')];
+      const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.strictEqual(result.passed, true);
+      assert.strictEqual(result.code, 0);
+    });
+
+    it('should fall back to the run summary when no per-test events arrive', async function () {
+      FakeRunner.result = {status: 'completed', testSummary: {failureCount: 2}};
+      const failed = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.deepStrictEqual([failed.passed, failed.code, failed.results], [false, 1, []]);
+
+      FakeRunner.result = {status: 'completed', testSummary: {failureCount: 0}};
+      const passed = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.deepStrictEqual([passed.passed, passed.code], [true, 0]);
+    });
+
+    it('should raise a timeout error when the run timed out', async function () {
+      FakeRunner.events = [finished('SuiteTests/testA', 'passed')];
+      FakeRunner.result = {status: 'timed_out'};
+      await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests', [], 'ui', {}, 50), errors.TimeoutError);
+    });
+
+    it('should propagate a missing tunnel', async function () {
+      facade.getXCTestRunner.rejects(new TunnelRequiredError('XCTest', 'device-udid'));
+      await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests'), /requires a RemoteXPC tunnel/);
+      assert.strictEqual(FakeRunner.instances.length, 0);
+    });
+  });
+
+  describe('listBundles', function () {
+    it('should only list xctrunner bundles and apps containing an xctest bundle', async function () {
+      installProxy.listApplications.resolves({
+        'com.example.Runner.xctrunner': {Path: '/private/var/Runner.app'},
+        'com.example.Plugin': {Path: '/private/var/Host.app/PlugIns/HostTests.xctest'},
+        'com.example.App': {Path: '/private/var/App.app'},
+        'com.example.NoPath': {},
+      });
+      assert.deepStrictEqual(await driver.execute('mobile: listXCTestBundles', []), [
+        'com.example.Runner.xctrunner',
+        'com.example.Plugin',
+      ]);
+      assert.strictEqual(facade.assertTunnelTier.calledOnceWithExactly('XCTest'), true);
+      assert.strictEqual(createInstallProxy.firstCall.args[0], 'device-udid');
+      assert.strictEqual(createInstallProxy.firstCall.args[1].facade, facade);
+      assert.deepStrictEqual(installProxy.listApplications.firstCall.args, [
+        {applicationType: 'User', returnAttributes: ['CFBundleIdentifier', 'CFBundleExecutable', 'Path']},
+      ]);
+      assert.strictEqual(installProxy.close.calledOnce, true);
+    });
+
+    it('should close the installation proxy when listing fails', async function () {
+      installProxy.listApplications.rejects(new Error('browse failed'));
+      await assert.rejects(driver.mobileListXCTestBundles(), /browse failed/);
+      assert.strictEqual(installProxy.close.calledOnce, true);
+    });
+
+    it('should not open the installation proxy without a tunnel', async function () {
+      facade.assertTunnelTier.rejects(new TunnelRequiredError('XCTest', 'device-udid'));
+      await assert.rejects(driver.mobileListXCTestBundles(), /requires a RemoteXPC tunnel/);
+      assert.strictEqual(createInstallProxy.notCalled, true);
+    });
+  });
+
+  describe('installBundle', function () {
+    it('should install an app bundle and close the installation proxy', async function () {
+      await XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.ipa');
+      assert.strictEqual(facade.assertTunnelTier.calledOnceWithExactly('XCTest'), true);
+      assert.strictEqual(createInstallProxy.firstCall.args[0], 'device-udid');
+      assert.deepStrictEqual(installProxy.installApplication.firstCall.args, ['/tmp/Runner.ipa']);
+      assert.strictEqual(installProxy.close.calledOnce, true);
+    });
+
+    it('should reject bare xctest bundles before contacting the device', async function () {
+      await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/RunnerTests.xctest'), /\.xctest/);
+      assert.strictEqual(facade.assertTunnelTier.notCalled, true);
+      assert.strictEqual(createInstallProxy.notCalled, true);
+    });
+
+    it('should close the installation proxy when the installation fails', async function () {
+      installProxy.installApplication.rejects(new Error('install failed'));
+      await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.app'), /install failed/);
+      assert.strictEqual(installProxy.close.calledOnce, true);
+    });
+  });
+});
