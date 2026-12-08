@@ -12,92 +12,95 @@ const DEFAULT_SERVER_TIMEOUT_MS = 10000;
 const DEFAULT_MJPEG_SERVER_PORT = 9100;
 const JPEG_SOI = Buffer.from([0xff, 0xd8]);
 const JPEG_EOI = Buffer.from([0xff, 0xd9]);
-const CONTENT_LENGTH_RE = /Content-Length:\s*(\d+)/i;
+const CONTENT_LENGTH_RE = /Content-Length:\s*(\d+)/gi;
+/** How much of the bytes between two frames to keep while the next frame has not started yet. */
+const MAX_PENDING_BYTES = 4096;
 
 /**
- * Extracts individual JPEG frames out of a multipart MJPEG-over-HTTP byte stream by
- * scanning for JPEG start/end-of-image markers and the multipart `Content-Length` header.
+ * Extracts individual JPEG frames out of a multipart MJPEG-over-HTTP byte stream.
+ *
+ * A frame starts at the JPEG start-of-image marker that follows the `Content-Length` header of its
+ * part, and ends at its end-of-image marker or after `Content-Length` bytes, whichever comes first.
+ * The stream may be split anywhere: a header or a marker can span two chunks, and one chunk can
+ * hold several frames.
  */
 export class MjpegFrameParser extends Transform {
-  private buffer: Buffer | null = null;
-  private expectedLength = 0;
+  /** The bytes after the last frame that may hold the start of the next part. */
+  private pending: Buffer = Buffer.alloc(0);
+  private frame: Buffer | null = null;
   private bytesWritten = 0;
-  private isReading = false;
 
   /* eslint-disable promise/prefer-await-to-callbacks -- Transform._transform is callback-based */
   override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
-    const startIdx = chunk.indexOf(JPEG_SOI);
-    const endIdx = chunk.indexOf(JPEG_EOI);
-    const lengthMatch = CONTENT_LENGTH_RE.exec(chunk.toString('latin1'));
-
-    if (this.buffer && (this.isReading || startIdx > -1)) {
-      this.appendChunk(chunk, endIdx);
-    }
-    if (lengthMatch) {
-      this.startFrame(Number(lengthMatch[1]), chunk, startIdx, endIdx);
+    const data = this.pending.length ? Buffer.concat([this.pending, chunk]) : chunk;
+    this.pending = Buffer.alloc(0);
+    let pos = 0;
+    while (pos < data.length) {
+      if (this.frame) {
+        pos = this.readFrame(data, pos);
+        continue;
+      }
+      const start = data.indexOf(JPEG_SOI, pos);
+      if (start < 0) {
+        // The headers of the next part, or its start-of-image marker, may continue in the next chunk
+        this.pending = Buffer.from(data.subarray(Math.max(pos, data.length - MAX_PENDING_BYTES)));
+        break;
+      }
+      const length = findContentLength(data.subarray(pos, start));
+      if (!length) {
+        // A marker without a part header before it does not start a frame
+        pos = start + JPEG_SOI.length;
+        continue;
+      }
+      this.frame = Buffer.alloc(length);
+      this.bytesWritten = 0;
+      pos = this.readFrame(data, start);
     }
     callback();
   }
   /* eslint-enable promise/prefer-await-to-callbacks */
 
-  private startFrame(length: number, chunk: Buffer, start: number, end: number): void {
-    this.expectedLength = length;
-    this.buffer = Buffer.alloc(length);
-    this.bytesWritten = 0;
-    this.isReading = false;
-
-    if (start < 0) {
-      return;
-    }
-    const hasEnd = end > start;
-    const copyEnd = hasEnd ? end + JPEG_EOI.length : chunk.length;
-    // Buffer.copy() silently truncates if the destination has less room than requested,
-    // so bytesWritten must track what was actually copied, not the requested range size.
-    this.bytesWritten = chunk.copy(this.buffer, 0, start, copyEnd);
-
-    if (hasEnd) {
-      this.emitFrame();
+  /**
+   * Copies the bytes of the current frame from `data`, starting at `pos`, and emits the frame once it
+   * is complete. Returns the position after the bytes it copied.
+   */
+  private readFrame(data: Buffer, pos: number): number {
+    const frame = this.frame as Buffer;
+    const available = Math.min(frame.length - this.bytesWritten, data.length - pos);
+    let end = -1;
+    if (this.bytesWritten > 0 && frame[this.bytesWritten - 1] === JPEG_EOI[0] && data[pos] === JPEG_EOI[1]) {
+      // The end-of-image marker spans the previous chunk and this one
+      end = pos + 1;
     } else {
-      this.isReading = true;
+      const searchFrom = this.bytesWritten > 0 ? pos : pos + JPEG_SOI.length;
+      const eoi = data.subarray(0, pos + available).indexOf(JPEG_EOI, searchFrom);
+      if (eoi > -1) {
+        end = eoi + JPEG_EOI.length;
+      }
     }
-  }
-
-  private appendChunk(chunk: Buffer, end: number): void {
-    if (!this.buffer) {
-      return;
-    }
-    // We are continuing a frame that is already open, so the whole chunk belongs to it
-    // and must be copied starting at offset 0. A JPEG SOI marker found anywhere in this
-    // chunk can only belong to the *next* frame (it necessarily comes after our own EOI),
-    // so it must never be used as the copy start here, or the current frame's tail bytes
-    // between offset 0 and that marker would be skipped, truncating it.
-    const copyEnd = end > -1 ? end + JPEG_EOI.length : chunk.length;
-    // Buffer.copy() silently truncates if the destination has less room than requested,
-    // so bytesWritten must track what was actually copied, not the requested range size.
-    this.bytesWritten += chunk.copy(this.buffer, this.bytesWritten, 0, copyEnd);
-
-    if (end > -1 || this.bytesWritten === this.expectedLength) {
+    const copyEnd = end > -1 ? end : pos + available;
+    this.bytesWritten += data.copy(frame, this.bytesWritten, pos, copyEnd);
+    if (end > -1 || this.bytesWritten === frame.length) {
       this.emitFrame();
-    } else {
-      this.isReading = true;
     }
+    return copyEnd;
   }
 
   private emitFrame(): void {
-    this.isReading = false;
-    if (this.buffer) {
-      // Only push what was actually copied: the buffer is allocated to `expectedLength`
-      // up front, so pushing it as-is would leak trailing zero bytes whenever fewer
-      // bytes were actually written (e.g. a mismatched/truncated Content-Length).
-      this.push(this.buffer.subarray(0, this.bytesWritten));
+    if (this.frame) {
+      // Only push what was actually copied: the frame is allocated to its `Content-Length` up front,
+      // so pushing it as-is would leak trailing zero bytes when the frame ends earlier.
+      this.push(this.frame.subarray(0, this.bytesWritten));
     }
-    // Clear the frame state so an unrelated later chunk (e.g. one with a JPEG SOI
-    // marker but no Content-Length header) cannot be appended onto a buffer that
-    // has already been pushed downstream.
-    this.buffer = null;
-    this.expectedLength = 0;
+    this.frame = null;
     this.bytesWritten = 0;
   }
+}
+
+/** The length declared by the last `Content-Length` header in `headers`, if any. */
+function findContentLength(headers: Buffer): number | undefined {
+  const match = [...headers.toString('latin1').matchAll(CONTENT_LENGTH_RE)].at(-1);
+  return match ? Number(match[1]) : undefined;
 }
 
 const noop = () => {};

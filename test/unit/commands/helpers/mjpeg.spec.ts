@@ -19,6 +19,17 @@ function buildMultipartFrame(jpeg: Buffer): Buffer {
   return Buffer.concat([Buffer.from(header), jpeg, Buffer.from('\r\n')]);
 }
 
+/** A fake JPEG of `size` bytes: no byte between its markers is 0xff, so it holds no other marker. */
+function buildJpeg(size: number, fill: number): Buffer {
+  return Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(size - 4, fill), Buffer.from([0xff, 0xd9])]);
+}
+
+async function writeChunks(parser: MjpegFrameParser, chunks: Buffer[]): Promise<void> {
+  for (const chunk of chunks) {
+    await new Promise<void>((resolve) => parser.write(chunk, () => resolve()));
+  }
+}
+
 describe('mjpeg helpers', function () {
   describe('MJpegStream', function () {
     let jpeg: Buffer;
@@ -238,6 +249,34 @@ describe('mjpeg helpers', function () {
           done();
         });
       });
+    });
+
+    it('should emit every frame of a chunk that holds several frames', async function () {
+      const jpegs = [buildJpeg(40, 1), buildJpeg(50, 2), buildJpeg(60, 3)];
+      await writeChunks(parser, [Buffer.concat(jpegs.map(buildMultipartFrame))]);
+      assert.deepStrictEqual(frames, jpegs);
+    });
+
+    it('should emit the same frames wherever the stream is split', async function () {
+      const jpegs = [buildJpeg(40, 1), buildJpeg(50, 2), buildJpeg(60, 3)];
+      const stream = Buffer.concat(jpegs.map(buildMultipartFrame));
+      // Each split point lands in another place: a header, its Content-Length, a marker or a frame
+      for (let at = 1; at < stream.length; at++) {
+        const splitParser = new MjpegFrameParser();
+        const splitFrames: Buffer[] = [];
+        splitParser.on('data', (frame: Buffer) => splitFrames.push(frame));
+        await writeChunks(splitParser, [stream.subarray(0, at), stream.subarray(at)]);
+        assert.deepStrictEqual(splitFrames, jpegs, `split at byte ${at}`);
+      }
+    });
+
+    it('should end a frame at an EOI marker that spans two chunks', async function () {
+      // Content-Length overstates the frame, so only the EOI marker can end it
+      const next = buildJpeg(20, 7);
+      const chunk1 = Buffer.concat([Buffer.from('Content-Length: 10\r\n\r\n'), Buffer.from([0xff, 0xd8, 0x01, 0xff])]);
+      const chunk2 = Buffer.concat([Buffer.from([0xd9, 0x0d, 0x0a]), buildMultipartFrame(next)]);
+      await writeChunks(parser, [chunk1, chunk2]);
+      assert.deepStrictEqual(frames, [Buffer.from([0xff, 0xd8, 0x01, 0xff, 0xd9]), next]);
     });
   });
 
