@@ -116,6 +116,26 @@ describe('clipboard commands', function () {
         assert.strictEqual(pasteboardService.setText.notCalled, true);
       });
 
+      for (const contentType of ['plaintext', 'url', 'image']) {
+        it(`should reject malformed base64 ${contentType} content without touching the pasteboard`, async function () {
+          await assert.rejects(driver.setClipboard('A', contentType, 'xpc'), /Cannot decode the pasteboard content/);
+          assert.strictEqual(requireTunnelService.notCalled, true);
+          assert.strictEqual(pasteboardService.setText.notCalled, true);
+          assert.strictEqual(pasteboardService.setUrl.notCalled, true);
+          assert.strictEqual(pasteboardService.setImage.notCalled, true);
+        });
+      }
+
+      it('should clear the text for empty content', async function () {
+        await driver.setClipboard('', 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(''), true);
+      });
+
+      it('should ignore line breaks in the base64 content', async function () {
+        await driver.setClipboard('aGVs\nbG8=', 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
+      });
+
       it('should close the pasteboard service if setting fails', async function () {
         pasteboardService.setText.rejects(new Error('boom'));
         await assert.rejects(driver.setClipboard(TEXT_B64, 'plaintext', 'xpc'), /boom/);

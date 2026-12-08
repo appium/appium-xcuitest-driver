@@ -1,4 +1,5 @@
 import type {PasteboardService} from 'appium-ios-remotexpc';
+import {errors} from 'appium/driver.js';
 
 import type {RemoteXPCFacade} from './remote-xpc/index.js';
 
@@ -14,16 +15,18 @@ export class PasteboardClient {
   ) {}
 
   async setPasteboard(content: string, contentType?: string): Promise<void> {
+    // Decode first, so malformed content never reaches the pasteboard
+    const data = decodeBase64(content);
     await this.withPasteboardService(async (pasteboardService) => {
       switch (contentType) {
         case 'image':
-          await pasteboardService.setImage(Buffer.from(content, 'base64'));
+          await pasteboardService.setImage(data);
           break;
         case 'url':
-          await pasteboardService.setUrl(fromBase64(content));
+          await pasteboardService.setUrl(data.toString('utf8'));
           break;
         default:
-          await pasteboardService.setText(fromBase64(content));
+          await pasteboardService.setText(data.toString('utf8'));
           break;
       }
     });
@@ -62,8 +65,17 @@ export class PasteboardClient {
 
 // `mobile: setClipboard` / `mobile: getClipboard` take and return base64 for every
 // content type (as the WDA endpoints do), while the pasteboard service works with plain strings
-function fromBase64(content: string): string {
-  return Buffer.from(content, 'base64').toString('utf8');
+const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function decodeBase64(content: string): Buffer {
+  // `Buffer.from` silently drops what it cannot decode (`'A'` gives an empty buffer),
+  // so reject such content as WDA does. Like WDA, skip characters outside the
+  // base64 alphabet (e.g. line breaks) first
+  const normalized = String(content).replace(/[^A-Za-z0-9+/=]/g, '');
+  if (!BASE64_PATTERN.test(normalized)) {
+    throw new errors.InvalidArgumentError('Cannot decode the pasteboard content from base64');
+  }
+  return Buffer.from(normalized, 'base64');
 }
 
 function toBase64(content: string): string {
