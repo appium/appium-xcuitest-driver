@@ -4,6 +4,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import type {XCTestRunResult, XCTestRunStage, XCTestSummary} from 'appium-ios-remotexpc';
 import {errors} from 'appium/driver.js';
+import {logger} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {InstallationProxyClient} from '../../../lib/device/installation-proxy-client.js';
@@ -206,6 +207,37 @@ describe('XCTestClient', function () {
       FakeRunner.result = runResult('passed');
       const passed = await driver.mobileRunXCTest('runner', 'aut', 'tests');
       assert.deepStrictEqual([passed.passed, passed.code], [true, 0]);
+    });
+
+    it('should report a failed run without a summary or per-test events as failed', async function () {
+      // the driver's XCTest logger is module-private; spy on the shared logger it delegates to
+      const warn = sinon.spy(logger.getLogger().unwrap(), 'warn');
+      FakeRunner.result = runResult('failed', {error: 'Exec callback listener failed: socket closed'});
+      const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.deepStrictEqual(result, {results: [], code: 1, signal: null, passed: false});
+      assert.strictEqual(
+        warn.calledWithMatch(
+          sinon.match.string,
+          'XCTest run completed with error: Exec callback listener failed: socket closed',
+        ),
+        true,
+      );
+    });
+
+    it('should report a failed run as failed when a failing test never finished', async function () {
+      FakeRunner.events = [
+        [
+          'xctest',
+          {type: 'testCaseFailed', testClass: 'SuiteTests', method: 'testB', message: 'boom', file: 'B.swift', line: 7},
+        ],
+        finished('SuiteTests/testA', 'passed', 0.5),
+      ];
+      FakeRunner.result = runResult('failed', {error: 'Exec callback listener failed: socket closed'});
+      const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.deepStrictEqual(result.results, [
+        {testName: 'SuiteTests/testA', passed: true, crashed: false, status: 'passed', duration: 0.5},
+      ]);
+      assert.deepStrictEqual([result.passed, result.code], [false, 1]);
     });
 
     it('should raise a timeout error when the run timed out', async function () {
