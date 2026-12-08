@@ -101,6 +101,7 @@ describe('utils/platform', function () {
       assert.strictEqual(toApiLevelRequirementText(18, 'iOS'), 'iOS 18.0');
       assert.strictEqual(toApiLevelRequirementText(17, 'watchOS'), 'watchOS 10.0');
       assert.strictEqual(toApiLevelRequirementText(18, 'watchOS'), 'watchOS 11.0');
+      assert.strictEqual(toApiLevelRequirementText(26, 'watchOS'), 'watchOS 26.0');
       assert.strictEqual(toApiLevelRequirementText(27, 'watchOS'), 'watchOS 27.0');
     });
 

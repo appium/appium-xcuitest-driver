@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
+import type {XCTestRunResult, XCTestRunStage, XCTestSummary} from 'appium-ios-remotexpc';
 import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
@@ -10,24 +11,44 @@ import {TunnelRequiredError} from '../../../lib/device/remote-xpc/utils.js';
 import {XCTestClient} from '../../../lib/device/xctest-client.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
-type RunnerEvent = ['xctest', Record<string, any>] | ['step', string];
+type RunnerEvent = ['xctest', Record<string, any>] | ['step', XCTestRunStage];
 
 class FakeRunner extends EventEmitter {
   static instances: FakeRunner[] = [];
   static events: RunnerEvent[] = [];
-  static result: Record<string, any> = {status: 'completed'};
+  static result: XCTestRunResult = runResult('passed');
 
   constructor(readonly options: Record<string, any>) {
     super();
     FakeRunner.instances.push(this);
   }
 
-  async run(): Promise<Record<string, any>> {
+  async run(): Promise<XCTestRunResult> {
     for (const [name, payload] of FakeRunner.events) {
       this.emit(name, payload);
     }
     return FakeRunner.result;
   }
+}
+
+function summary(overrides: Partial<XCTestSummary> = {}): XCTestSummary {
+  return {
+    runCount: 2,
+    skipCount: 0,
+    failureCount: 0,
+    expectedFailureCount: 0,
+    uncaughtExceptionCount: 0,
+    testDuration: 1.5,
+    totalDuration: 2.5,
+    ...overrides,
+  };
+}
+
+function runResult(
+  status: XCTestRunResult['status'],
+  extra: Partial<Omit<XCTestRunResult, 'status'>> = {testSummary: summary()},
+): XCTestRunResult {
+  return {status, sessionIdentifier: 'session-id', testRunnerPid: 4321, durationMs: 2500, ...extra};
 }
 
 function finished(identifier: string, status: string, duration = 1.5): RunnerEvent {
@@ -43,7 +64,7 @@ describe('XCTestClient', function () {
   beforeEach(function () {
     FakeRunner.instances = [];
     FakeRunner.events = [];
-    FakeRunner.result = {status: 'completed'};
+    FakeRunner.result = runResult('passed');
     driver = new XCUITestDriver({} as any);
     driver.opts.platformVersion = '18.2';
     sinon.stub(driver, 'isRealDevice').returns(true);
@@ -120,13 +141,16 @@ describe('XCTestClient', function () {
     });
 
     it('should reject logic tests before loading the runner', async function () {
-      await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests', [], 'logic'), /Logic/);
+      // The exact message tells the client's guard apart from the one in runXCTestViaRemoteXPC
+      await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests', [], 'logic'), {
+        message: 'Logic XCTests on real devices are not supported.',
+      });
       assert.strictEqual(facade.getXCTestRunner.notCalled, true);
     });
 
     it('should collect per-test results and attach failure details', async function () {
       FakeRunner.events = [
-        ['step', 'launching'],
+        ['step', 'launch_runner'],
         [
           'xctest',
           {type: 'testCaseFailed', testClass: 'SuiteTests', method: 'testB', message: 'boom', file: 'B.swift', line: 7},
@@ -135,6 +159,7 @@ describe('XCTestClient', function () {
         finished('SuiteTests/testB', 'failed', 2),
         finished('SuiteTests/testC', 'crashed', 3),
       ];
+      FakeRunner.result = runResult('failed', {testSummary: summary({runCount: 3, failureCount: 2})});
       const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
       assert.deepStrictEqual(result, {
         results: [
@@ -156,6 +181,16 @@ describe('XCTestClient', function () {
       });
     });
 
+    it('should record a test that finished without a status as failed', async function () {
+      FakeRunner.events = [finished('SuiteTests/testA', '')];
+      FakeRunner.result = runResult('failed', {testSummary: summary({runCount: 1, failureCount: 1})});
+      const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
+      assert.deepStrictEqual(result.results, [
+        {testName: 'SuiteTests/testA', passed: false, crashed: false, status: 'failed', duration: 1.5},
+      ]);
+      assert.deepStrictEqual([result.passed, result.code], [false, 1]);
+    });
+
     it('should report success when every test passed', async function () {
       FakeRunner.events = [finished('SuiteTests/testA', 'passed'), finished('SuiteTests/testB', 'passed')];
       const result = await driver.mobileRunXCTest('runner', 'aut', 'tests');
@@ -164,19 +199,23 @@ describe('XCTestClient', function () {
     });
 
     it('should fall back to the run summary when no per-test events arrive', async function () {
-      FakeRunner.result = {status: 'completed', testSummary: {failureCount: 2}};
+      FakeRunner.result = runResult('failed', {testSummary: summary({failureCount: 2})});
       const failed = await driver.mobileRunXCTest('runner', 'aut', 'tests');
       assert.deepStrictEqual([failed.passed, failed.code, failed.results], [false, 1, []]);
 
-      FakeRunner.result = {status: 'completed', testSummary: {failureCount: 0}};
+      FakeRunner.result = runResult('passed');
       const passed = await driver.mobileRunXCTest('runner', 'aut', 'tests');
       assert.deepStrictEqual([passed.passed, passed.code], [true, 0]);
     });
 
     it('should raise a timeout error when the run timed out', async function () {
       FakeRunner.events = [finished('SuiteTests/testA', 'passed')];
-      FakeRunner.result = {status: 'timed_out'};
-      await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests', [], 'ui', {}, 50), errors.TimeoutError);
+      FakeRunner.result = runResult('timed_out', {testSummary: undefined});
+      await assert.rejects(
+        driver.mobileRunXCTest('runner', 'aut', 'tests', [], 'ui', {}, 50),
+        (err: Error) => err instanceof errors.TimeoutError && /'50ms'/.test(err.message),
+      );
+      assert.strictEqual(FakeRunner.instances[0].options.timeoutMs, 50);
     });
 
     it('should propagate a missing tunnel', async function () {
