@@ -20,6 +20,7 @@ import {util} from 'appium/support.js';
 import {LRUCache} from 'lru-cache';
 
 import {AppInfosCache} from './app-infos-cache.js';
+import {bidiEventMap} from './bidi-event-map.js';
 import * as activeAppInfoCommands from './commands/active-app-info.js';
 import * as alertCommands from './commands/alert.js';
 import * as appManagementCommands from './commands/app-management.js';
@@ -294,6 +295,8 @@ export class XCUITestDriver
   implements ExternalDriver<XCUITestDriverConstraints, FullContext | string, StringRecord>
 {
   static newMethodMap = newMethodMap;
+
+  static newBidiEvents = bidiEventMap;
 
   static executeMethodMap = executeMethodMap;
 
