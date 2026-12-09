@@ -12,8 +12,13 @@ const DEFAULT_SERVER_TIMEOUT_MS = 10000;
 const DEFAULT_MJPEG_SERVER_PORT = 9100;
 const JPEG_SOI = Buffer.from([0xff, 0xd8]);
 const JPEG_EOI = Buffer.from([0xff, 0xd9]);
-/** The bytes that start the delimiter of the next part, with or without the line break before it */
-const NEXT_PART_PREFIXES = [Buffer.from('\r\n--'), Buffer.from('--')];
+/**
+ * The bytes that start the delimiter of the next part right after a frame. The delimiter starts
+ * with a line break, and WebDriverAgent sends one more line break before it. Two dashes alone are
+ * not enough, because they can follow an end-of-image marker inside a frame.
+ */
+const NEXT_PART_PREFIXES = [Buffer.from('\r\n--'), Buffer.from('\r\n\r\n--')];
+const NEXT_PART_LOOKAHEAD = Math.max(...NEXT_PART_PREFIXES.map((prefix) => prefix.length));
 const CONTENT_LENGTH_RE = /Content-Length:\s*(\d+)/gi;
 /** How much of the bytes between two frames to keep while the next frame has not started yet. */
 const MAX_PENDING_BYTES = 4096;
@@ -26,9 +31,11 @@ const MAX_FRAME_LENGTH = 64 * 1024 * 1024;
  * A frame starts at the JPEG start-of-image marker that follows the `Content-Length` header of its
  * part, and is `Content-Length` bytes long. An end-of-image marker ends it earlier only when the
  * delimiter of the next part follows the marker, which is what a declared length that is too large
- * looks like. An end-of-image marker inside the frame, such as the one of an embedded EXIF
- * thumbnail, does not end it. A part without a `Content-Length`, or with one above
- * {@link MAX_FRAME_LENGTH}, is skipped.
+ * looks like. A frame like that is emitted only once the delimiter arrives, because until then the
+ * parser cannot tell whether more bytes of the frame follow. WebDriverAgent sends exact lengths,
+ * so its frames are emitted as soon as their last byte arrives. An end-of-image marker inside the
+ * frame, such as the one of an embedded EXIF thumbnail, does not end it. A part without a
+ * `Content-Length`, or with one above {@link MAX_FRAME_LENGTH}, is skipped.
  * The stream may be split anywhere: a header or a marker can span two chunks, and one chunk can
  * hold several frames.
  */
@@ -86,30 +93,51 @@ export class MjpegFrameParser extends Transform {
     const frame = this.frame as Buffer;
     const copied = data.copy(frame, this.bytesWritten, 0, frame.length - this.bytesWritten);
     this.bytesWritten += copied;
-    const end = this.findEarlyEnd();
+    const after = data.subarray(copied);
+    const end = this.findEarlyEnd(after);
+    if (end === null) {
+      // The frame is full, but only the next chunk tells whether its last bytes start the next part
+      this.pending = Buffer.from(after);
+      return Buffer.alloc(0);
+    }
     if (end !== undefined) {
       // The bytes after the end-of-image marker belong to the next part
-      const next = Buffer.concat([frame.subarray(end, this.bytesWritten), data.subarray(copied)]);
+      const next = Buffer.concat([frame.subarray(end, this.bytesWritten), after]);
       this.emitFrame(end);
       return next;
     }
     if (this.bytesWritten === frame.length) {
       this.emitFrame(frame.length);
     }
-    return data.subarray(copied);
+    return after;
   }
 
   /**
    * Returns where the current frame ends if an end-of-image marker that the delimiter of the next
-   * part follows comes before its declared length.
+   * part follows comes before its declared length, or `null` if the frame is full and the bytes
+   * after it, `after`, end before that can be told.
    */
-  private findEarlyEnd(): number | undefined {
-    const received = (this.frame as Buffer).subarray(0, this.bytesWritten);
+  private findEarlyEnd(after: Buffer): number | null | undefined {
+    const frame = this.frame as Buffer;
+    const received = frame.subarray(0, this.bytesWritten);
+    const isFull = this.bytesWritten === frame.length;
     let eoi = received.indexOf(JPEG_EOI, this.eoiSearchFrom);
     while (eoi > -1) {
       const end = eoi + JPEG_EOI.length;
-      const startsNextPart = isNextPartAt(received, end);
+      if (end === frame.length) {
+        // The marker ends the frame at its declared length
+        break;
+      }
+      // A length that is too large by less than the delimiter puts the delimiter partly after the frame
+      const tail = Buffer.concat([
+        received.subarray(end, end + NEXT_PART_LOOKAHEAD),
+        isFull ? after.subarray(0, NEXT_PART_LOOKAHEAD) : Buffer.alloc(0),
+      ]);
+      const startsNextPart = isNextPartAt(tail, 0);
       if (startsNextPart === undefined) {
+        if (isFull) {
+          return null;
+        }
         // Look at this marker again once more bytes arrive
         this.eoiSearchFrom = eoi;
         return undefined;

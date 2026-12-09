@@ -287,12 +287,15 @@ describe('mjpeg helpers', function () {
     });
 
     describe('wherever the stream is split', function () {
-      // A frame with an exact length, one whose length is 5 bytes too large, and one with a thumbnail
-      const jpegs = [buildJpeg(40, 1), buildJpeg(30, 2), buildJpegWithThumbnail(50, 3)];
+      // A frame with an exact length, one whose length is 5 bytes too large, one with a thumbnail, and
+      // one whose length is 2 bytes too large, so that the frame ends inside the separator after it
+      const jpegs = [buildJpeg(40, 1), buildJpeg(30, 2), buildJpegWithThumbnail(50, 3), buildJpeg(20, 4)];
       const stream = Buffer.concat([
         buildMultipartFrame(jpegs[0]),
         buildMultipartFrame(jpegs[1], jpegs[1].length + 5),
         buildMultipartFrame(jpegs[2]),
+        buildMultipartFrame(jpegs[3], jpegs[3].length + 2),
+        Buffer.from('\r\n'),
         CLOSE_DELIMITER,
       ]);
 
@@ -331,6 +334,28 @@ describe('mjpeg helpers', function () {
       const jpeg = buildJpegWithThumbnail(500, 4);
       await writeChunks(parser, [buildMultipartFrame(jpeg), CLOSE_DELIMITER]);
       assert.deepStrictEqual(frames, [jpeg]);
+    });
+
+    it('should not end a frame at an end-of-image marker inside it that two dashes follow', async function () {
+      // ff d9 2d 2d inside an APP1 segment: only a delimiter that starts with a line break ends a frame early
+      const app1 = Buffer.from([0xff, 0xe1, 0x00, 0x08, 0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9, 0x2d, 0x2d]);
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), app1, Buffer.alloc(200, 5), Buffer.from([0xff, 0xd9])]);
+      await writeChunks(parser, [buildMultipartFrame(jpeg), CLOSE_DELIMITER]);
+      assert.deepStrictEqual(frames, [jpeg]);
+    });
+
+    it('should end a frame whose Content-Length is too large at the separator of WebDriverAgent', async function () {
+      // WebDriverAgent sends an empty line before the delimiter of the next part
+      const jpeg = buildJpeg(30, 6);
+      const next = buildJpeg(20, 7);
+      const chunk = Buffer.concat([
+        Buffer.from(`--frame\r\nContent-Length: ${jpeg.length + 10}\r\n\r\n`),
+        jpeg,
+        Buffer.from('\r\n\r\n'),
+        buildMultipartFrame(next),
+      ]);
+      await writeChunks(parser, [chunk]);
+      assert.deepStrictEqual(frames, [jpeg, next]);
     });
 
     it('should end a frame after its Content-Length when it has no end-of-image marker', async function () {
