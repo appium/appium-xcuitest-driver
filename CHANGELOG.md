@@ -1,3 +1,9 @@
+## [13.9.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.6...v13.9.0) (2026-12-09)
+
+### Features
+
+* declare the BiDi events of the driver ([#3186](https://github.com/appium/appium-xcuitest-driver/issues/3186)) ([954d119](https://github.com/appium/appium-xcuitest-driver/commit/954d11976c9e5f297de190630058a1ee747d0462))
+
 ## [13.8.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.5...v13.8.6) (2026-12-04)
 
 ### Bug Fixes
