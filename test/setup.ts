@@ -15,6 +15,10 @@ const UICATALOG_URL =
 const UICATALOG_CACHE_PATH = path.resolve(FIXTURES_ROOT, 'UIKitCatalog-iphonesimulator.app');
 export const UICATALOG_BUNDLE_ID = 'com.example.apple-samplecode.UICatalog';
 
+// A minimal checked-in app bundle (just an Info.plist) for unit tests, so they never hit the network
+export const FIXTURE_APP_PATH = path.resolve(FIXTURES_ROOT, 'unit', 'FixtureApp.app');
+export const FIXTURE_APP_BUNDLE_ID = 'io.appium.xcuitest.FixtureApp';
+
 const TESTAPP_URL =
   'https://github.com/appium/VodQAReactNative/releases/download/v1.2.5/VodQAReactNative-simulator-release.zip';
 const TESTAPP_CACHE_PATH = path.resolve(FIXTURES_ROOT, 'VodQAReactNative.app');
