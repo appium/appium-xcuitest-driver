@@ -28,17 +28,17 @@ describe('desired capabilities', function () {
   }
 
   describe('constraints', function () {
-    it('should accept every supported platformName regardless of case', function () {
-      for (const platformName of ['iOS', 'ios', 'tvOS', 'TVOS', 'watchOS', 'watchos']) {
+    for (const platformName of ['iOS', 'ios', 'tvOS', 'TVOS', 'watchOS', 'watchos']) {
+      it(`should accept the supported platformName ${platformName}`, function () {
         assert.strictEqual(validate({platformName}), true);
-      }
-    });
+      });
+    }
 
-    it('should reject other platformName values', function () {
-      for (const platformName of ['Android', 'macOS', 'visionOS']) {
+    for (const platformName of ['Android', 'macOS', 'visionOS']) {
+      it(`should reject the platformName ${platformName}`, function () {
         assertInvalid({platformName}, /platformName/);
-      }
-    });
+      });
+    }
 
     it('should require platformName', function () {
       assertInvalid({platformName: undefined}, /platformName/);
@@ -50,10 +50,13 @@ describe('desired capabilities', function () {
       assertInvalid({orientation: 'UPSIDE_DOWN'}, /orientation/);
     });
 
-    it('should accept the page load strategies regardless of case', function () {
-      for (const pageLoadStrategy of ['none', 'EAGER', 'Normal']) {
+    for (const pageLoadStrategy of ['none', 'EAGER', 'Normal']) {
+      it(`should accept the page load strategy ${pageLoadStrategy}`, function () {
         assert.strictEqual(validate({pageLoadStrategy}), true);
-      }
+      });
+    }
+
+    it('should reject an unknown page load strategy', function () {
       assertInvalid({pageLoadStrategy: 'fast'}, /pageLoadStrategy/);
     });
   });
