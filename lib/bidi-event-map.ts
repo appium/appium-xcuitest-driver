@@ -7,4 +7,5 @@ import type {BidiEventMap} from '@appium/types';
 export const bidiEventMap: BidiEventMap = {
   log: {entryAdded: {}},
   'appium:xcuitest': {contextUpdated: {}, networkMonitor: {}, systemMonitor: {}},
+  'appium:mediaStream': {started: {}, formatChanged: {}, units: {}, ended: {}},
 };
