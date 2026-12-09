@@ -22,13 +22,13 @@ describe('general commands', function () {
   describe('setUrl', function () {
     it('should dispatch a native simulator URL to its registered handler', async function () {
       const simulatorDriver = new XCUITestDriver({} as any);
-      const openUrlWithDefaultHandler = sinon.stub().resolves();
-      simulatorDriver._device = {openUrlWithDefaultHandler} as any;
+      const openUrl = sinon.stub().resolves();
+      simulatorDriver._device = {openUrl} as any;
       const url = 'myapp://items/42?filter=a%20b&sort=name#details';
 
       await simulatorDriver.setUrl(url);
 
-      sinon.assert.calledOnceWithExactly(openUrlWithDefaultHandler, url);
+      sinon.assert.calledOnceWithExactly(openUrl, url, {waitForSafari: false});
     });
   });
 
