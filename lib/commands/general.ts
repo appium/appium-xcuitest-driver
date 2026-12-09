@@ -1,3 +1,4 @@
+import type {Simulator} from 'appium-ios-simulator';
 import {errors} from 'appium/driver.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
@@ -119,7 +120,7 @@ export async function removeApp(this: XCUITestDriver, bundleId: string): Promise
  *
  * In web context, navigates to the URL using the remote debugger.
  * In native context on real devices, uses the proxy command.
- * In native context on simulators, uses simctl to open the URL.
+ * In native context on simulators, opens the URL with its registered handler.
  *
  * @param url - The URL to navigate to
  */
@@ -137,8 +138,7 @@ export async function setUrl(this: XCUITestDriver, url: string): Promise<void> {
   if (this.isRealDevice()) {
     await this.proxyCommand('/url', 'POST', {url});
   } else {
-    // Let the registered app handle the URL without waiting for Mobile Safari to start.
-    await this.mobileSimctl('openurl', [url]);
+    await (this.device as Simulator).openUrlWithDefaultHandler(url);
   }
 }
 

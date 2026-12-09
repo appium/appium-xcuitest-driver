@@ -38,22 +38,6 @@ describe('general commands', function () {
     currentExec = defaultExec;
   });
 
-  describe('setUrl', function () {
-    it('should deliver a custom URL to the simulator without requiring Safari', async function () {
-      const url = 'myapp://items/42?filter=a%20b&sort=name#details';
-      driver.opts.udid = '60EB8FDB-92E0-4895-B466-0153C6DE7BAE';
-      driver.isSimulator = () => true;
-
-      await driver.setUrl(url);
-
-      assert.strictEqual(execStub.calledOnce, true);
-      assert.deepStrictEqual(execStub.firstCall.args.slice(0, 2), [
-        'xcrun',
-        ['simctl', 'openurl', driver.opts.udid, url],
-      ]);
-    });
-  });
-
   describe('simctl', function () {
     it('should call xcrun simctl', async function () {
       driver.opts.udid = '60EB8FDB-92E0-4895-B466-0153C6DE7BAE';

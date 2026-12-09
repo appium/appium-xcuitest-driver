@@ -19,6 +19,19 @@ describe('general commands', function () {
     mockDriver.verify();
   });
 
+  describe('setUrl', function () {
+    it('should dispatch a native simulator URL to its registered handler', async function () {
+      const simulatorDriver = new XCUITestDriver({} as any);
+      const openUrlWithDefaultHandler = sinon.stub().resolves();
+      simulatorDriver._device = {openUrlWithDefaultHandler} as any;
+      const url = 'myapp://items/42?filter=a%20b&sort=name#details';
+
+      await simulatorDriver.setUrl(url);
+
+      sinon.assert.calledOnceWithExactly(openUrlWithDefaultHandler, url);
+    });
+  });
+
   describe('background', function () {
     it('should deactivate app for the given time if seconds is zero or greater', async function () {
       mockDriver.expects('proxyCommand').once().withExactArgs('/wda/deactivateApp', 'POST', {duration: 0.5}, true);
