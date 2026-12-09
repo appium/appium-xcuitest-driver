@@ -113,8 +113,11 @@ export async function runXCTestViaRemoteXPC(
     throw new errors.TimeoutError(`Timed out after '${timeout}ms' waiting for XCTest to complete via RemoteXPC`);
   }
 
+  // A run the runner itself reports as failed (e.g. a dead exec listener) may carry neither a
+  // summary nor per-test events, so it must never be reported as passed.
   const allPassed =
-    results.length > 0 ? results.every((r) => r.passed) : (runResult.testSummary?.failureCount ?? 0) === 0;
+    runResult.status === 'passed' &&
+    (results.length > 0 ? results.every((r) => r.passed) : (runResult.testSummary?.failureCount ?? 0) === 0);
   return {
     results,
     code: allPassed ? 0 : 1,
