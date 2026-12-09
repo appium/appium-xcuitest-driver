@@ -1,3 +1,9 @@
+## [13.9.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.0...v13.9.1) (2026-12-09)
+
+### Bug Fixes
+
+* report RemoteXPC XCTest runs the runner marks as failed as failed ([#3178](https://github.com/appium/appium-xcuitest-driver/issues/3178)) ([7172769](https://github.com/appium/appium-xcuitest-driver/commit/717276908467d7c07f0b3c88a46963cb5ae84634))
+
 ## [13.9.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.6...v13.9.0) (2026-12-09)
 
 ### Features
