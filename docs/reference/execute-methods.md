@@ -2439,7 +2439,7 @@ if necessary. The call is blocking.
 
 Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
-seconds | number | no | The amount of seconds to wait between putting the app to background and restoring it. Any negative value means to not restore the app after putting it to background (the default behavior). | 5
+seconds | number or numeric string | no | The amount of seconds to wait between putting the app to background and restoring it. Any negative value means to not restore the app after putting it to background (the default behavior). | 5
 
 ### mobile: performAccessibilityAudit
 
