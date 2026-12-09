@@ -1,4 +1,3 @@
-import type {Simulator} from 'appium-ios-simulator';
 import {errors} from 'appium/driver.js';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc.js';
@@ -138,7 +137,8 @@ export async function setUrl(this: XCUITestDriver, url: string): Promise<void> {
   if (this.isRealDevice()) {
     await this.proxyCommand('/url', 'POST', {url});
   } else {
-    await (this.device as Simulator).openUrl(url);
+    // Let the registered app handle the URL without waiting for Mobile Safari to start.
+    await this.mobileSimctl('openurl', [url]);
   }
 }
 
