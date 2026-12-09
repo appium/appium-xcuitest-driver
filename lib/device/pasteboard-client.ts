@@ -67,11 +67,15 @@ export class PasteboardClient {
 // content type (as the WDA endpoints do), while the pasteboard service works with plain strings
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
-function decodeBase64(content: string): Buffer {
+function decodeBase64(content: unknown): Buffer {
+  // Check the type first: `String([])` would give `''` and silently clear the pasteboard
+  if (typeof content !== 'string') {
+    throw new errors.InvalidArgumentError('The pasteboard content must be a base64-encoded string');
+  }
   // `Buffer.from` silently drops what it cannot decode (`'A'` gives an empty buffer),
   // so reject such content as WDA does. Like WDA, skip characters outside the
   // base64 alphabet (e.g. line breaks) first
-  const normalized = String(content).replace(/[^A-Za-z0-9+/=]/g, '');
+  const normalized = content.replace(/[^A-Za-z0-9+/=]/g, '');
   if (!BASE64_PATTERN.test(normalized)) {
     throw new errors.InvalidArgumentError('Cannot decode the pasteboard content from base64');
   }

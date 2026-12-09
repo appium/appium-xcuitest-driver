@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach} from 'node:test';
 
+import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
 import {XCUITestDriver} from '../../../lib/driver.js';
@@ -130,6 +131,19 @@ describe('clipboard commands', function () {
         await driver.setClipboard('', 'plaintext', 'xpc');
         assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(''), true);
       });
+
+      for (const [name, content] of [
+        ['an empty array', []],
+        ['an object', {}],
+        ['a number', 0],
+        ['null', null],
+      ] as const) {
+        it(`should reject ${name} as content before starting the pasteboard service`, async function () {
+          await assert.rejects(driver.setClipboard(content as any, 'plaintext', 'xpc'), errors.InvalidArgumentError);
+          assert.strictEqual(requireTunnelService.notCalled, true);
+          assert.strictEqual(pasteboardService.setText.notCalled, true);
+        });
+      }
 
       it('should ignore line breaks in the base64 content', async function () {
         await driver.setClipboard('aGVs\nbG8=', 'plaintext', 'xpc');
