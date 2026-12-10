@@ -127,6 +127,34 @@ describe('clipboard commands', function () {
         });
       }
 
+      for (const content of ['AA', 'AAA', 'AA=', 'A===', '=AAA', 'AB=C']) {
+        it(`should reject '${content}' as malformed base64`, async function () {
+          await assert.rejects(
+            driver.setClipboard(content, 'plaintext', 'xpc'),
+            /Cannot decode the pasteboard content/,
+          );
+          assert.strictEqual(requireTunnelService.notCalled, true);
+        });
+      }
+
+      for (const [content, text] of [
+        ['AAAA', '\u0000\u0000\u0000'],
+        ['AAA=', '\u0000\u0000'],
+        ['AA==', '\u0000'],
+      ] as const) {
+        it(`should accept '${content}' as valid base64`, async function () {
+          await driver.setClipboard(content, 'plaintext', 'xpc');
+          assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(text), true);
+        });
+      }
+
+      it('should pass a multi-MB image payload', async function () {
+        const image = Buffer.alloc(8 * 1024 * 1024, 0xab);
+        await driver.setClipboard(image.toString('base64'), 'image', 'xpc');
+        assert.strictEqual(pasteboardService.setImage.calledOnce, true);
+        assert.strictEqual(image.equals(pasteboardService.setImage.firstCall.args[0]), true);
+      });
+
       it('should clear the text for empty content', async function () {
         await driver.setClipboard('', 'plaintext', 'xpc');
         assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(''), true);
