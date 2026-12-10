@@ -77,7 +77,8 @@ export class MjpegFrameParser extends Transform {
         rest = rest.subarray(start + JPEG_SOI.length);
         continue;
       }
-      this.frame = Buffer.alloc(length);
+      // Only the bytes written to the frame are ever emitted, so it need not be zero-filled
+      this.frame = Buffer.allocUnsafe(length);
       this.eoiSearchFrom = JPEG_SOI.length;
       rest = this.readFrame(rest.subarray(start));
     }
@@ -153,7 +154,10 @@ export class MjpegFrameParser extends Transform {
   }
 
   private emitFrame(length: number): void {
-    this.push((this.frame as Buffer).subarray(0, length));
+    const frame = this.frame as Buffer;
+    // A frame that ends before its declared length is copied, so that it does not keep the larger
+    // buffer alive
+    this.push(length === frame.length ? frame : Buffer.from(frame.subarray(0, length)));
     this.frame = null;
     this.bytesWritten = 0;
   }
