@@ -1,3 +1,9 @@
+## [13.9.3](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.2...v13.9.3) (2026-12-10)
+
+### Bug Fixes
+
+* restore the app after the seconds given as a string to background ([#3183](https://github.com/appium/appium-xcuitest-driver/issues/3183)) ([9ce5de8](https://github.com/appium/appium-xcuitest-driver/commit/9ce5de8342ac0ba517b42cf368c50442c2f70bfc))
+
 ## [13.9.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.1...v13.9.2) (2026-12-10)
 
 ### Bug Fixes
