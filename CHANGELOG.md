@@ -1,3 +1,9 @@
+## [13.9.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.1...v13.9.2) (2026-12-10)
+
+### Bug Fixes
+
+* find elements whose attribute contains the CSS *= value ([#3187](https://github.com/appium/appium-xcuitest-driver/issues/3187)) ([49ad865](https://github.com/appium/appium-xcuitest-driver/commit/49ad865b666876ef542bdff48abecb8b24f70831))
+
 ## [13.9.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.0...v13.9.1) (2026-12-09)
 
 ### Bug Fixes
