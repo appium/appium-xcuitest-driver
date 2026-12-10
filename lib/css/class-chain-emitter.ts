@@ -1,7 +1,7 @@
 import type {ParsedAttribute, ParsedRule, ParsedSelector, StrategyEmitter} from '@appium/css-locator-to-native';
 import {errors} from 'appium/driver.js';
 
-import {escapeRegExp, isEmpty} from '../utils/index.js';
+import {isEmpty} from '../utils/index.js';
 
 const BOOLEAN_ATTRS = new Set(['visible', 'accessible', 'accessibility-container', 'enabled']);
 
@@ -95,7 +95,8 @@ export class ClassChainEmitter implements StrategyEmitter {
       case '=':
         return `${attrName} == "${value}"`;
       case '*=':
-        return `${attrName} MATCHES "${escapeRegExp(value)}"`;
+        // MATCHES has to match the whole value, so it would only find an exact match
+        return `${attrName} CONTAINS "${value}"`;
       case '^=':
         return `${attrName} BEGINSWITH "${value}"`;
       case '$=':
