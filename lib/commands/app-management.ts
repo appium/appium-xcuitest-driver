@@ -353,20 +353,23 @@ export async function mobileClearApp(this: XCUITestDriver, bundleId: string): Pr
  * It is possible to restore the app after a timeout or keep it minimized based on the parameter value.
  *
  * @param seconds - Timeout configuration. Accepts:
- *   - A positive number (seconds): app will be restored after the specified number of seconds
- *   - A negative number or zero: app will not be restored (kept minimized)
+ *   - A number of seconds, or a string with one: app will be restored after the specified number of seconds
+ *   - A negative number: app will not be restored (kept minimized)
  *   - `undefined` or `null`: app will not be restored (kept minimized)
  *   - An object with `timeout` property:
  *     - `{timeout: 5000}`: app will be restored after 5 seconds (timeout in milliseconds)
  *     - `{timeout: null}` or `{timeout: -2}`: app will not be restored
  */
-export async function background(this: XCUITestDriver, seconds?: number | {timeout?: number | null}): Promise<void> {
+export async function background(
+  this: XCUITestDriver,
+  seconds?: number | string | {timeout?: number | string | null} | null,
+): Promise<void> {
   const homescreen = '/wda/homescreen';
   const deactivateApp = '/wda/deactivateApp';
 
   let endpoint: string | undefined;
   let params: Record<string, any> = {};
-  const selectEndpoint = (timeoutSeconds?: number | null) => {
+  const selectEndpoint = (timeoutSeconds?: number | string | null) => {
     if (!util.hasValue(timeoutSeconds)) {
       endpoint = homescreen;
     } else if (!isNaN(Number(timeoutSeconds))) {
@@ -379,11 +382,11 @@ export async function background(this: XCUITestDriver, seconds?: number | {timeo
       }
     }
   };
-  if (seconds && typeof seconds !== 'number' && Object.hasOwn(seconds, 'timeout')) {
+  if (seconds && typeof seconds === 'object' && Object.hasOwn(seconds, 'timeout')) {
     const timeout = seconds.timeout;
     selectEndpoint(isNaN(Number(timeout)) ? timeout : parseFloat(String(timeout)) / 1000.0);
   } else {
-    selectEndpoint(typeof seconds === 'number' ? seconds : undefined);
+    selectEndpoint(typeof seconds === 'number' || typeof seconds === 'string' ? seconds : undefined);
   }
   if (!endpoint) {
     throw new errors.InvalidArgumentError(
