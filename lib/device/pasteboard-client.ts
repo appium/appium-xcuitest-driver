@@ -64,8 +64,10 @@ export class PasteboardClient {
 }
 
 // `mobile: setClipboard` / `mobile: getClipboard` take and return base64 for every
-// content type (as the WDA endpoints do), while the pasteboard service works with plain strings
-const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+// content type (as the WDA endpoints do), while the pasteboard service works with plain strings.
+// A flat character class plus a length check: a repeated group here overflows
+// the regexp stack on multi-MB payloads (e.g. large images)
+const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
 
 function decodeBase64(content: unknown): Buffer {
   // Check the type first: `String([])` would give `''` and silently clear the pasteboard
@@ -76,7 +78,7 @@ function decodeBase64(content: unknown): Buffer {
   // so reject such content as WDA does. Like WDA, skip characters outside the
   // base64 alphabet (e.g. line breaks) first
   const normalized = content.replace(/[^A-Za-z0-9+/=]/g, '');
-  if (!BASE64_PATTERN.test(normalized)) {
+  if (normalized.length % 4 !== 0 || !BASE64_PATTERN.test(normalized)) {
     throw new errors.InvalidArgumentError('Cannot decode the pasteboard content from base64');
   }
   return Buffer.from(normalized, 'base64');
