@@ -4,37 +4,11 @@
     "runtime": [],
     "typeOnly": [
       {
-        "cycle": ["lib/commands/active-app-info.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/active-app-info.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
         "cycle": ["lib/commands/alert.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/app-management.ts",
-          "lib/commands/helpers/index.ts",
-          "lib/commands/helpers/app.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/app-management.ts",
-          "lib/commands/helpers/index.ts",
-          "lib/commands/helpers/app.ts",
-          "lib/device/real-device-management.ts",
-          "lib/device/lockdown-client.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -86,15 +60,7 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/appearance.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/appearance.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/audit.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -120,10 +86,6 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/battery.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/battery.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
@@ -133,83 +95,6 @@
       },
       {
         "cycle": ["lib/commands/bidi/helpers.ts", "lib/driver.ts", "lib/commands/log.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/bidi/models.ts", "lib/commands/types.ts", "lib/driver.ts", "lib/commands/context.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/bidi/models.ts", "lib/commands/types.ts", "lib/driver.ts", "lib/commands/log.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/commands/network-monitor.ts",
-          "lib/device/network-monitor-session.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/commands/system-monitor.ts",
-          "lib/device/system-monitor-session.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/device/network-monitor-session.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/models.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/device/system-monitor-session.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/syslog-level.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/commands/context.ts",
-          "lib/commands/log.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/syslog-level.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/commands/context.ts",
-          "lib/commands/log.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/bidi/syslog-level.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/commands/log.ts"
-        ],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -223,10 +108,6 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/biometric.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/biometric.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
@@ -236,19 +117,6 @@
           "lib/commands/helpers/index.ts",
           "lib/commands/helpers/app.ts",
           "lib/device/real-device-management.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/certificate.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/certificate.ts",
-          "lib/device/certificate-client.ts",
-          "lib/commands/types.ts",
           "lib/driver.ts"
         ],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
@@ -296,198 +164,11 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/content-size.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/content-size.ts",
-          "lib/content-size-model.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/content-size.ts",
-          "lib/device/configuration-client.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/content-size.ts",
-          "lib/device/configuration-client.ts",
-          "lib/content-size-model.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/content-size.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/commands/log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/commands/log.ts",
-          "lib/device/log/ios-crash-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/commands/log.ts",
-          "lib/device/log/ios-crash-log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/commands/log.ts",
-          "lib/device/log/ios-crash-log.ts",
-          "lib/device/log/ios-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/commands/log.ts",
-          "lib/device/log/ios-device-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/commands/log.ts",
-          "lib/device/log/ios-simulator-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/context.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/ios-performance-log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/ios-performance-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/ios-performance-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/ios-performance-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/device/log/ios-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/safari-console-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/safari-console-log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/safari-console-log.ts",
-          "lib/device/log/ios-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/safari-network-log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/context.ts",
-          "lib/device/log/safari-network-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
+        "cycle": ["lib/commands/context.ts", "lib/commands/log.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -495,24 +176,7 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/device-info.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/device-info.ts",
-          "lib/device/lockdown-client.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/device-info.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/display.ts", "lib/commands/helpers/duo.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -520,15 +184,7 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/display.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/display.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/element.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -541,10 +197,6 @@
       },
       {
         "cycle": ["lib/commands/execute.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/file-movement.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -568,14 +220,6 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/general.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/general.ts", "lib/device/lockdown-client.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/general.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
@@ -591,10 +235,6 @@
           "lib/device/real-device-management.ts",
           "lib/driver.ts"
         ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/gesture.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -844,28 +484,11 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/increase-contrast.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/increase-contrast.ts",
-          "lib/device/configuration-client.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/increase-contrast.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
         "cycle": ["lib/commands/iohid.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/keyboard.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -877,15 +500,7 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/localization.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/localization.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/location.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -894,61 +509,6 @@
       },
       {
         "cycle": ["lib/commands/lock.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/log.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/log.ts", "lib/device/log/helpers.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/log.ts", "lib/device/log/ios-crash-log.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/log.ts",
-          "lib/device/log/ios-device-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/log.ts", "lib/device/log/ios-log.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/log.ts",
-          "lib/device/log/ios-simulator-log.ts",
-          "lib/device/log/line-consuming-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/log.ts",
-          "lib/device/log/safari-console-log.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/log.ts",
-          "lib/device/log/safari-network-log.ts",
-          "lib/device/log/helpers.ts",
-          "lib/commands/types.ts",
-          "lib/driver.ts"
-        ],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -972,10 +532,6 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/notifications.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/notifications.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
@@ -988,15 +544,7 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/performance.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/performance.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/permissions.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -1008,15 +556,7 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/record-audio.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/record-audio.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/recordscreen.ts", "lib/commands/types.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -1044,62 +584,11 @@
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
-        "cycle": ["lib/commands/source.ts", "lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
         "cycle": ["lib/commands/source.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
         "cycle": ["lib/commands/system-monitor.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts", "lib/commands/watch.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts", "lib/commands/web-native-bridge.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts", "lib/commands/web.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts", "lib/commands/xctest-record-screen.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts", "lib/commands/xctest.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/commands/types.ts", "lib/driver.ts", "lib/commands/xctest.ts", "lib/device/xctest-client.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/commands/xctest.ts",
-          "lib/device/xctest-client.ts",
-          "lib/device/xctest-remotexpc.ts"
-        ],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": [
-          "lib/commands/types.ts",
-          "lib/driver.ts",
-          "lib/device/real-device-management.ts",
-          "lib/device/lockdown-client.ts"
-        ],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {
@@ -1197,10 +686,6 @@
       },
       {
         "cycle": ["lib/device/device-discovery.ts", "lib/device/wda-host-ops.ts", "lib/driver.ts"],
-        "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
-      },
-      {
-        "cycle": ["lib/device/device-discovery.ts", "lib/driver.ts"],
         "reason": "Mixin: the modules type `this` (or their dependencies) as the driver class that attaches them, directly or through shared types."
       },
       {

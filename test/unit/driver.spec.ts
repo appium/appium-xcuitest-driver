@@ -7,11 +7,11 @@ import {WebDriverProxy} from 'appium/driver.js';
 import sinon from 'sinon';
 
 import * as helpersIndexModule from '../../lib/commands/helpers/index.js';
+import type {XCUITestDriverOpts} from '../../lib/desired-caps.js';
 import {RealDevice} from '../../lib/device/real-device-management.js';
 import * as realDeviceManagementModule from '../../lib/device/real-device-management.js';
 import * as simulatorManagementModule from '../../lib/device/simulator-management.js';
 import * as wdaHostOpsModule from '../../lib/device/wda-host-ops.js';
-import type {XCUITestDriverOpts} from '../../lib/driver.js';
 import * as utilsIndexModule from '../../lib/utils/index.js';
 import {mergeDeep} from '../../lib/utils/index.js';
 import {UNIT_LONG_TIMEOUT_MS} from './helpers.js';

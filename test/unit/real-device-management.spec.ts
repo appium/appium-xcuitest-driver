@@ -5,6 +5,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {fs, tempDir} from 'appium/support.js';
 import sinon from 'sinon';
 
+import type {XCUITestDriverOpts} from '../../lib/desired-caps.js';
 import {AfcClient} from '../../lib/device/afc-client.js';
 import {InstallationProxyClient} from '../../lib/device/installation-proxy-client.js';
 import {NotificationClient} from '../../lib/device/notification-client.js';
@@ -12,7 +13,6 @@ import {installToRealDevice, pushFolder, RealDevice} from '../../lib/device/real
 import type {RemoteXPCFacade} from '../../lib/device/remote-xpc/index.js';
 import {ZipConduitClient} from '../../lib/device/zip-conduit-client.js';
 import {XCUITestDriver} from '../../lib/driver.js';
-import type {XCUITestDriverOpts} from '../../lib/driver.js';
 
 async function withPlatformAsync(platform: NodeJS.Platform, fn: () => Promise<void>): Promise<void> {
   const original = Object.getOwnPropertyDescriptor(process, 'platform');

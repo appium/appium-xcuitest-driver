@@ -8,7 +8,8 @@ import {asyncmap} from 'asyncbox';
 import {Devicectl} from 'node-devicectl';
 
 import {IPA_EXT} from '../commands/constants.js';
-import type {XCUITestDriver, XCUITestDriverOpts} from '../driver.js';
+import type {XCUITestDriverOpts} from '../desired-caps.js';
+import type {XCUITestDriver} from '../driver.js';
 import {log as defaultLogger} from '../logger.js';
 import {isEmpty, isPlainObject, TimeoutError, withTimeout} from '../utils/index.js';
 import {AfcClient} from './afc-client.js';

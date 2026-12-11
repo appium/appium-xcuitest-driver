@@ -100,7 +100,7 @@ model {
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.constants
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.device
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.driver
-  appium-xcuitest-driver.command-types -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.command-types -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.command-types -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-events
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-handlers

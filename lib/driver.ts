@@ -8,7 +8,6 @@ import type {
   ExternalDriver,
   W3CDriverCaps,
   DriverCaps,
-  DriverOpts,
   TimeoutValue,
 } from '@appium/types';
 import {BaseSimulator, type Simulator} from 'appium-ios-simulator';
@@ -101,7 +100,7 @@ import * as webCommands from './commands/web.js';
 import * as windowCommands from './commands/window.js';
 import * as xctestRecordScreenCommands from './commands/xctest-record-screen.js';
 import * as xctestCommands from './commands/xctest.js';
-import {desiredCapConstraints, type XCUITestDriverConstraints} from './desired-caps.js';
+import {desiredCapConstraints, type XCUITestDriverConstraints, type XCUITestDriverOpts} from './desired-caps.js';
 import {DeviceConnectionsFactory} from './device/device-connections-factory.js';
 import {DeviceDiscovery, type DeviceDiscoveryResult} from './device/device-discovery.js';
 import type {MediaStream} from './device/media-stream/stream.js';
@@ -291,8 +290,6 @@ const NO_PROXY_WEB_LIST: RouteMatcher[] = [
   ...NO_PROXY_NATIVE_LIST,
 ] as RouteMatcher[];
 /* eslint-enable no-useless-escape */
-
-export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints>;
 
 export type W3CXCUITestDriverCaps = W3CDriverCaps<XCUITestDriverConstraints>;
 
