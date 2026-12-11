@@ -6,7 +6,7 @@ import sinon from 'sinon';
 import {WebSocket} from 'ws';
 
 import {BIDI_EVENT_NAME} from '../../../lib/commands/bidi/constants.js';
-import {assignBiDiLogListener} from '../../../lib/commands/log.js';
+import {assignBiDiLogListener} from '../../../lib/commands/bidi/log-listener.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
 describe('logs broadcast', function () {

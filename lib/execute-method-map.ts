@@ -3,7 +3,7 @@ import type {ExecuteMethodMap} from '@appium/types';
 import {
   START_SCREEN_RECORDING_EXECUTE_OPTIONALS,
   STOP_SCREEN_RECORDING_EXECUTE_OPTIONALS,
-} from './commands/recordscreen.js';
+} from './commands/recordscreen-options.js';
 import type {XCUITestDriver} from './driver.js';
 
 const LOGS_BROADCAST_DEPRECATION_INFO = `Use the BiDi 'log.entryAdded' event (requires the 'webSocketUrl' capability) to receive logs instead.`;

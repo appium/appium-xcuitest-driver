@@ -11,8 +11,8 @@ import {util, timing} from 'appium/support.js';
 
 import {UDID_AUTO} from '../constants.js';
 import type {XCUITestDriverOpts} from '../desired-caps.js';
-import type {XCUITestDriver} from '../driver.js';
 import {isEmpty, normalizePlatformName} from '../utils/index.js';
+import type {DeviceDriver} from './device-driver.js';
 import {buildSafariPreferences} from './safari-preferences.js';
 
 const APPIUM_SIM_PREFIX = 'appiumTest';
@@ -42,7 +42,7 @@ export interface SimulatorInstallOptions {
  *
  * @returns Simulator object associated with the udid passed in.
  */
-export async function createSim(this: XCUITestDriver, opts: XCUITestDriverOpts = this.opts): Promise<Simulator> {
+export async function createSim(this: DeviceDriver, opts: XCUITestDriverOpts = this.opts): Promise<Simulator> {
   const {simulatorDevicesSetPath: devicesSetPath, deviceName, platformVersion} = opts;
   const platform = normalizePlatformName(opts.platformName);
   if (!deviceName) {
@@ -111,7 +111,7 @@ export async function findSimulatorByUdid(
  * @returns The matched Simulator instance or `null` if no matching device is found.
  */
 export async function getExistingSim(
-  this: XCUITestDriver,
+  this: DeviceDriver,
   opts: XCUITestDriverOpts = this.opts,
 ): Promise<Simulator | null> {
   const {platformVersion, deviceName, udid, simulatorDevicesSetPath: devicesSetPath, platformName} = opts;
@@ -161,7 +161,7 @@ export async function getExistingSim(
 /**
  * Shutdown simulator
  */
-export async function shutdownSimulator(this: XCUITestDriver): Promise<void> {
+export async function shutdownSimulator(this: DeviceDriver): Promise<void> {
   const device = this.device as Simulator;
   // stop XCTest processes if running to avoid unexpected side effects
   await resetTestProcesses(device.udid, true);
@@ -172,10 +172,7 @@ export async function shutdownSimulator(this: XCUITestDriver): Promise<void> {
  * Run simulator reset
  * @param enforceSimulatorShutdown Whether to enforce simulator shutdown
  */
-export async function runSimulatorReset(
-  this: XCUITestDriver,
-  enforceSimulatorShutdown: boolean = false,
-): Promise<void> {
+export async function runSimulatorReset(this: DeviceDriver, enforceSimulatorShutdown: boolean = false): Promise<void> {
   const {noReset, fullReset, keychainsExcludePatterns, keepKeyChains, bundleId, app, browserName} = this.opts;
   if (noReset && !fullReset) {
     // noReset === true && fullReset === false
@@ -244,7 +241,7 @@ export async function runSimulatorReset(
  * @param opts Install options
  */
 export async function installToSimulator(
-  this: XCUITestDriver,
+  this: DeviceDriver,
   app: string,
   bundleId?: string,
   opts: SimulatorInstallOptions = {},
@@ -271,7 +268,7 @@ export async function installToSimulator(
 /**
  * Shutdown other simulators
  */
-export async function shutdownOtherSimulators(this: XCUITestDriver): Promise<void> {
+export async function shutdownOtherSimulators(this: DeviceDriver): Promise<void> {
   const device = this.device as Simulator;
   const devicesSetPath = device.devicesSetPath ?? undefined;
   const allDevices = await listSimulators({devicesSetPath});
@@ -302,7 +299,7 @@ export async function shutdownOtherSimulators(this: XCUITestDriver): Promise<voi
  *
  * @returns true if any preferences have been updated
  */
-export async function setSafariPrefs(this: XCUITestDriver): Promise<boolean> {
+export async function setSafariPrefs(this: DeviceDriver): Promise<boolean> {
   const prefs = buildSafariPreferences(this.opts);
   if (isEmpty(prefs)) {
     return false;
@@ -318,7 +315,7 @@ export async function setSafariPrefs(this: XCUITestDriver): Promise<boolean> {
  *
  * @returns True if preferences were changed
  */
-export async function setLocalizationPrefs(this: XCUITestDriver): Promise<boolean> {
+export async function setLocalizationPrefs(this: DeviceDriver): Promise<boolean> {
   const {language, locale, calendarFormat, skipSyncUiDialogTranslation} = this.opts;
   const l10nConfig: LocalizationOptions = {};
   if (language) {

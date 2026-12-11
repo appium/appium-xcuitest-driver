@@ -83,9 +83,10 @@ import type {WaitingAtoms, LogListener, FullContext} from './commands/types.js';
 import * as voiceOverCommands from './commands/voiceover.js';
 import * as watchCommands from './commands/watch.js';
 import {isXcodebuildNeeded as isWdaXcodebuildNeeded} from './commands/wda/constants.js';
+import {getDerivedDataPath} from './commands/wda/derived-data.js';
 import {start} from './commands/wda/startup.js';
 import {stop} from './commands/wda/stop.js';
-import {getDerivedDataPath, getWdaLocalhostRoot} from './commands/wda/utils.js';
+import {getWdaLocalhostRoot} from './commands/wda/utils.js';
 import * as webNativeBridgeCommands from './commands/web-native-bridge.js';
 import * as webCommands from './commands/web.js';
 import * as windowCommands from './commands/window.js';
@@ -120,6 +121,7 @@ import {
   getAndCheckXcodeVersion,
   isEmpty,
   isPlainObject,
+  getScriptTimeoutMs,
   isWatchOs,
   limitTimeoutMs,
   memoize,
@@ -636,7 +638,7 @@ export class XCUITestDriver
     super.setScriptTimeout(ms);
     this.syncAutomationSessionTimeout(
       'scriptTimeoutMs',
-      webCommands.getScriptTimeoutMs(this.scriptTimeoutMs, this.opts.webviewAtomWaitTimeout),
+      getScriptTimeoutMs(this.scriptTimeoutMs, this.opts.webviewAtomWaitTimeout),
     );
   }
 

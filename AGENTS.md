@@ -13,8 +13,9 @@
 - Remove `baseline.json` entries when you fix the violation they cover
   (`npm run arch:baseline` rewrites the baseline).
 - Keep component descriptions and the paths they own in sync with the code.
-- Runtime import cycles are not tolerated. The only tolerated type-only cycles are the baselined mixin cycles
-  through `lib/driver.ts` (command modules type `this` as the driver class that attaches them); each carries
-  a `reason`. A new command module adds such entries: run `npm run arch:baseline`. Do not set
-  `typeOnlyCycles: "ignore"`.
+- Runtime import cycles are not tolerated. The only tolerated type-only cycles are the baselined two-file
+  mixin cycles with `lib/driver.ts` (a command module types `this` as the driver class that attaches it); each
+  carries a `reason`. A new command module adds such an entry: run `npm run arch:baseline`. A longer cycle is a
+  bug: a helper that other modules import must not import the driver; give it a narrow interface of the driver
+  members it uses instead (see `DuoDriver`, `AppDriver`). Do not set `typeOnlyCycles: "ignore"`.
 - Preview the diagrams with `npx likec4 start architecture`.

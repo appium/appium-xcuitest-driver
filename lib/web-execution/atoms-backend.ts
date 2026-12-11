@@ -4,12 +4,17 @@ import {errors} from 'appium/driver.js';
 import {waitForCondition} from 'asyncbox';
 
 import {NATIVE_WIN} from '../commands/constants.js';
-import {prepareInputValue} from '../commands/element.js';
-import {performActionsViaWDA} from '../commands/gesture.js';
-import {translateWebCoords} from '../commands/web-native-bridge.js';
-import {checkForAlert, createJSCookie, getScriptTimeoutMs} from '../commands/web.js';
+import {performActionsViaWDA} from '../commands/helpers/actions.js';
 import type {XCUITestDriver} from '../driver.js';
-import {hasElementId, hasWebElementId, isEmpty, toErrorMessage} from '../utils/index.js';
+import {
+  createJSCookie,
+  getScriptTimeoutMs,
+  hasElementId,
+  hasWebElementId,
+  isEmpty,
+  prepareInputValue,
+  toErrorMessage,
+} from '../utils/index.js';
 import type {WebExecutionBackend} from './types.js';
 
 const CLOSE_WINDOW_TIMEOUT_MS = 5000;
@@ -382,7 +387,7 @@ export class AtomsBackend implements WebExecutionBackend {
   }
 
   async isShowingJavaScriptDialog(): Promise<boolean> {
-    return await checkForAlert.call(this.driver);
+    return await this.driver.checkForAlert();
   }
 
   async getDialogMessage(): Promise<string> {
@@ -446,7 +451,7 @@ export class AtomsBackend implements WebExecutionBackend {
   /**
    * Converts a single web element origin (plus its action's own `x`/`y` offset from the element's
    * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
-   * native screen coordinates via {@linkcode translateWebCoords}'s calibrated transform.
+   * native screen coordinates via `translateWebCoords`'s calibrated transform.
    *
    * @see {@linkcode resolveWebElementActionOrigins}
    * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
@@ -466,6 +471,6 @@ export class AtomsBackend implements WebExecutionBackend {
         'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
       );
     }
-    return await translateWebCoords.call(this.driver, center.x + offsetX, center.y + offsetY);
+    return await this.driver.translateWebCoords(center.x + offsetX, center.y + offsetY);
   }
 }
