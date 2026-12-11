@@ -1,7 +1,7 @@
 import type {XCUITestDriver} from '../driver.js';
 import {isPlainObject} from '../utils/index.js';
 import {PermissionService} from './enum.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 import type {PermissionState} from './types.js';
 
 declare module '../driver.js' {

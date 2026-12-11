@@ -3,7 +3,7 @@ import {errors} from 'appium/driver.js';
 import {CONTENT_SIZE_ACTIONS, isContentSizeStep, stepContentSize} from '../content-size-model.js';
 import {createConfigurationClient} from '../device/configuration-client.js';
 import type {XCUITestDriver} from '../driver.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 import type {ContentSizeAction, ContentSizeResult} from './types.js';
 
 declare module '../driver.js' {

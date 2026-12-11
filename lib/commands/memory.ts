@@ -2,7 +2,7 @@ import {errors} from 'appium/driver.js';
 
 import type {XCUITestDriver} from '../driver.js';
 import {escapeRegExp, isEmpty} from '../utils/index.js';
-import {requireRealDevice} from './helpers/index.js';
+import {requireRealDevice} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

@@ -45,20 +45,11 @@ import * as findCommands from './commands/find.js';
 import * as generalCommands from './commands/general.js';
 import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
-import {
-  DEFAULT_TIMEOUT_KEY,
-  checkAppPresent,
-  getDriverInfo,
-  handleMjpegOptions,
-  installAUT,
-  normalizeCommandTimeouts,
-  onDownloadApp,
-  onPostConfigureApp,
-  printUser,
-  removeAllSessionWebSocketHandlers,
-  shouldSetInitialSafariUrl,
-  type MJpegStream,
-} from './commands/helpers/index.js';
+import {installAUT, onDownloadApp, onPostConfigureApp} from './commands/helpers/app.js';
+import {handleMjpegOptions, type MJpegStream} from './commands/helpers/mjpeg.js';
+import {getDriverInfo, printUser} from './commands/helpers/runtime.js';
+import {removeAllSessionWebSocketHandlers, shouldSetInitialSafariUrl} from './commands/helpers/session.js';
+import {DEFAULT_TIMEOUT_KEY, checkAppPresent, normalizeCommandTimeouts} from './commands/helpers/validation.js';
 import * as increaseContrastCommands from './commands/increase-contrast.js';
 import * as iohidCommands from './commands/iohid.js';
 import * as keyboardCommands from './commands/keyboard.js';
@@ -105,12 +96,8 @@ import {DeviceConnectionsFactory} from './device/device-connections-factory.js';
 import {DeviceDiscovery, type DeviceDiscoveryResult} from './device/device-discovery.js';
 import type {MediaStream} from './device/media-stream/stream.js';
 import type {NetworkMonitorSession} from './device/network-monitor-session.js';
-import {
-  runRealDeviceReset,
-  applySafariStartupArgs,
-  detectUdid,
-  type RealDevice,
-} from './device/real-device-management.js';
+import {runRealDeviceReset, applySafariStartupArgs, detectUdid} from './device/real-device-driver-ops.js';
+import type {RealDevice} from './device/real-device-management.js';
 import {RemoteXPCFacade} from './device/remote-xpc/index.js';
 import {SAFARI_BUNDLE_ID} from './device/safari-preferences.js';
 import {

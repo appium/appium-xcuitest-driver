@@ -16,7 +16,7 @@ import {
   toErrorMessage,
   withTimeout,
 } from '../utils/index.js';
-import {requireAutomationSessionActive, requireSimulator, requireWebContext} from './helpers/index.js';
+import {requireAutomationSessionActive, requireSimulator, requireWebContext} from './helpers/guards.js';
 import type {AtomsElement} from './types.js';
 
 declare module '../driver.js' {

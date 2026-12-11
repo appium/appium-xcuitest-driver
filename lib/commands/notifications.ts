@@ -2,7 +2,7 @@ import {errors} from 'appium/driver.js';
 
 import type {XCUITestDriver} from '../driver.js';
 import {isPlainObject} from '../utils/index.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 import type {PushPayload, NotificationType} from './types.js';
 
 declare module '../driver.js' {

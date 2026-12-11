@@ -1,6 +1,6 @@
 import type {XCUITestDriver} from '../driver.js';
 import {WEBVIEW_BASE} from './constants.js';
-import {requireSimulator, requireWebContext} from './helpers/index.js';
+import {requireSimulator, requireWebContext} from './helpers/guards.js';
 import {getScriptTimeoutMs} from './web.js';
 
 declare module '../driver.js' {

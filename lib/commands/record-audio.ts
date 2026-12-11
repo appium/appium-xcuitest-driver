@@ -3,7 +3,7 @@ import {waitForCondition} from 'asyncbox';
 import {SubProcess} from 'teen_process';
 
 import type {XCUITestDriver} from '../driver.js';
-import {encodeBase64OrUpload} from './helpers/index.js';
+import {encodeBase64OrUpload} from './helpers/network.js';
 import type {AudioRecorderOptions} from './types.js';
 
 declare module '../driver.js' {

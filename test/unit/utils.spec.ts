@@ -4,7 +4,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {fs} from 'appium/support.js';
 import sinon from 'sinon';
 
-import {isLocalHost} from '../../lib/commands/helpers/index.js';
+import {isLocalHost} from '../../lib/commands/helpers/network.js';
 import {clearSystemFiles, markSystemFilesForCleanup} from '../../lib/commands/wda/cleanup.js';
 
 const DERIVED_DATA_ROOT = '/path/to/DerivedData/WebDriverAgent-eoyoecqmiqfeodgstkwbxkfyagll';
