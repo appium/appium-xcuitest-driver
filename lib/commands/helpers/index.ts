@@ -1,15 +1,5 @@
 // Submodules must import siblings directly, never this barrel — avoids cycles.
-export {
-  SAFARI_BUNDLE_ID,
-  buildSafariPreferences,
-  checkAutInstallationState,
-  findApps,
-  installAUT,
-  onDownloadApp,
-  onPostConfigureApp,
-} from './app.js';
-
-export {limitTimeoutMs, TimeoutError, withTimeout} from './async.js';
+export {checkAutInstallationState, findApps, installAUT, onDownloadApp, onPostConfigureApp} from './app.js';
 
 export {
   requireAutomationSessionActive,
@@ -33,8 +23,6 @@ export type {MJpegStream} from './mjpeg.js';
 
 export {getDriverInfo, printUser} from './runtime.js';
 export type {DriverInfo} from './runtime.js';
-
-export {getAndCheckIosSdkVersion, getAndCheckXcodeVersion} from './xcode.js';
 
 export {removeAllSessionWebSocketHandlers, shouldSetInitialSafariUrl} from './session.js';
 export type {SafariUrlSessionOpts, SessionWebSocketHandlerHost} from './session.js';

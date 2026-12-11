@@ -1,7 +1,7 @@
 import {errors, routeToCommandName} from 'appium/driver.js';
 
 import type {XCUITestDriver} from '../driver.js';
-import {withTimeout, TimeoutError} from './helpers/index.js';
+import {TimeoutError, withTimeout} from '../utils/index.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

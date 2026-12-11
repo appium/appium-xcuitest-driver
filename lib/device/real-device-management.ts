@@ -8,10 +8,10 @@ import {asyncmap} from 'asyncbox';
 import {Devicectl} from 'node-devicectl';
 
 import {IPA_EXT} from '../commands/constants.js';
-import {buildSafariPreferences, SAFARI_BUNDLE_ID, TimeoutError, withTimeout} from '../commands/helpers/index.js';
-import type {XCUITestDriver, XCUITestDriverOpts} from '../driver.js';
+import type {XCUITestDriverOpts} from '../desired-caps.js';
+import type {XCUITestDriver} from '../driver.js';
 import {log as defaultLogger} from '../logger.js';
-import {isEmpty, isPlainObject} from '../utils/index.js';
+import {isEmpty, isPlainObject, TimeoutError, withTimeout} from '../utils/index.js';
 import {AfcClient} from './afc-client.js';
 import {AppTerminationClient} from './app-termination-client.js';
 import {ConnectedDevicesClient} from './connected-devices-client.js';
@@ -19,6 +19,7 @@ import {InstallationProxyClient} from './installation-proxy-client.js';
 import {LockdownClient} from './lockdown-client.js';
 import {NotificationClient} from './notification-client.js';
 import {RemoteXPCFacade} from './remote-xpc/index.js';
+import {buildSafariPreferences, SAFARI_BUNDLE_ID} from './safari-preferences.js';
 import {ZipConduitClient} from './zip-conduit-client.js';
 
 const DEFAULT_APP_INSTALLATION_TIMEOUT_MS = 8 * 60 * 1000;

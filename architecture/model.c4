@@ -1,0 +1,164 @@
+// Component boundaries of appium-xcuitest-driver, checked by `archward` (see /AGENTS.md).
+// Each component owns the files in `metadata.paths`; each `a -> b` ALLOWS a to import b.
+// Type-only cycles through the mixin host (XCUITestDriver) are baselined with a reason; new ones fail.
+model {
+  appium-xcuitest-driver = container 'appium-xcuitest-driver' {
+    constants = component 'constants' {
+      description 'Shared constants; imports nothing.'
+      metadata { paths ['lib/constants.ts', 'lib/commands/constants.ts'] }
+    }
+    logger = component 'logger' {
+      description 'Package logger; imports nothing.'
+      metadata { paths 'lib/logger.ts' }
+    }
+    types = component 'types' {
+      description 'Driver-wide types; imports nothing.'
+      metadata { paths 'lib/types.ts' }
+    }
+    command-types = component 'command-types' {
+      description 'Types and enums shared by the command modules and the layers below them; refers to the driver only by type.'
+      metadata { paths ['lib/commands/types.ts', 'lib/commands/advanced-battery-types.ts', 'lib/commands/enum.ts'] }
+    }
+    utils = component 'utils' {
+      description 'Generic helpers (platform, language, element, image, timeout, Xcode); no knowledge of commands or devices.'
+      metadata { paths 'lib/utils/**' }
+    }
+    desired-caps = component 'desired-caps' {
+      description 'Capability constraints of the driver.'
+      metadata { paths 'lib/desired-caps.ts' }
+    }
+    css = component 'css' {
+      description 'CSS-to-class-chain locator conversion.'
+      metadata { paths 'lib/css/**' }
+    }
+    content-size-model = component 'content-size-model' {
+      description 'Content size category model shared by the device and the commands.'
+      metadata { paths 'lib/content-size-model.ts' }
+    }
+    device-xpc = component 'device-xpc' {
+      description 'Facade over appium-ios-remotexpc; loads it lazily.'
+      metadata { paths 'lib/device/remote-xpc/**' }
+    }
+    bidi-events = component 'bidi-events' {
+      description 'BiDi event names and payload factories that the device sessions emit.'
+      metadata { paths ['lib/commands/bidi/constants.ts', 'lib/commands/bidi/models.ts', 'lib/commands/bidi/types.ts'] }
+    }
+    device = component 'device' {
+      description 'Simulators, real devices and their service clients, logs and media streams.'
+      metadata { paths ['lib/device/*.ts', 'lib/device/log/**', 'lib/device/media-stream/**'] }
+    }
+    commands-helpers = component 'commands-helpers' {
+      description 'Helpers shared by the command modules and the driver: app installation, guards, validation, network, MJPEG.'
+      metadata { paths 'lib/commands/helpers/**' }
+    }
+    commands-wda = component 'commands-wda' {
+      description 'WebDriverAgent startup, cleanup and shutdown.'
+      metadata { paths 'lib/commands/wda/**' }
+    }
+    bidi-handlers = component 'bidi-handlers' {
+      description 'BiDi helpers and the syslog level mapping used by the commands.'
+      metadata { paths ['lib/commands/bidi/helpers.ts', 'lib/commands/bidi/syslog-level.ts'] }
+    }
+    commands = component 'commands' {
+      description 'One module per command group, mixed into the driver class.'
+      metadata { paths 'lib/commands/!(constants|types|advanced-battery-types|enum).ts' }
+    }
+    web-backends = component 'web-backends' {
+      description 'Web execution backend contract and the automation session backend.'
+      metadata { paths ['lib/web-execution/types.ts', 'lib/web-execution/automation-session-backend.ts'] }
+    }
+    atoms-backend = component 'atoms-backend' {
+      description 'Web execution through the Selenium atoms; built on the commands.'
+      metadata { paths 'lib/web-execution/atoms-backend.ts' }
+    }
+    driver-support = component 'driver-support' {
+      description 'Method maps and session helpers that the driver class registers.'
+      metadata { paths ['lib/method-map.ts', 'lib/execute-method-map.ts', 'lib/bidi-event-map.ts', 'lib/app-infos-cache.ts', 'lib/session-claim-handler.ts'] }
+    }
+    driver = component 'driver' {
+      description 'The XCUITestDriver class; hosts the command mixins.'
+      metadata { paths 'lib/driver.ts' }
+    }
+    doctor = component 'doctor' {
+      description 'Appium doctor checks.'
+      metadata { paths 'lib/doctor/**' }
+    }
+    index = component 'index' {
+      description 'Public entry point.'
+      metadata { paths 'lib/index.ts' }
+    }
+  }
+
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.commands
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.web-backends
+  appium-xcuitest-driver.bidi-events -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.bidi-events -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.device
+  appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.command-types -> appium-xcuitest-driver.desired-caps
+  appium-xcuitest-driver.command-types -> appium-xcuitest-driver.types
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-events
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-handlers
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.commands-helpers
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.content-size-model
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.css
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.device
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.device-xpc
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.types
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.device
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.logger
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.web-backends
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.commands-helpers
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.device
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.logger
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.content-size-model -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.css -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.desired-caps -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.bidi-events
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.content-size-model
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.desired-caps
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.device-xpc
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.logger
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.types
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.device-xpc -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.doctor -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.atoms-backend
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.commands
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.commands-helpers
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.commands-wda
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.desired-caps
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.device
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.device-xpc
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.driver-support
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.types
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.web-backends
+  appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.commands
+  appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.index -> appium-xcuitest-driver.doctor
+  appium-xcuitest-driver.index -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.utils -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.utils -> appium-xcuitest-driver.logger
+}

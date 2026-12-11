@@ -6,15 +6,17 @@ import {errors, isErrorType} from 'appium/driver.js';
 import {timing, util} from 'appium/support.js';
 
 import type {XCUITestDriver} from '../driver.js';
-import {hasElementId, isConditionUnmetError, isEmpty, isPlainObject, toErrorMessage} from '../utils/index.js';
 import {
+  hasElementId,
+  isConditionUnmetError,
+  isEmpty,
+  isPlainObject,
   limitTimeoutMs,
-  requireAutomationSessionActive,
-  requireSimulator,
-  requireWebContext,
   TimeoutError,
+  toErrorMessage,
   withTimeout,
-} from './helpers/index.js';
+} from '../utils/index.js';
+import {requireAutomationSessionActive, requireSimulator, requireWebContext} from './helpers/index.js';
 import type {AtomsElement} from './types.js';
 
 declare module '../driver.js' {

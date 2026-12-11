@@ -3,10 +3,10 @@ import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 
 import * as iosSimulatorModule from 'appium-ios-simulator';
 
+import type {XCUITestDriverOpts} from '../../../lib/desired-caps.js';
 import type {DeviceDiscoveryResult} from '../../../lib/device/device-discovery.js';
 import * as realDeviceManagementModule from '../../../lib/device/real-device-management.js';
 import * as simulatorManagementModule from '../../../lib/device/simulator-management.js';
-import type {XCUITestDriverOpts} from '../../../lib/driver.js';
 
 const DEVICE_DISCOVERY_PATH = '../../../lib/device/device-discovery.js';
 

@@ -8,7 +8,6 @@ import type {
   ExternalDriver,
   W3CDriverCaps,
   DriverCaps,
-  DriverOpts,
   TimeoutValue,
 } from '@appium/types';
 import {BaseSimulator, type Simulator} from 'appium-ios-simulator';
@@ -48,13 +47,10 @@ import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
 import {
   DEFAULT_TIMEOUT_KEY,
-  SAFARI_BUNDLE_ID,
   checkAppPresent,
-  getAndCheckXcodeVersion,
   getDriverInfo,
   handleMjpegOptions,
   installAUT,
-  limitTimeoutMs,
   normalizeCommandTimeouts,
   onDownloadApp,
   onPostConfigureApp,
@@ -104,7 +100,7 @@ import * as webCommands from './commands/web.js';
 import * as windowCommands from './commands/window.js';
 import * as xctestRecordScreenCommands from './commands/xctest-record-screen.js';
 import * as xctestCommands from './commands/xctest.js';
-import {desiredCapConstraints, type XCUITestDriverConstraints} from './desired-caps.js';
+import {desiredCapConstraints, type XCUITestDriverConstraints, type XCUITestDriverOpts} from './desired-caps.js';
 import {DeviceConnectionsFactory} from './device/device-connections-factory.js';
 import {DeviceDiscovery, type DeviceDiscoveryResult} from './device/device-discovery.js';
 import type {MediaStream} from './device/media-stream/stream.js';
@@ -116,6 +112,7 @@ import {
   type RealDevice,
 } from './device/real-device-management.js';
 import {RemoteXPCFacade} from './device/remote-xpc/index.js';
+import {SAFARI_BUNDLE_ID} from './device/safari-preferences.js';
 import {
   createSim as createSimulator,
   getExistingSim as getExistingSimulator,
@@ -132,7 +129,15 @@ import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
 import {sessionClaimHandler} from './session-claim-handler.js';
 import type {CalibrationCacheEntry, IConditionInducer, LifecycleData} from './types.js';
-import {isEmpty, isPlainObject, isWatchOs, memoize, normalizePlatformVersion} from './utils/index.js';
+import {
+  getAndCheckXcodeVersion,
+  isEmpty,
+  isPlainObject,
+  isWatchOs,
+  limitTimeoutMs,
+  memoize,
+  normalizePlatformVersion,
+} from './utils/index.js';
 import {AtomsBackend} from './web-execution/atoms-backend.js';
 import {AutomationSessionBackend} from './web-execution/automation-session-backend.js';
 import type {WebExecutionBackend} from './web-execution/types.js';
@@ -285,8 +290,6 @@ const NO_PROXY_WEB_LIST: RouteMatcher[] = [
   ...NO_PROXY_NATIVE_LIST,
 ] as RouteMatcher[];
 /* eslint-enable no-useless-escape */
-
-export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints>;
 
 export type W3CXCUITestDriverCaps = W3CDriverCaps<XCUITestDriverConstraints>;
 
