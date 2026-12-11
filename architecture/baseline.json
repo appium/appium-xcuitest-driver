@@ -240,14 +240,6 @@
         "reason": "Mixin: the module types `this` as the driver class that attaches it."
       },
       {
-        "cycle": ["lib/driver.ts", "lib/execute-method-map.ts"],
-        "reason": "Mixin: the module types `this` as the driver class that attaches it."
-      },
-      {
-        "cycle": ["lib/driver.ts", "lib/method-map.ts"],
-        "reason": "Mixin: the module types `this` as the driver class that attaches it."
-      },
-      {
         "cycle": ["lib/driver.ts", "lib/session-claim-handler.ts"],
         "reason": "Mixin: the module types `this` as the driver class that attaches it."
       },

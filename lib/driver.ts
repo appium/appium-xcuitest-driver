@@ -2,6 +2,8 @@
 import EventEmitter from 'node:events';
 
 import type {
+  ExecuteMethodMap,
+  MethodMap,
   RouteMatcher,
   DefaultCreateSessionResult,
   StringRecord,
@@ -286,11 +288,12 @@ export class XCUITestDriver
   extends BaseDriver<XCUITestDriverConstraints, StringRecord>
   implements ExternalDriver<XCUITestDriverConstraints, FullContext | string, StringRecord>
 {
-  static newMethodMap = newMethodMap;
+  // Compile-time check that every route maps to a command of this class
+  static newMethodMap = newMethodMap satisfies MethodMap<XCUITestDriver>;
 
   static newBidiEvents = bidiEventMap;
 
-  static executeMethodMap = executeMethodMap;
+  static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
