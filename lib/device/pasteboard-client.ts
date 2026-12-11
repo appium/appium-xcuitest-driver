@@ -14,6 +14,16 @@ export class PasteboardClient {
     private readonly remoteXPCFacade: RemoteXPCFacade,
   ) {}
 
+  /**
+   * Sets the device pasteboard content.
+   *
+   * @param content - The content as a base64-encoded string, for every content type
+   * (for `plaintext` and `url` the decoded bytes are read as UTF-8)
+   * @param contentType - `url` or `image`; any other value (or none) is handled as `plaintext`.
+   * The match is case-sensitive.
+   * @throws {errors.InvalidArgumentError} If `content` is not a string or is not valid
+   * base64. This check runs before the pasteboard service starts.
+   */
   async setPasteboard(content: string, contentType?: string): Promise<void> {
     // Decode first, so malformed content never reaches the pasteboard
     const data = decodeBase64(content);
@@ -32,6 +42,15 @@ export class PasteboardClient {
     });
   }
 
+  /**
+   * Gets the device pasteboard content.
+   *
+   * @param contentType - `url` or `image`; any other value (or none) is handled as `plaintext`.
+   * The match is case-sensitive.
+   * @returns The content as a base64-encoded string, for every content type
+   * (`plaintext` and `url` are encoded from UTF-8), or `undefined` if the pasteboard
+   * holds no content of that type
+   */
   async getPasteboard(contentType?: string): Promise<string | undefined> {
     return await this.withPasteboardService(async (pasteboardService) => {
       switch (contentType) {
