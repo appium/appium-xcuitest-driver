@@ -9,10 +9,10 @@ import {
 import {resetTestProcesses} from 'appium-webdriveragent';
 import {util, timing} from 'appium/support.js';
 
-import {buildSafariPreferences} from '../commands/helpers/index.js';
 import {UDID_AUTO} from '../constants.js';
 import type {XCUITestDriver, XCUITestDriverOpts} from '../driver.js';
 import {isEmpty, normalizePlatformName} from '../utils/index.js';
+import {buildSafariPreferences} from './safari-preferences.js';
 
 const APPIUM_SIM_PREFIX = 'appiumTest';
 

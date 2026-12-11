@@ -48,13 +48,10 @@ import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
 import {
   DEFAULT_TIMEOUT_KEY,
-  SAFARI_BUNDLE_ID,
   checkAppPresent,
-  getAndCheckXcodeVersion,
   getDriverInfo,
   handleMjpegOptions,
   installAUT,
-  limitTimeoutMs,
   normalizeCommandTimeouts,
   onDownloadApp,
   onPostConfigureApp,
@@ -116,6 +113,7 @@ import {
   type RealDevice,
 } from './device/real-device-management.js';
 import {RemoteXPCFacade} from './device/remote-xpc/index.js';
+import {SAFARI_BUNDLE_ID} from './device/safari-preferences.js';
 import {
   createSim as createSimulator,
   getExistingSim as getExistingSimulator,
@@ -132,7 +130,15 @@ import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
 import {sessionClaimHandler} from './session-claim-handler.js';
 import type {CalibrationCacheEntry, IConditionInducer, LifecycleData} from './types.js';
-import {isEmpty, isPlainObject, isWatchOs, memoize, normalizePlatformVersion} from './utils/index.js';
+import {
+  getAndCheckXcodeVersion,
+  isEmpty,
+  isPlainObject,
+  isWatchOs,
+  limitTimeoutMs,
+  memoize,
+  normalizePlatformVersion,
+} from './utils/index.js';
 import {AtomsBackend} from './web-execution/atoms-backend.js';
 import {AutomationSessionBackend} from './web-execution/automation-session-backend.js';
 import type {WebExecutionBackend} from './web-execution/types.js';

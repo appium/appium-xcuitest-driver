@@ -51,6 +51,8 @@
     "lint": "oxlint -c oxlint.config.mjs .",
     "lint:commit": "commitlint",
     "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
+    "arch:check": "archward .",
+    "arch:baseline": "archward . --update-baseline && oxfmt -c oxfmt.config.mjs architecture/baseline.json",
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
     "install-docs-deps": "appium-docs init --no-mkdocs",
@@ -89,6 +91,7 @@
     "ws": "^8.13.0"
   },
   "devDependencies": {
+    "@appium/archward": "^1.2.0",
     "@appium/docutils": "^4.0.0-beta.7",
     "@appium/oxc-config": "^2.0.0-beta.3",
     "@appium/semantic-release-config": "^2.0.0-beta.1",

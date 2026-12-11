@@ -7,17 +7,14 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {
   CachedAppInfo,
   DownloadAppOptions,
-  DriverOpts,
   HTTPHeaders,
   PostProcessOptions,
   PostProcessResult,
-  StringRecord,
 } from '@appium/types';
 import type {Simulator} from 'appium-ios-simulator';
 import {fs, tempDir, timing, util, zip} from 'appium/support.js';
 import {exec} from 'teen_process';
 
-import type {XCUITestDriverConstraints} from '../../desired-caps.js';
 import {installToRealDevice, type RealDevice} from '../../device/real-device-management.js';
 import {installToSimulator} from '../../device/simulator-management.js';
 import type {XCUITestDriver} from '../../driver.js';
@@ -29,18 +26,6 @@ const ZIP_EXT = '.zip';
 const SANITIZE_REPLACEMENT = '-';
 const INTEL_ARCH = 'x86_64';
 const MAX_ARCHIVE_SCAN_DEPTH = 1;
-
-type SafariPreferencesOpts = Pick<DriverOpts<XCUITestDriverConstraints>, 'safariGlobalPreferences'>;
-
-export const SAFARI_BUNDLE_ID = 'com.apple.mobilesafari';
-const SAFARI_OPTS_ALIASES_MAP = {
-  safariAllowPopups: [
-    ['WebKitJavaScriptCanOpenWindowsAutomatically', 'JavaScriptCanOpenWindowsAutomatically'],
-    (x: boolean) => Number(Boolean(x)),
-  ],
-  safariIgnoreFraudWarning: [['WarnAboutFraudulentWebsites'], (x: boolean) => Number(!x)],
-  safariOpenLinksInBackground: [['OpenLinksInBackground'], (x: boolean) => Number(Boolean(x))],
-} as const;
 
 export interface UnzipInfo {
   rootDir: string;
@@ -86,25 +71,6 @@ export async function unzipStream(zipStream: Readable): Promise<UnzipInfo> {
     await fs.rimraf(tmpRoot);
     throw new Error(`The response data cannot be unzipped: ${err.message}`, {cause: err});
   }
-}
-
-/**
- * Builds Safari preferences object based on the given session capabilities
- */
-export function buildSafariPreferences(opts: SafariPreferencesOpts & StringRecord): StringRecord {
-  const safariSettings = structuredClone(opts?.safariGlobalPreferences ?? {});
-
-  for (const [name, [aliases, valueConverter]] of Object.entries(SAFARI_OPTS_ALIASES_MAP)) {
-    const optName = name as keyof typeof SAFARI_OPTS_ALIASES_MAP;
-    if (!Object.hasOwn(opts, optName)) {
-      continue;
-    }
-
-    for (const alias of aliases) {
-      safariSettings[alias] = valueConverter(opts[optName]);
-    }
-  }
-  return safariSettings;
 }
 
 /**

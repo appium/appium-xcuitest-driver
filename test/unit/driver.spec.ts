@@ -12,14 +12,16 @@ import * as realDeviceManagementModule from '../../lib/device/real-device-manage
 import * as simulatorManagementModule from '../../lib/device/simulator-management.js';
 import * as wdaHostOpsModule from '../../lib/device/wda-host-ops.js';
 import type {XCUITestDriverOpts} from '../../lib/driver.js';
+import * as utilsIndexModule from '../../lib/utils/index.js';
 import {mergeDeep} from '../../lib/utils/index.js';
 import {UNIT_LONG_TIMEOUT_MS} from './helpers.js';
 
-// driver.js consumes checkAppPresent/getAndCheckXcodeVersion/installAUT through this barrel, so
-// it (not the individual modules) is what must be mocked: once a re-exporting module has been
+// driver.js consumes checkAppPresent/installAUT/getAndCheckXcodeVersion through these barrels, so
+// they (not the individual modules) are what must be mocked: once a re-exporting module has been
 // evaluated, its bindings to a dependency are fixed and don't observe a later mock.module() call
 // for that dependency, only a mock.module() call for the barrel's own specifier is picked up.
 const HELPERS_INDEX_PATH = '../../lib/commands/helpers/index.js';
+const UTILS_INDEX_PATH = '../../lib/utils/index.js';
 const APP_PATH = '../../lib/commands/helpers/app.js';
 const REAL_DEVICE_MANAGEMENT_PATH = '../../lib/device/real-device-management.js';
 const SIMULATOR_MANAGEMENT_PATH = '../../lib/device/simulator-management.js';
@@ -57,8 +59,13 @@ mock.module(HELPERS_INDEX_PATH, {
   namedExports: {
     ...helpersIndexModule,
     checkAppPresent: (...args: any[]) => currentCheckAppPresent(...args),
-    getAndCheckXcodeVersion: (...args: any[]) => currentGetAndCheckXcodeVersion(...args),
     installAUT: (...args: any[]) => currentInstallAUT(...args),
+  },
+});
+mock.module(UTILS_INDEX_PATH, {
+  namedExports: {
+    ...utilsIndexModule,
+    getAndCheckXcodeVersion: (...args: any[]) => currentGetAndCheckXcodeVersion(...args),
   },
 });
 mock.module('../../lib/device/wda-host-ops.js', {

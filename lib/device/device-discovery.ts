@@ -1,10 +1,9 @@
 import type {AppiumLogger} from '@appium/types';
 import {getSimulator, type Simulator} from 'appium-ios-simulator';
 
-import {getAndCheckIosSdkVersion} from '../commands/helpers/index.js';
 import {UDID_AUTO} from '../constants.js';
 import type {XCUITestDriverOpts} from '../driver.js';
-import {normalizePlatformName, normalizePlatformVersion} from '../utils/index.js';
+import {getAndCheckIosSdkVersion, normalizePlatformName, normalizePlatformVersion} from '../utils/index.js';
 import {getConnectedDevices, RealDevice} from './real-device-management.js';
 import {findSimulatorByUdid} from './simulator-management.js';
 import {isStrictHostUtilityMode} from './wda-host-ops.js';

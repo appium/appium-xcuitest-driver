@@ -3,7 +3,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import sinon from 'sinon';
 
-import {limitTimeoutMs, withTimeout, TimeoutError} from '../../lib/commands/helpers/index.js';
+import {limitTimeoutMs, withTimeout, TimeoutError} from '../../lib/utils/index.js';
 
 describe('utils/async', function () {
   describe('TimeoutError', function () {
