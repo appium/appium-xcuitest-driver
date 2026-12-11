@@ -238,14 +238,6 @@
       {
         "cycle": ["lib/commands/xctest.ts", "lib/driver.ts"],
         "reason": "Mixin: the module types `this` as the driver class that attaches it."
-      },
-      {
-        "cycle": ["lib/driver.ts", "lib/session-claim-handler.ts"],
-        "reason": "Mixin: the module types `this` as the driver class that attaches it."
-      },
-      {
-        "cycle": ["lib/driver.ts", "lib/web-execution/atoms-backend.ts"],
-        "reason": "Mixin: the module types `this` as the driver class that attaches it."
       }
     ]
   }

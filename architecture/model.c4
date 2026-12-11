@@ -89,9 +89,10 @@ model {
     }
   }
 
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.commands-helpers
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.constants
-  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.web-backends
   appium-xcuitest-driver.bidi-events -> appium-xcuitest-driver.command-types
@@ -158,7 +159,6 @@ model {
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.web-backends
   appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.commands
-  appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.index -> appium-xcuitest-driver.doctor
   appium-xcuitest-driver.index -> appium-xcuitest-driver.driver
