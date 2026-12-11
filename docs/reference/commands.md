@@ -12,6 +12,19 @@ Please note that most of the driver-specific functionality is available using
 For other API endpoints recognized by the Appium server and base driver, see
 [their Appium docs reference pages](https://appium.io/docs/en/latest/reference/api/).
 
+### `setUrl` (Navigate To)
+
+`POST` **`/session/:sessionId/url`**
+
+Pass the URL in the request body, for example `{"url": "myapp://items/42"}`. In a native
+simulator context, the simulator routes the URL to its registered handler. The command returns
+as soon as CoreSimulator accepts the request, without waiting for Safari to start. This applies
+to HTTP(S) URLs and custom schemes alike. To verify navigation, check the destination in the
+receiving app after the command returns.
+
+In a web context, the command navigates the current web page. To open a URL with a specific
+app, use [`mobile: deepLink` with `bundleId`](./execute-methods.md#mobile-deeplink).
+
 ### `getClipboard`
 
 !!! warning "Deprecated"
