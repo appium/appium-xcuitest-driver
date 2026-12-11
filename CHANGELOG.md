@@ -1,3 +1,9 @@
+## [13.9.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.3...v13.9.4) (2026-12-11)
+
+### Miscellaneous Chores
+
+* check the architecture with @appium/archward ([#3190](https://github.com/appium/appium-xcuitest-driver/issues/3190)) ([26a5856](https://github.com/appium/appium-xcuitest-driver/commit/26a5856a5a6eec2023e8551cbdabc059209cb560))
+
 ## [13.9.3](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.2...v13.9.3) (2026-12-10)
 
 ### Bug Fixes
