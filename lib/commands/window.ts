@@ -2,7 +2,7 @@ import type {Rect, Size} from '@appium/types';
 import {errors, isErrorType} from 'appium/driver.js';
 
 import type {XCUITestDriver} from '../driver.js';
-import {requireAutomationSessionActive, requireWebContext} from './helpers/index.js';
+import {requireAutomationSessionActive, requireWebContext} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

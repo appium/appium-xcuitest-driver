@@ -7,7 +7,7 @@ import {exec, SubProcess} from 'teen_process';
 
 import type {XCUITestDriver} from '../driver.js';
 import {FfmpegFiltergraphValidator} from '../utils/index.js';
-import {encodeBase64OrUpload} from './helpers/index.js';
+import {encodeBase64OrUpload} from './helpers/network.js';
 import type {StartRecordingScreenOptions, StopRecordingScreenOptions} from './types.js';
 
 declare module '../driver.js' {

@@ -1,6 +1,6 @@
 import {PasteboardClient} from '../device/pasteboard-client.js';
 import type {XCUITestDriver} from '../driver.js';
-import {requireRealDevice} from './helpers/index.js';
+import {requireRealDevice} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

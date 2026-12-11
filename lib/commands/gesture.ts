@@ -4,7 +4,7 @@ import {util} from 'appium/support.js';
 
 import type {XCUITestDriver} from '../driver.js';
 import {hasWebElementId, isPlainObject} from '../utils/index.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 import type {Direction} from './types.js';
 
 declare module '../driver.js' {

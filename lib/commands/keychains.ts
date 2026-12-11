@@ -1,5 +1,5 @@
 import type {XCUITestDriver} from '../driver.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

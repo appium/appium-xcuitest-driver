@@ -5,11 +5,11 @@ import {errors} from 'appium/driver.js';
 import {fs, timing, util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
-import {installToRealDevice} from '../../device/real-device-management.js';
+import {installToRealDevice} from '../../device/real-device-driver-ops.js';
 import {installToSimulator} from '../../device/simulator-management.js';
 import type {XCUITestDriver} from '../../driver.js';
 import {toApiLevelRequirementText, isPlainObject, supportsApiLevel17} from '../../utils/index.js';
-import {isLocalHost} from '../helpers/index.js';
+import {isLocalHost} from '../helpers/network.js';
 import {markSystemFilesForCleanup} from './cleanup.js';
 import {
   CAP_NAMES_NO_XCODEBUILD_REQUIRED,

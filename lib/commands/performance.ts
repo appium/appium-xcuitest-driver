@@ -6,7 +6,7 @@ import {SubProcess, exec} from 'teen_process';
 
 import type {XCUITestDriver} from '../driver.js';
 import {isEmpty, truncateString} from '../utils/index.js';
-import {encodeBase64OrUpload, type UploadOptions} from './helpers/index.js';
+import {encodeBase64OrUpload, type UploadOptions} from './helpers/network.js';
 import type {ActiveAppInfo} from './types.js';
 
 declare module '../driver.js' {

@@ -9,7 +9,8 @@ import type {XCUITestDriver} from '../driver.js';
 import type {AppInfoMapping} from '../types.js';
 import {SUPPORTED_EXTENSIONS} from './constants.js';
 import type {AppState} from './enum.js';
-import {checkAutInstallationState, onDownloadApp, onPostConfigureApp, requireRealDevice} from './helpers/index.js';
+import {checkAutInstallationState, onDownloadApp, onPostConfigureApp} from './helpers/app.js';
+import {requireRealDevice} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

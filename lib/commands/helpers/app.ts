@@ -15,7 +15,8 @@ import type {Simulator} from 'appium-ios-simulator';
 import {fs, tempDir, timing, util, zip} from 'appium/support.js';
 import {exec} from 'teen_process';
 
-import {installToRealDevice, type RealDevice} from '../../device/real-device-management.js';
+import {installToRealDevice} from '../../device/real-device-driver-ops.js';
+import type {RealDevice} from '../../device/real-device-management.js';
 import {installToSimulator} from '../../device/simulator-management.js';
 import type {XCUITestDriver} from '../../driver.js';
 import {isEmpty, isPlainObject, isTvOs, isWatchOs} from '../../utils/index.js';
