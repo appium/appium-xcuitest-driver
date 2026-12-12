@@ -5,7 +5,7 @@ export type GuineaPigServerSession = {
   teardown: () => Promise<void>;
 };
 
-export function buildGuineaPigUrl(baseUrl: string, pathSuffix: string): string {
+function buildGuineaPigUrl(baseUrl: string, pathSuffix: string): string {
   return `${baseUrl}${pathSuffix}`;
 }
 

@@ -59,5 +59,34 @@ describe('source commands', function () {
       );
       assert.strictEqual(proxyStub.firstCall.args[1], 'GET');
     });
+
+    it('should request the JSON source and convert it to XML when useJSONSource is enabled', async function () {
+      const jsonTree = {
+        isEnabled: '1',
+        isVisible: '1',
+        isAccessible: '1',
+        isFocused: '0',
+        rect: {x: 0, y: 0, width: 375, height: 667},
+        value: null,
+        label: 'UICatalog',
+        type: 'Application',
+        name: 'UICatalog',
+        children: [],
+      };
+      proxyStub.callsFake(async () => jsonTree);
+      await driver.updateSettings({useJSONSource: true, pageSourceExcludedAttributes: null});
+      proxyStub.resetHistory();
+      try {
+        const src = await driver.getPageSource();
+        assert.strictEqual(proxyStub.calledOnce, true);
+        assert.strictEqual(proxyStub.firstCall.args[0], '/source?format=json&scope=AppiumAUT');
+        assert.strictEqual(proxyStub.firstCall.args[1], 'GET');
+        assert.ok(src.includes('<AppiumAUT>'));
+        assert.ok(src.includes('<XCUIElementTypeApplication'));
+      } finally {
+        await driver.updateSettings({useJSONSource: false});
+        proxyStub.callsFake(async () => srcTree);
+      }
+    });
   });
 });

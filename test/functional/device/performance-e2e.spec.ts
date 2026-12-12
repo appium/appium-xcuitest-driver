@@ -5,6 +5,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import type {Browser} from 'webdriverio';
 
 import {getUICatalogCaps} from '../desired.js';
+import {ciSkip} from '../helpers/ci.js';
 import {initSession, deleteSession} from '../helpers/session.js';
 
 describe('XCUITestDriver - performance', function () {
@@ -15,7 +16,7 @@ describe('XCUITestDriver - performance', function () {
 
   let driver: Browser;
 
-  describe('record performance metrics', {skip: Boolean(process.env.CI)}, function () {
+  describe('record performance metrics', {skip: ciSkip('needs host Instruments (xctrace)')}, function () {
     before(async function () {
       const uiCatalogCaps = await getUICatalogCaps();
       driver = await initSession(uiCatalogCaps);

@@ -15,16 +15,6 @@ export async function spinTitle(driver: Browser): Promise<string> {
   return title;
 }
 
-export async function spinBodyIncludes(driver: Browser, expected: string): Promise<void> {
-  await retry(10, async function () {
-    const el = await driver.$('//body');
-    const body = await el.getHTML();
-    if (!body.includes(expected)) {
-      throw new Error(`Could not find '${expected}' in the page body. Found: '${body}'`);
-    }
-  });
-}
-
 export async function spinTitleEquals(
   driver: Browser,
   expectedTitle: string,
@@ -37,11 +27,6 @@ export async function spinTitleEquals(
       throw new Error(`Could not find expected title: '${expectedTitle}'. Found: '${title}'`);
     }
   });
-}
-
-export async function spinWait(fn: () => Promise<void>, waitMs = 10000, intMs = 500): Promise<void> {
-  const tries = parseInt(String(waitMs / intMs), 10);
-  await retryInterval(tries, intMs, fn);
 }
 
 export async function resetWindows(driver: Browser): Promise<void> {

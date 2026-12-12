@@ -25,11 +25,15 @@ jobs:
     # https://github.com/actions/runner-images/tree/main/images/macos
     strategy:
       matrix:
-        # ios-N/4 are shards of the basic/device/web/long suites, packed by typical spec duration
+        # ios-N/3 are shards of the basic/device/web/long suites, packed by typical spec duration
         # (scripts/ci/e2e-weights.json) so that all of them finish at about the same time.
-        # In CI env driver tests are unstable, because it's expensive to start and stop simulators
-        target: [ios-1, ios-2, ios-3, ios-4, tvos, watchos]
+        # 'driver' runs the few driver tests that start/stop simulators themselves (see test/functional/driver).
+        # It shuts down every simulator, so it gets its own optional job, on the latest Xcode only.
+        target: [ios-1, ios-2, ios-3, tvos, watchos, driver]
         xcodeVersion: ['27.2', '16.4']
+        exclude:
+          - target: driver
+            xcodeVersion: '16.4'
         include:
           - xcodeVersion: '27.2'
             iosVersion: '27.2'
@@ -50,6 +54,8 @@ jobs:
       fail-fast: false
 
     runs-on: ${{ matrix.platform }}
+
+    continue-on-error: ${{ matrix.target == 'driver' }}
 
     timeout-minutes: 45
 
@@ -88,6 +94,14 @@ jobs:
               echo "wdaAppName=WebDriverAgentRunner_watchOS-Runner.app" >> "$GITHUB_OUTPUT"
               echo "testScript=e2e-test:watch" >> "$GITHUB_OUTPUT"
               ;;
+            driver)
+              echo "os=iOS" >> "$GITHUB_OUTPUT"
+              echo "deviceName=$IOS_DEVICE_NAME" >> "$GITHUB_OUTPUT"
+              echo "platformVersion=$IOS_PLATFORM_VERSION" >> "$GITHUB_OUTPUT"
+              echo "downloadPlatform=iOS" >> "$GITHUB_OUTPUT"
+              echo "wdaAppName=WebDriverAgentRunner-Runner.app" >> "$GITHUB_OUTPUT"
+              echo "testScript=e2e-test:driver" >> "$GITHUB_OUTPUT"
+              ;;
             *)
               echo "os=iOS" >> "$GITHUB_OUTPUT"
               echo "deviceName=$IOS_DEVICE_NAME" >> "$GITHUB_OUTPUT"
@@ -95,7 +109,7 @@ jobs:
               echo "downloadPlatform=iOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner-Runner.app" >> "$GITHUB_OUTPUT"
               echo "testScript=e2e-test:ios" >> "$GITHUB_OUTPUT"
-              echo "shard=${TARGET#ios-}/4" >> "$GITHUB_OUTPUT"
+              echo "shard=${TARGET#ios-}/3" >> "$GITHUB_OUTPUT"
               ;;
           esac
         env:
@@ -184,6 +198,7 @@ jobs:
           npm run "$TEST_SCRIPT" -- ${SHARD:+--shard="$SHARD"}
         name: Run functional tests
         env:
+          APPIUM_LOG_PATH: ${{ github.workspace }}/appium.log
           PREBUILT_WDA_PATH: ${{ github.workspace }}/wda/${{ steps.simTarget.outputs.wdaAppName }}
           TEST_SCRIPT: ${{ steps.simTarget.outputs.testScript }}
           SHARD: ${{ steps.simTarget.outputs.shard }}

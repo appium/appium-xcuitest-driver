@@ -376,4 +376,57 @@ describe('web commands', function () {
       sinon.assert.notCalled(mobileTap);
     });
   });
+
+  describe('web-only commands outside of a web context', function () {
+    const cookie = {name: 'foo', value: 'bar'};
+    const nativeOnlyCalls: [string, (d: XCUITestDriver) => Promise<unknown>][] = [
+      ['getCookies', (d) => d.getCookies()],
+      ['setCookie', (d) => d.setCookie(cookie)],
+      ['deleteCookie', (d) => d.deleteCookie('foo')],
+      ['deleteCookies', (d) => d.deleteCookies()],
+      ['getUrl', (d) => d.getUrl()],
+      ['title', (d) => d.title()],
+      ['refresh', (d) => d.refresh()],
+    ];
+
+    for (const [name, call] of nativeOnlyCalls) {
+      it(`${name} throws NotImplementedError and never reaches the web backend`, async function () {
+        const d = new XCUITestDriver({} as any);
+        const backend = sinon.stub().rejects(new Error('backend must not be used'));
+        sinon.stub(d, 'isWebContext').returns(false);
+        sinon.stub(d, '_webExecutionBackend').get(backend);
+
+        await assert.rejects(call(d), errors.NotImplementedError);
+        sinon.assert.notCalled(backend);
+      });
+    }
+  });
+
+  describe('setCookie', function () {
+    function createWebDriver() {
+      const d = new XCUITestDriver({} as any);
+      const addCookie = sinon.stub().resolves();
+      sinon.stub(d, 'isWebContext').returns(true);
+      sinon.stub(d, '_webExecutionBackend').get(() => ({addCookie}));
+      return {d, addCookie};
+    }
+
+    it('defaults the cookie path to / on a copy, leaving the given cookie untouched', async function () {
+      const {d, addCookie} = createWebDriver();
+      const cookie = {name: 'foo', value: 'bar'};
+
+      await d.setCookie(cookie);
+
+      sinon.assert.calledOnceWithExactly(addCookie, {name: 'foo', value: 'bar', path: '/'});
+      assert.deepStrictEqual(cookie, {name: 'foo', value: 'bar'});
+    });
+
+    it('keeps an explicit cookie path', async function () {
+      const {d, addCookie} = createWebDriver();
+
+      await d.setCookie({name: 'foo', value: 'bar', path: '/sub'});
+
+      sinon.assert.calledOnceWithExactly(addCookie, {name: 'foo', value: 'bar', path: '/sub'});
+    });
+  });
 });
