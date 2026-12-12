@@ -1,0 +1,63 @@
+name: 'Start simulator'
+description: >
+  Shared simulator startup for CI jobs that run real-simulator tests: lists the installed
+  simulators/runtimes, opens the Simulator UI app, slims the iOS simulator down (see
+  appium-workflows' slim-simulator) and boots it until it settles. Select Xcode before using it.
+
+inputs:
+  platform:
+    description: 'Simulator platform: iOS, tvOS or watchOS'
+    required: false
+    default: 'iOS'
+  model:
+    description: 'Simulator model name, e.g. iPhone 17'
+    required: true
+  version:
+    description: 'Runtime version, e.g. 26.5'
+    required: true
+
+outputs:
+  udid:
+    description: 'UDID of the booted simulator'
+    value: ${{ steps.boot.outputs.udid }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: List Installed Simulators
+      run: xcrun simctl list devices available
+      shell: bash
+    - name: List Runtimes
+      run: xcrun simctl list runtimes
+      shell: bash
+    - name: Start Simulator UI
+      # Xcode 27 replaced Simulator.app with DeviceHub.app, one directory level up from
+      # Simulator.app's location (Contents/Applications instead of Contents/Developer/Applications).
+      run: |
+        if [ "${VERSION%%.*}" -ge 27 ]; then
+          open -Fn "$(xcode-select --print-path)/../Applications/DeviceHub.app"
+        else
+          open -Fn "$(xcode-select --print-path)/Applications/Simulator.app"
+        fi
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+    - uses: appium/appium-workflows/.github/actions/slim-simulator@b65e1c003aa744056ca38a63dca5d6d4f5ffac91 # main
+      if: inputs.platform == 'iOS'
+      with:
+        platform: iOS
+        model: ${{ inputs.model }}
+        version: ${{ inputs.version }}
+    - name: Boot simulator
+      id: boot
+      uses: futureware-tech/simulator-action@v6
+      with:
+        model: ${{ inputs.model }}
+        os: ${{ inputs.platform }}
+        os_version: ${{ inputs.version }}
+        shutdown_after_job: false
+        # Fresh runner, nothing to erase; erasing would also drop slim-simulator's disabled.plist
+        erase_before_boot: false
+        wait_for_boot: true
+        settle_timeout_seconds: 60
+        settle_cpu_threshold_percent: 30

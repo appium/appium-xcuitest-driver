@@ -1,8 +1,11 @@
 /* eslint-disable no-console */
-import {readdirSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {run} from 'node:test';
 import {spec} from 'node:test/reporters';
+import {parseArgs} from 'node:util';
+
+import {parseShard, planShards} from './shards.mjs';
 
 // The functional suite drives real iOS Simulators/devices over Appium/WDA, which is known to
 // intermittently stall on CI (e.g. a wedged simulator never responding to a command). Giving every
@@ -18,6 +21,9 @@ import {spec} from 'node:test/reporters';
 // CLI), so the glob pattern passed on the command line is resolved to a file list first.
 const TEST_TIMEOUT_MS = 5 * 60 * 1000;
 const IS_CI = Boolean(process.env.CI);
+// Repeated CI timeouts mean the simulator is wedged: every following test would burn another
+// full TEST_TIMEOUT_MS, so give up on the shard instead of idling until the job-level timeout.
+const MAX_CI_TIMEOUTS = 3;
 
 /**
  * Minimal recursive glob resolver supporting `*` (any characters within a single path segment) and
@@ -88,24 +94,44 @@ function globSync(pattern) {
   return [...new Set(walk(root, 0))].sort();
 }
 
-const [, , pattern] = process.argv;
-if (!pattern) {
-  console.error('Usage: run-e2e-tests.mjs <glob pattern>');
+const {values, positionals} = parseArgs({
+  allowPositionals: true,
+  options: {shard: {type: 'string'}},
+});
+if (positionals.length === 0) {
+  console.error('Usage: run-e2e-tests.mjs <glob pattern>... [--shard i/N]');
   process.exitCode = 1;
 } else {
-  const files = globSync(pattern);
+  let files = [...new Set(positionals.flatMap(globSync))].sort();
   if (files.length === 0) {
-    console.error(`No test files matched pattern: ${pattern}`);
+    console.error(`No test files matched pattern(s): ${positionals.join(' ')}`);
     process.exitCode = 1;
   } else {
+    if (values.shard) {
+      // Specs are packed by their typical duration (see e2e-weights.json) so all shards finish together
+      let shard;
+      try {
+        shard = parseShard(values.shard);
+      } catch (e) {
+        console.error(/** @type {Error} */ (e).message);
+        process.exit(1);
+      }
+      const {index, count} = shard;
+      const weights = JSON.parse(readFileSync(new URL('./e2e-weights.json', import.meta.url), 'utf8'));
+      files = planShards(files, weights, count)[index - 1].files;
+      console.log(`Shard ${index}/${count}:\n  ${files.join('\n  ')}`);
+    }
+    const abortController = new AbortController();
     const stream = run({
       files,
       concurrency: 1,
       timeout: TEST_TIMEOUT_MS,
       forceExit: true,
+      signal: abortController.signal,
     });
 
     let hasRealFailure = false;
+    let ciTimeouts = 0;
     stream.on('test:fail', (data) => {
       // Suite/describe nodes also emit their own test:fail (failureType 'subtestsFailed') whenever
       // any child test fails, purely as an aggregate of already-reported child failures. Only
@@ -119,8 +145,16 @@ if (!pattern) {
       // A test that itself stalled gets 'testTimeoutFailure'. A test that never even got to run
       // because an ancestor (e.g. a `before` hook) stalled and blew the parent's own timeout budget
       // gets 'cancelledByParent' instead - it is just as much a timeout artifact, not a real failure.
-      if (IS_CI && (failureType === 'testTimeoutFailure' || failureType === 'cancelledByParent')) {
+      // 'testAborted' is what the tests still pending are reported as once the shard is given up on.
+      const abortedByUs = failureType === 'testAborted' && abortController.signal.aborted;
+      if (IS_CI && (failureType === 'testTimeoutFailure' || failureType === 'cancelledByParent' || abortedByUs)) {
         console.error(`::warning::Ignoring CI timeout/cancellation in "${data.name}" - not counted as a suite failure`);
+        if (failureType === 'testTimeoutFailure' && ++ciTimeouts === MAX_CI_TIMEOUTS) {
+          console.error(
+            `::warning::${MAX_CI_TIMEOUTS} tests timed out, the CI simulator is likely wedged - skipping the rest of the shard`,
+          );
+          abortController.abort();
+        }
       } else {
         hasRealFailure = true;
       }

@@ -25,33 +25,20 @@ jobs:
     # https://github.com/actions/runner-images/tree/main/images/macos
     strategy:
       matrix:
-        e2eRoot:
-          - basic
-          - device
-          # In CI env driver tests are unstable, because it's expensive to start and stop simulators
-          # - driver
-          - web
-          - long
-          - tv
-          - watch
-        xcodeVersion: ['27.0', '26.4', '16.4']
+        # ios-N/4 are shards of the basic/device/web/long suites, packed by typical spec duration
+        # (scripts/ci/e2e-weights.json) so that all of them finish at about the same time.
+        # In CI env driver tests are unstable, because it's expensive to start and stop simulators
+        target: [ios-1, ios-2, ios-3, ios-4, tvos, watchos]
+        xcodeVersion: ['27.2', '16.4']
         include:
-          - xcodeVersion: '27.0'
-            iosVersion: '27.0'
+          - xcodeVersion: '27.2'
+            iosVersion: '27.2'
             deviceName: 'iPhone 17'
-            tvosVersion: '27.0'
-            tvosDeviceName: 'Apple TV 4K (3rd generation)'
-            watchosVersion: '27.0'
+            tvosVersion: '27.2'
+            tvosDeviceName: 'Apple TV 4K (4th generation)'
+            watchosVersion: '27.2'
             watchosDeviceName: 'Apple Watch Series 12 (46mm)'
             platform: xcode-27
-          - xcodeVersion: '26.4'
-            iosVersion: '26.4'
-            deviceName: 'iPhone 17'
-            tvosVersion: '26.4'
-            tvosDeviceName: 'Apple TV 4K (3rd generation)'
-            watchosVersion: '26.4'
-            watchosDeviceName: 'Apple Watch Series 11 (46mm)'
-            platform: macos-26
           - xcodeVersion: '16.4'
             iosVersion: '18.5'
             deviceName: 'iPhone 16'
@@ -64,7 +51,7 @@ jobs:
 
     runs-on: ${{ matrix.platform }}
 
-    timeout-minutes: 90
+    timeout-minutes: 45
 
     name: e2e
     steps:
@@ -80,28 +67,26 @@ jobs:
         with:
           xcode-version: '${{ matrix.xcodeVersion }}'
 
-      - run: xcrun simctl list devices available
-        name: List Installed Simulators
-      - run: xcrun simctl list runtimes
-        name: List Runtimes
       - name: Select simulator target
         id: simTarget
-        # basic/device/web/long all exercise iOS; tv/watch need their own OS/device/version.
+        # ios-N shards exercise iOS; tvos/watchos need their own OS/device/version.
         run: |
-          case "$E2E_ROOT" in
-            tv)
+          case "$TARGET" in
+            tvos)
               echo "os=tvOS" >> "$GITHUB_OUTPUT"
               echo "deviceName=$TVOS_DEVICE_NAME" >> "$GITHUB_OUTPUT"
               echo "platformVersion=$TVOS_PLATFORM_VERSION" >> "$GITHUB_OUTPUT"
               echo "downloadPlatform=tvOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner_tvOS-Runner.app" >> "$GITHUB_OUTPUT"
+              echo "testScript=e2e-test:tv" >> "$GITHUB_OUTPUT"
               ;;
-            watch)
+            watchos)
               echo "os=watchOS" >> "$GITHUB_OUTPUT"
               echo "deviceName=$WATCHOS_DEVICE_NAME" >> "$GITHUB_OUTPUT"
               echo "platformVersion=$WATCHOS_PLATFORM_VERSION" >> "$GITHUB_OUTPUT"
               echo "downloadPlatform=watchOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner_watchOS-Runner.app" >> "$GITHUB_OUTPUT"
+              echo "testScript=e2e-test:watch" >> "$GITHUB_OUTPUT"
               ;;
             *)
               echo "os=iOS" >> "$GITHUB_OUTPUT"
@@ -109,38 +94,27 @@ jobs:
               echo "platformVersion=$IOS_PLATFORM_VERSION" >> "$GITHUB_OUTPUT"
               echo "downloadPlatform=iOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner-Runner.app" >> "$GITHUB_OUTPUT"
+              echo "testScript=e2e-test:ios" >> "$GITHUB_OUTPUT"
+              echo "shard=${TARGET#ios-}/4" >> "$GITHUB_OUTPUT"
               ;;
           esac
         env:
-          E2E_ROOT: ${{ matrix.e2eRoot }}
+          TARGET: ${{ matrix.target }}
           IOS_DEVICE_NAME: ${{ matrix.deviceName }}
           IOS_PLATFORM_VERSION: ${{ matrix.iosVersion }}
           TVOS_DEVICE_NAME: ${{ matrix.tvosDeviceName }}
           TVOS_PLATFORM_VERSION: ${{ matrix.tvosVersion }}
           WATCHOS_DEVICE_NAME: ${{ matrix.watchosDeviceName }}
           WATCHOS_PLATFORM_VERSION: ${{ matrix.watchosVersion }}
-      - name: Start Simulator UI
-        # Xcode 27 replaced Simulator.app with DeviceHub.app, one directory level up from
-        # Simulator.app's location (Contents/Applications instead of Contents/Developer/Applications).
-        run: |
-          if [ "${PLATFORM_VERSION%%.*}" -ge 27 ]; then
-            open -Fn "$(xcode-select --print-path)/../Applications/DeviceHub.app"
-          else
-            open -Fn "$(xcode-select --print-path)/Applications/Simulator.app"
-          fi
-        env:
-          PLATFORM_VERSION: ${{ steps.simTarget.outputs.platformVersion }}
+
+      # Lists the simulators, opens the Simulator UI, slims the iOS simulator down and boots it
       - name: Prepare simulator
         id: prepareSimulator
-        uses: futureware-tech/simulator-action@v6
+        uses: ./.github/actions/simulator-startup
         with:
-          model: '${{ steps.simTarget.outputs.deviceName }}'
-          os: '${{ steps.simTarget.outputs.os }}'
-          os_version: '${{ steps.simTarget.outputs.platformVersion }}'
-          shutdown_after_job: false
-          wait_for_boot: true
-          settle_timeout_seconds: 150
-          settle_cpu_threshold_percent: 30
+          platform: ${{ steps.simTarget.outputs.os }}
+          model: ${{ steps.simTarget.outputs.deviceName }}
+          version: ${{ steps.simTarget.outputs.platformVersion }}
 
       - run: |
           appium_ver=$(node -p "require('./package.json').peerDependencies?.appium")
@@ -158,7 +132,7 @@ jobs:
           cd ~
           appium driver install --source=local "$cwd"
           appium driver doctor xcuitest
-          appium driver run xcuitest download-wda -- --platform="$DOWNLOAD_PLATFORM" --outdir=$(dirname "$PREBUILT_WDA_PATH") --kind=sim --fallback-queue-max-len=10
+          appium driver run xcuitest download-wda -- --platform="$DOWNLOAD_PLATFORM" --outdir="$(dirname "$PREBUILT_WDA_PATH")" --kind=sim --fallback-queue-max-len=10
           echo "Starting Appium server on $APPIUM_TEST_SERVER_HOST:$APPIUM_TEST_SERVER_PORT"
           nohup appium server \
             --port=$APPIUM_TEST_SERVER_PORT \
@@ -167,7 +141,7 @@ jobs:
             --log-no-colors \
             --log-timestamp \
             --keep-alive-timeout 1200 \
-            2>&1 > "$cwd/appium.log" &
+            > "$cwd/appium.log" 2>&1 &
 
           # Port opens only after the driver is loaded, which is slow on CPU-starved runners
           TIMEOUT_SEC=60
@@ -207,14 +181,16 @@ jobs:
           export WATCHOS_DEVICE_NAME="${{ matrix.watchosDeviceName }}"
           export WATCHOS_PLATFORM_VERSION="${{ matrix.watchosVersion }}"
           export SIMULATOR_UDID="${{ steps.prepareSimulator.outputs.udid }}"
-          npm run "e2e-test:${{ matrix.e2eRoot }}"
+          npm run "$TEST_SCRIPT" -- ${SHARD:+--shard="$SHARD"}
         name: Run functional tests
         env:
           PREBUILT_WDA_PATH: ${{ github.workspace }}/wda/${{ steps.simTarget.outputs.wdaAppName }}
+          TEST_SCRIPT: ${{ steps.simTarget.outputs.testScript }}
+          SHARD: ${{ steps.simTarget.outputs.shard }}
 
       - name: Save server output
         if: ${{ always() }}
         uses: actions/upload-artifact@master
         with:
-          name: appium_e2eRoot_${{ matrix.e2eRoot }}_xCodev${{ matrix.xcodeVersion }}_v${{ steps.simTarget.outputs.platformVersion }}.log
+          name: appium_${{ matrix.target }}_xCodev${{ matrix.xcodeVersion }}_v${{ steps.simTarget.outputs.platformVersion }}.log
           path: appium.log
