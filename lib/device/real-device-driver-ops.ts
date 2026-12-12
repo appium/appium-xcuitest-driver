@@ -1,6 +1,6 @@
-import type {XCUITestDriver} from '../driver.js';
 import {log as defaultLogger} from '../logger.js';
 import {isEmpty, isPlainObject} from '../utils/index.js';
+import type {DeviceDriver} from './device-driver.js';
 import {getConnectedDevices, type ManagementInstallOptions, type RealDevice} from './real-device-management.js';
 import {buildSafariPreferences} from './safari-preferences.js';
 
@@ -10,7 +10,7 @@ const DEFAULT_APP_INSTALLATION_TIMEOUT_MS = 8 * 60 * 1000;
  * Install app to real device
  */
 export async function installToRealDevice(
-  this: XCUITestDriver,
+  this: DeviceDriver,
   app: string,
   bundleId?: string,
   opts: ManagementInstallOptions = {},
@@ -66,7 +66,7 @@ export async function installToRealDevice(
 /**
  * Run real device reset
  */
-export async function runRealDeviceReset(this: XCUITestDriver): Promise<void> {
+export async function runRealDeviceReset(this: DeviceDriver): Promise<void> {
   if (!this.opts.noReset || this.opts.fullReset) {
     this.log.debug('Reset: running ios real device reset flow');
     if (!this.opts.noReset) {
@@ -84,7 +84,7 @@ export async function runRealDeviceReset(this: XCUITestDriver): Promise<void> {
  *
  * @returns true if process arguments have been modified
  */
-export function applySafariStartupArgs(this: XCUITestDriver): boolean {
+export function applySafariStartupArgs(this: DeviceDriver): boolean {
   const prefs = buildSafariPreferences(this.opts);
   if (isEmpty(prefs)) {
     return false;
@@ -104,7 +104,7 @@ export function applySafariStartupArgs(this: XCUITestDriver): boolean {
 /**
  * Auto-detect device UDID
  */
-export async function detectUdid(this: XCUITestDriver): Promise<string> {
+export async function detectUdid(this: DeviceDriver): Promise<string> {
   this.log.debug('Auto-detecting real device udid...');
   const udids = await getConnectedDevices();
   if (isEmpty(udids)) {

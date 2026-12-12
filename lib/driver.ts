@@ -2,6 +2,8 @@
 import EventEmitter from 'node:events';
 
 import type {
+  ExecuteMethodMap,
+  MethodMap,
   RouteMatcher,
   DefaultCreateSessionResult,
   StringRecord,
@@ -83,9 +85,10 @@ import type {WaitingAtoms, LogListener, FullContext} from './commands/types.js';
 import * as voiceOverCommands from './commands/voiceover.js';
 import * as watchCommands from './commands/watch.js';
 import {isXcodebuildNeeded as isWdaXcodebuildNeeded} from './commands/wda/constants.js';
+import {getDerivedDataPath} from './commands/wda/derived-data.js';
 import {start} from './commands/wda/startup.js';
 import {stop} from './commands/wda/stop.js';
-import {getDerivedDataPath, getWdaLocalhostRoot} from './commands/wda/utils.js';
+import {getWdaLocalhostRoot} from './commands/wda/utils.js';
 import * as webNativeBridgeCommands from './commands/web-native-bridge.js';
 import * as webCommands from './commands/web.js';
 import * as windowCommands from './commands/window.js';
@@ -120,6 +123,7 @@ import {
   getAndCheckXcodeVersion,
   isEmpty,
   isPlainObject,
+  getScriptTimeoutMs,
   isWatchOs,
   limitTimeoutMs,
   memoize,
@@ -284,11 +288,12 @@ export class XCUITestDriver
   extends BaseDriver<XCUITestDriverConstraints, StringRecord>
   implements ExternalDriver<XCUITestDriverConstraints, FullContext | string, StringRecord>
 {
-  static newMethodMap = newMethodMap;
+  // Compile-time check that every route maps to a command of this class
+  static newMethodMap = newMethodMap satisfies MethodMap<XCUITestDriver>;
 
   static newBidiEvents = bidiEventMap;
 
-  static executeMethodMap = executeMethodMap;
+  static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
@@ -636,7 +641,7 @@ export class XCUITestDriver
     super.setScriptTimeout(ms);
     this.syncAutomationSessionTimeout(
       'scriptTimeoutMs',
-      webCommands.getScriptTimeoutMs(this.scriptTimeoutMs, this.opts.webviewAtomWaitTimeout),
+      getScriptTimeoutMs(this.scriptTimeoutMs, this.opts.webviewAtomWaitTimeout),
     );
   }
 

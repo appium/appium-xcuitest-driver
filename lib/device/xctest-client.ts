@@ -1,7 +1,6 @@
 import type {StringRecord} from '@appium/types';
 
 import type {RunXCTestResult} from '../commands/types.js';
-import type {XCUITestDriver} from '../driver.js';
 import {supportsApiLevel18} from '../utils/index.js';
 import type {RemoteXPCFacade} from './remote-xpc/index.js';
 import {
@@ -13,6 +12,14 @@ import {
 const XCTEST_REAL_DEVICE_MSG =
   'This XCTest operation is only supported on real devices running iOS/tvOS 18 or newer with the ' +
   'appium-ios-remotexpc package.';
+
+/** The part of the driver that the XCTest client reads. */
+export interface XCTestDriver {
+  readonly device: {readonly udid: string};
+  readonly opts: {readonly platformVersion?: string | null};
+  readonly remoteXPCFacade: RemoteXPCFacade;
+  isRealDevice(): boolean;
+}
 
 interface XCTestClientDeps {
   udid: string;
@@ -34,7 +41,7 @@ interface RunXCTestOptions {
 export class XCTestClient {
   private constructor(private readonly deps: XCTestClientDeps) {}
 
-  static fromDriver(driver: XCUITestDriver): XCTestClient {
+  static fromDriver(driver: XCTestDriver): XCTestClient {
     return new XCTestClient({
       udid: driver.device.udid,
       isRealDevice: driver.isRealDevice(),

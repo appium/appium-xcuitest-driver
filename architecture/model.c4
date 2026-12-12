@@ -57,7 +57,7 @@ model {
     }
     bidi-handlers = component 'bidi-handlers' {
       description 'BiDi helpers and the syslog level mapping used by the commands.'
-      metadata { paths ['lib/commands/bidi/helpers.ts', 'lib/commands/bidi/syslog-level.ts'] }
+      metadata { paths ['lib/commands/bidi/helpers.ts', 'lib/commands/bidi/syslog-level.ts', 'lib/commands/bidi/log-listener.ts'] }
     }
     commands = component 'commands' {
       description 'One module per command group, mixed into the driver class.'
@@ -89,17 +89,18 @@ model {
     }
   }
 
-  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.commands
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.command-types
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.commands-helpers
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.constants
-  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.web-backends
   appium-xcuitest-driver.bidi-events -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.bidi-events -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.bidi-events
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.constants
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.device
-  appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.command-types -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.command-types -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-events
@@ -116,12 +117,16 @@ model {
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.device
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.driver-support
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.logger
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.web-backends
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.commands-helpers
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.device
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.logger
@@ -135,7 +140,6 @@ model {
   appium-xcuitest-driver.device -> appium-xcuitest-driver.content-size-model
   appium-xcuitest-driver.device -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.device -> appium-xcuitest-driver.device-xpc
-  appium-xcuitest-driver.device -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.device -> appium-xcuitest-driver.logger
   appium-xcuitest-driver.device -> appium-xcuitest-driver.types
   appium-xcuitest-driver.device -> appium-xcuitest-driver.utils
@@ -155,7 +159,6 @@ model {
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.web-backends
   appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.commands
-  appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.driver-support -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.index -> appium-xcuitest-driver.doctor
   appium-xcuitest-driver.index -> appium-xcuitest-driver.driver

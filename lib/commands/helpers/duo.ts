@@ -1,16 +1,21 @@
 import type {Simulator, SupportsDuo} from 'appium-ios-simulator';
 import {errors} from 'appium/driver.js';
 
-import type {XCUITestDriver} from '../../driver.js';
-import type {DeviceInfo} from '../types.js';
+import type {AllowedHttpMethod, DeviceInfo} from '../types.js';
 
-const duoCache = new WeakMap<
-  XCUITestDriver,
-  {sessionId: string | null; device: XCUITestDriver['device']; result: Promise<boolean>}
->();
+/** The part of the driver that the Duo helpers use. */
+export interface DuoDriver {
+  readonly sessionId: string | null;
+  readonly device: unknown;
+  readonly opts: {platformName?: string | null};
+  isSimulator(): boolean;
+  proxyCommand<TReq = any, TRes = unknown>(url: string, method: AllowedHttpMethod, body?: TReq): Promise<TRes>;
+}
+
+const duoCache = new WeakMap<DuoDriver, {sessionId: string | null; device: unknown; result: Promise<boolean>}>();
 
 /** Use WDA hinge support for Duo routing on simulators and physical devices. */
-export async function isDuo(driver: XCUITestDriver): Promise<boolean> {
+export async function isDuo(driver: DuoDriver): Promise<boolean> {
   const cached = duoCache.get(driver);
   if (cached && cached.sessionId === driver.sessionId && cached.device === driver.device) {
     return await cached.result;
@@ -33,7 +38,7 @@ export async function isDuo(driver: XCUITestDriver): Promise<boolean> {
 }
 
 /** Select Duo controls by device type, not hinge or multiple-display capability. */
-export async function getDuoSimulator(driver: XCUITestDriver): Promise<(Simulator & SupportsDuo) | undefined> {
+export async function getDuoSimulator(driver: DuoDriver): Promise<(Simulator & SupportsDuo) | undefined> {
   if (!driver.isSimulator() || ['tvos', 'watchos'].includes(String(driver.opts.platformName).toLowerCase())) {
     return undefined;
   }

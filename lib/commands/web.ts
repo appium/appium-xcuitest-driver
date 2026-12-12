@@ -10,8 +10,9 @@ import {
   hasElementId,
   isConditionUnmetError,
   isEmpty,
+  getAtomWaitTimeoutMs,
+  getScriptTimeoutMs,
   isPlainObject,
-  limitTimeoutMs,
   TimeoutError,
   toErrorMessage,
   withTimeout,
@@ -69,7 +70,6 @@ declare module '../driver.js' {
   }
 }
 
-const ATOM_WAIT_TIMEOUT_MS = 2 * 60000;
 // This value must be greater than the alerts check interval in WDA:
 // https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/WebDriverAgentLib/Utilities/FBAlertsMonitor.m#L16
 const ATOM_INITIAL_WAIT_MS = 2100;
@@ -444,29 +444,6 @@ export async function checkForAlert(this: XCUITestDriver): Promise<boolean> {
 }
 
 /**
- * Gives the time budget of every atom.
- *
- * @param webviewAtomWaitTimeout - The `webviewAtomWaitTimeout` capability
- * @returns The capability when it is a positive number, else {@link ATOM_WAIT_TIMEOUT_MS}
- */
-export function getAtomWaitTimeoutMs(webviewAtomWaitTimeout?: number): number {
-  return typeof webviewAtomWaitTimeout === 'number' && webviewAtomWaitTimeout > 0
-    ? webviewAtomWaitTimeout
-    : ATOM_WAIT_TIMEOUT_MS;
-}
-
-/**
- * Gives the script timeout of a user script, at most the atom budget, so that no wait outlives the atom.
- *
- * @param scriptTimeoutMs - The script timeout of the session (`null`: no limit)
- * @param webviewAtomWaitTimeout - The `webviewAtomWaitTimeout` capability
- * @returns The script timeout to apply
- */
-export function getScriptTimeoutMs(scriptTimeoutMs: number | null, webviewAtomWaitTimeout?: number): number {
-  return Math.min(limitTimeoutMs(scriptTimeoutMs), getAtomWaitTimeoutMs(webviewAtomWaitTimeout));
-}
-
-/**
  * Waits for an atom promise to resolve, monitoring for alerts during execution.
  *
  * @template T - Type of the atom execution result
@@ -703,34 +680,4 @@ function isValidElementIdentifier(id: unknown): boolean {
     return false;
   }
   return true;
-}
-
-/**
- * Creates a JavaScript cookie string.
- *
- * @param key - Cookie name
- * @param value - Cookie value
- * @param options - Cookie options (expires, path, domain, secure, httpOnly)
- * @returns Cookie string suitable for document.cookie
- */
-export function createJSCookie(
-  key: string,
-  value: string,
-  options: {
-    expires?: string;
-    path?: string;
-    domain?: string;
-    secure?: boolean;
-    httpOnly?: boolean;
-  } = {},
-): string {
-  return [
-    encodeURIComponent(key),
-    '=',
-    value,
-    options.expires ? `; expires=${options.expires}` : '',
-    options.path ? `; path=${options.path}` : '',
-    options.domain ? `; domain=${options.domain}` : '',
-    options.secure ? '; secure' : '',
-  ].join('');
 }

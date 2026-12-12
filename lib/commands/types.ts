@@ -766,3 +766,6 @@ export interface AudioRecorderOptions {
   audioChannels: number;
   audioRate: number;
 }
+
+/** HTTP methods that can be proxied to WebDriverAgent. */
+export type AllowedHttpMethod = 'GET' | 'POST' | 'DELETE';

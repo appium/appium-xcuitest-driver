@@ -8,6 +8,10 @@ import {exec, SubProcess} from 'teen_process';
 import type {XCUITestDriver} from '../driver.js';
 import {FfmpegFiltergraphValidator} from '../utils/index.js';
 import {encodeBase64OrUpload} from './helpers/network.js';
+import {
+  START_SCREEN_RECORDING_EXECUTE_OPTIONALS,
+  STOP_SCREEN_RECORDING_EXECUTE_OPTIONALS,
+} from './recordscreen-options.js';
 import type {StartRecordingScreenOptions, StopRecordingScreenOptions} from './types.js';
 
 declare module '../driver.js' {
@@ -22,43 +26,6 @@ declare module '../driver.js' {
     ): ReturnType<typeof mobileStopScreenRecording>;
   }
 }
-
-/**
- * Optional execute-script keys for `mobile: startScreenRecording`, in Appium flattened-arg order.
- * Keep in sync with `lib/execute-method-map.ts` (`mobile: startScreenRecording` optional keys).
- */
-export const START_SCREEN_RECORDING_EXECUTE_OPTIONALS = [
-  'videoType',
-  'videoQuality',
-  'videoFps',
-  'videoFilters',
-  'videoScale',
-  'pixelFormat',
-  'forceRestart',
-  'timeLimit',
-  'hardwareAcceleration',
-  'remotePath',
-  'user',
-  'pass',
-  'headers',
-  'fileFieldName',
-  'formFields',
-  'method',
-] as const satisfies ReadonlyArray<keyof StartRecordingScreenOptions>;
-
-/**
- * Optional execute-script keys for `mobile: stopScreenRecording`, in Appium flattened-arg order.
- * Keep in sync with `lib/execute-method-map.ts` (`mobile: stopScreenRecording` optional keys).
- */
-export const STOP_SCREEN_RECORDING_EXECUTE_OPTIONALS = [
-  'remotePath',
-  'user',
-  'pass',
-  'headers',
-  'fileFieldName',
-  'formFields',
-  'method',
-] as const satisfies ReadonlyArray<keyof StopRecordingScreenOptions>;
 
 /**
  * Set max timeout for 'reconnect_delay_max' ffmpeg argument usage.

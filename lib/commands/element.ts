@@ -3,6 +3,7 @@ import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 
 import type {XCUITestDriver} from '../driver.js';
+import {prepareInputValue} from '../utils/index.js';
 import type {AtomsElement} from './types.js';
 
 declare module '../driver.js' {
@@ -407,29 +408,4 @@ export async function getContentSize(this: XCUITestDriver, el: Element | string)
 export async function getNativeRect(this: XCUITestDriver, el: Element | string): Promise<Rect> {
   const elementId = util.unwrapElement(el);
   return (await this.proxyCommand(`/element/${elementId}/rect`, 'GET')) as Rect;
-}
-
-export function prepareInputValue(inp: string | string[] | number): string[] {
-  if (![Array.isArray, (x: unknown) => typeof x === 'string', Number.isFinite].some((f) => f(inp))) {
-    throw new Error(
-      `Only strings, numbers and arrays are supported as input arguments. ` + `Received: ${JSON.stringify(inp)}`,
-    );
-  }
-
-  if (Array.isArray(inp)) {
-    inp = inp.join('');
-  } else if (Number.isFinite(inp)) {
-    inp = `${inp}`;
-  }
-  // Code-point split is intended: each key is a single code point
-  // oxlint-disable-next-line typescript/no-misused-spread
-  return [...String(inp)].map((k) => {
-    if (['\uE006', '\uE007'].includes(k)) {
-      return '\n';
-    }
-    if (['\uE003', '\ue017'].includes(k)) {
-      return '\b';
-    }
-    return k;
-  });
 }

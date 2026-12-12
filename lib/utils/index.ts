@@ -18,3 +18,10 @@ export {
   supportsApiLevel18,
   supportsApiLevel27,
 } from './platform.js';
+export {
+  ATOM_WAIT_TIMEOUT_MS,
+  createJSCookie,
+  getAtomWaitTimeoutMs,
+  getScriptTimeoutMs,
+  prepareInputValue,
+} from './web.js';

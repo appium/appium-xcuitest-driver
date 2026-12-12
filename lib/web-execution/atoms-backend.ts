@@ -1,16 +1,64 @@
-import type {ActionSequence, Cookie, Element, Position, Rect, Size} from '@appium/types';
-import type {AtomName} from 'appium-remote-debugger';
+import type {ActionSequence, AppiumLogger, Cookie, Element, Position, Rect, Size, StringRecord} from '@appium/types';
+import type {AtomName, RemoteDebugger} from 'appium-remote-debugger';
 import {errors} from 'appium/driver.js';
 import {waitForCondition} from 'asyncbox';
 
 import {NATIVE_WIN} from '../commands/constants.js';
-import {prepareInputValue} from '../commands/element.js';
-import {performActionsViaWDA} from '../commands/gesture.js';
-import {translateWebCoords} from '../commands/web-native-bridge.js';
-import {checkForAlert, createJSCookie, getScriptTimeoutMs} from '../commands/web.js';
-import type {XCUITestDriver} from '../driver.js';
-import {hasElementId, hasWebElementId, isEmpty, toErrorMessage} from '../utils/index.js';
+import {performActionsViaWDA} from '../commands/helpers/actions.js';
+import type {AllowedHttpMethod, AtomsElement, ViewContext} from '../commands/types.js';
+import type {XCUITestDriverOpts} from '../desired-caps.js';
+import {
+  createJSCookie,
+  getScriptTimeoutMs,
+  hasElementId,
+  hasWebElementId,
+  isEmpty,
+  prepareInputValue,
+  toErrorMessage,
+} from '../utils/index.js';
 import type {WebExecutionBackend} from './types.js';
+
+/** The part of the driver that the atoms backend uses. */
+export interface AtomsDriver {
+  readonly log: AppiumLogger;
+  readonly opts: Pick<XCUITestDriverOpts, 'webviewAtomWaitTimeout' | 'sendKeyStrategy'>;
+  readonly remote: RemoteDebugger;
+  readonly settings: {getSettings(): StringRecord};
+  readonly scriptTimeoutMs: number | null;
+  readonly webElementsCache: {has(key: string): boolean};
+  readonly curContext: string | null;
+  curWebFrames: string[];
+  executeAtom<T = any>(
+    atom: AtomName,
+    args: unknown[],
+    alwaysDefaultFrame?: boolean,
+    opts?: {isUserScript?: boolean},
+  ): Promise<T>;
+  getAtomsElement<S extends string = string>(elOrId: S | Element<S>): AtomsElement<S>;
+  convertElementsForAtoms(args?: readonly unknown[]): unknown[];
+  cacheWebElements(response: unknown): unknown;
+  waitForAtom<T = unknown>(promise: Promise<T>): Promise<T>;
+  setValueWithWebAtom(atomsElement: AtomsElement<string>, value: string | string[] | number): Promise<void>;
+  findWebElementOrElements(
+    strategy: string,
+    selector: string,
+    many: true,
+    ctx?: Element | string | null,
+  ): Promise<Element[]>;
+  findWebElementOrElements(
+    strategy: string,
+    selector: string,
+    many?: false,
+    ctx?: Element | string | null,
+  ): Promise<Element>;
+  nativeWebTap(el: Element | string): Promise<void>;
+  translateWebCoords(x: number, y: number): Promise<Position>;
+  mobileWebNav(navType: string): Promise<void>;
+  checkForAlert(): Promise<boolean>;
+  getContextsAndViews(useUrl?: boolean): Promise<ViewContext[]>;
+  setContext(name: string | {id: string} | null, callback?: any, skipReadyCheck?: boolean): Promise<void>;
+  proxyCommand<TReq = any, TRes = unknown>(url: string, method: AllowedHttpMethod, body?: TReq): Promise<TRes>;
+}
 
 const CLOSE_WINDOW_TIMEOUT_MS = 5000;
 const CLOSE_WINDOW_INTERVAL_MS = 100;
@@ -51,9 +99,9 @@ const IN_VIEW_CENTER_POINT_SCRIPT = `
  * if the command didn't exist prior to this backend/interface split.
  */
 export class AtomsBackend implements WebExecutionBackend {
-  private readonly driver: XCUITestDriver;
+  private readonly driver: AtomsDriver;
 
-  constructor(driver: XCUITestDriver) {
+  constructor(driver: AtomsDriver) {
     this.driver = driver;
   }
 
@@ -382,7 +430,7 @@ export class AtomsBackend implements WebExecutionBackend {
   }
 
   async isShowingJavaScriptDialog(): Promise<boolean> {
-    return await checkForAlert.call(this.driver);
+    return await this.driver.checkForAlert();
   }
 
   async getDialogMessage(): Promise<string> {
@@ -446,7 +494,7 @@ export class AtomsBackend implements WebExecutionBackend {
   /**
    * Converts a single web element origin (plus its action's own `x`/`y` offset from the element's
    * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
-   * native screen coordinates via {@linkcode translateWebCoords}'s calibrated transform.
+   * native screen coordinates via `translateWebCoords`'s calibrated transform.
    *
    * @see {@linkcode resolveWebElementActionOrigins}
    * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
@@ -466,6 +514,6 @@ export class AtomsBackend implements WebExecutionBackend {
         'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
       );
     }
-    return await translateWebCoords.call(this.driver, center.x + offsetX, center.y + offsetY);
+    return await this.driver.translateWebCoords(center.x + offsetX, center.y + offsetY);
   }
 }

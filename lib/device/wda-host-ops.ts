@@ -1,3 +1,4 @@
+import type {AppiumLogger} from '@appium/types';
 import type {Simulator} from 'appium-ios-simulator';
 import type {
   RealDevicePreinstalledHostOps,
@@ -6,9 +7,19 @@ import type {
   WdaLaunchEnvironment,
 } from 'appium-webdriveragent';
 
-import type {XCUITestDriver} from '../driver.js';
+import type {XCUITestDriverOpts} from '../desired-caps.js';
 import {supportsApiLevel18, supportsApiLevel27} from '../utils/index.js';
 import type {RealDevice} from './real-device-management.js';
+import type {RemoteXPCFacade} from './remote-xpc/index.js';
+
+/** The part of the driver that the WDA host operations use. */
+export interface WdaHostDriver {
+  readonly opts: XCUITestDriverOpts;
+  readonly device: unknown;
+  readonly log: AppiumLogger;
+  readonly remoteXPCFacade: RemoteXPCFacade;
+  isRealDevice(): boolean;
+}
 
 const XCODE_ONLY_CAPS = [
   'usePrebuiltWDA',
@@ -84,7 +95,7 @@ export function assertWdaHostSessionCapsSupported(
 /**
  * Creates WebDriverAgent host operations provided by the XCUITest driver.
  */
-export function createWdaHostOps(driver: XCUITestDriver): WdaHostOps {
+export function createWdaHostOps(driver: WdaHostDriver): WdaHostOps {
   return {
     simulator: createSimulatorHostOps(driver),
     realDevicePreinstalled: createRealDevicePreinstalledHostOps(driver),
@@ -94,7 +105,7 @@ export function createWdaHostOps(driver: XCUITestDriver): WdaHostOps {
 /**
  * Verifies the selected WDA lifecycle can run on the current host platform.
  */
-export function assertWdaHostPlatformSupported(driver: XCUITestDriver): void {
+export function assertWdaHostPlatformSupported(driver: WdaHostDriver): void {
   if (process.platform === 'darwin') {
     return;
   }
@@ -138,7 +149,7 @@ function stringifyLaunchEnvironment(env: WdaLaunchEnvironment): Record<string, s
   }, {});
 }
 
-function createSimulatorHostOps(driver: XCUITestDriver): SimulatorHostOps {
+function createSimulatorHostOps(driver: WdaHostDriver): SimulatorHostOps {
   return {
     async launchPreinstalled({bundleId, env}) {
       // XCTest backgrounds a foreground runner with a Home-button press, which can
@@ -165,7 +176,7 @@ function createSimulatorHostOps(driver: XCUITestDriver): SimulatorHostOps {
  * brings the runner to the foreground, so it is no longer a reliable launch fallback on
  * iOS/tvOS 27+. It remains a reasonable fallback for older platforms.
  */
-function createRealDevicePreinstalledHostOps(driver: XCUITestDriver): RealDevicePreinstalledHostOps {
+function createRealDevicePreinstalledHostOps(driver: WdaHostDriver): RealDevicePreinstalledHostOps {
   return {
     async launchPreinstalled({udid, bundleId, env}) {
       try {

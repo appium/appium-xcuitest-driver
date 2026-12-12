@@ -23,7 +23,7 @@ import {
   WDA_STARTUP_RETRY_INTERVAL,
   XCUITEST_DRIVER_SYNC_NAME,
 } from './constants.js';
-import {getDerivedDataPath} from './utils.js';
+import {getDerivedDataPath} from './derived-data.js';
 
 declare module '../../driver.js' {
   interface XCUITestDriver {

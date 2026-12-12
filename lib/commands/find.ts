@@ -5,7 +5,7 @@ import {util} from 'appium/support.js';
 import {cssToNativeLocator, WDA_CLASS_CHAIN_STRATEGY} from '../css/index.js';
 import type {XCUITestDriver} from '../driver.js';
 import {isConditionUnmetError, isEmpty} from '../utils/index.js';
-import type {AllowedHttpMethod} from './proxy-helper.js';
+import type {AllowedHttpMethod} from './types.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

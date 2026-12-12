@@ -1,6 +1,4 @@
-import type {MethodMap} from '@appium/types';
-
-import type {XCUITestDriver} from './driver.js';
+import type {StringRecord} from '@appium/types';
 
 export const newMethodMap = {
   '/session/:sessionId/window/:windowhandle/size': {
@@ -51,7 +49,7 @@ export const newMethodMap = {
       command: 'hideKeyboard',
       payloadParams: {
         optional: ['strategy', 'key', 'keyCode', 'keyName'],
-        makeArgs: ({strategy, key, keyCode, keyName}) => [strategy, key, keyCode, keyName],
+        makeArgs: ({strategy, key, keyCode, keyName}: StringRecord) => [strategy, key, keyCode, keyName],
       },
     },
   },
@@ -180,4 +178,4 @@ export const newMethodMap = {
     GET: {command: 'getRotation'},
     POST: {command: 'setRotation', payloadParams: {required: ['x', 'y', 'z']}},
   },
-} as const satisfies MethodMap<XCUITestDriver>;
+} as const;
