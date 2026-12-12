@@ -9,6 +9,14 @@ on:
       - 'docs/**'
       - '*.md'
       - 'mkdocs.yml'
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+      - 'mkdocs.yml'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -25,13 +33,19 @@ jobs:
     # https://github.com/actions/runner-images/tree/main/images/macos
     strategy:
       matrix:
-        # ios-N/3 are shards of the basic/device/web/long suites, packed by typical spec duration
-        # (scripts/ci/e2e-weights.json) so that all of them finish at about the same time.
+        # Every job pays ~10 min of simulator/Appium setup and the org shares 15 macOS runners, so the
+        # iOS suites run as a single job per Xcode version instead of shards (the suite takes ~15 min).
+        # If it grows, split it with `--shard i/N` (scripts/ci/shards.mjs, e2e-weights.json).
         # 'driver' runs the few driver tests that start/stop simulators themselves (see test/functional/driver).
-        # It shuts down every simulator, so it gets its own optional job, on the latest Xcode only.
-        target: [ios-1, ios-2, ios-3, tvos, watchos, driver]
+        # It shuts down every simulator and is slow, so it is optional and does not run on pull requests.
+        target: ${{ fromJSON(github.event_name == 'pull_request' && '["ios","tvos","watchos"]' || '["ios","tvos","watchos","driver"]') }}
         xcodeVersion: ['27.2', '16.4']
+        # tvOS/watchOS/driver smoke tests only need the newest Xcode
         exclude:
+          - target: tvos
+            xcodeVersion: '16.4'
+          - target: watchos
+            xcodeVersion: '16.4'
           - target: driver
             xcodeVersion: '16.4'
         include:
@@ -75,7 +89,7 @@ jobs:
 
       - name: Select simulator target
         id: simTarget
-        # ios-N shards exercise iOS; tvos/watchos need their own OS/device/version.
+        # ios exercises iOS; tvos/watchos need their own OS/device/version.
         run: |
           case "$TARGET" in
             tvos)
@@ -109,7 +123,6 @@ jobs:
               echo "downloadPlatform=iOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner-Runner.app" >> "$GITHUB_OUTPUT"
               echo "testScript=e2e-test:ios" >> "$GITHUB_OUTPUT"
-              echo "shard=${TARGET#ios-}/3" >> "$GITHUB_OUTPUT"
               ;;
           esac
         env:
@@ -195,13 +208,12 @@ jobs:
           export WATCHOS_DEVICE_NAME="${{ matrix.watchosDeviceName }}"
           export WATCHOS_PLATFORM_VERSION="${{ matrix.watchosVersion }}"
           export SIMULATOR_UDID="${{ steps.prepareSimulator.outputs.udid }}"
-          npm run "$TEST_SCRIPT" -- ${SHARD:+--shard="$SHARD"}
+          npm run "$TEST_SCRIPT"
         name: Run functional tests
         env:
           APPIUM_LOG_PATH: ${{ github.workspace }}/appium.log
           PREBUILT_WDA_PATH: ${{ github.workspace }}/wda/${{ steps.simTarget.outputs.wdaAppName }}
           TEST_SCRIPT: ${{ steps.simTarget.outputs.testScript }}
-          SHARD: ${{ steps.simTarget.outputs.shard }}
 
       - name: Save server output
         if: ${{ always() }}
