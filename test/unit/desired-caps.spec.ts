@@ -96,6 +96,13 @@ describe('desired capabilities', function () {
       assert.deepStrictEqual(caps.commandTimeouts, {default: 120000});
     });
 
+    it('should normalize commandTimeouts given as a JSON number', function () {
+      // python-client sends an int as is, e.g. `options.command_timeouts = 120000`
+      const caps: Record<string, any> = {platformName: 'iOS', commandTimeouts: 120000};
+      assert.strictEqual(driver.validateDesiredCaps(caps), true);
+      assert.deepStrictEqual(caps.commandTimeouts, {default: 120000});
+    });
+
     it('should normalize commandTimeouts given as a JSON map', function () {
       const caps: Record<string, any> = {platformName: 'iOS', commandTimeouts: '{"findElement": 5000}'};
       assert.strictEqual(driver.validateDesiredCaps(caps), true);

@@ -727,7 +727,7 @@ export class XCUITestDriver
     this.opts.useNewWDA = util.hasValue(this.opts.useNewWDA) ? this.opts.useNewWDA : false;
 
     if (caps.commandTimeouts) {
-      caps.commandTimeouts = normalizeCommandTimeouts(caps.commandTimeouts as string | Record<string, number>);
+      caps.commandTimeouts = normalizeCommandTimeouts(caps.commandTimeouts as string | number | Record<string, number>);
     }
 
     if (typeof caps.webDriverAgentUrl === 'string') {
