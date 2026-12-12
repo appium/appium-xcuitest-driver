@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Usage: boot.sh <platform> <model> <version> [settle-cpu-threshold-percent] [settle-timeout-seconds]
+# Usage: boot.sh <platform> <model> <version> [settle-cpu-threshold-percent] [settle-timeout-seconds] [boot-timeout-seconds]
 # Boots the simulator, waits for it and for the CPU to calm down, then sets the `udid` step output.
 set -euo pipefail
 
-platform="$1"; model="$2"; version="$3"; threshold="${4:-30}"; settle_timeout="${5:-60}"
+platform="$1"; model="$2"; version="$3"; threshold="${4:-30}"; settle_timeout="${5:-180}"; boot_timeout="${6:-600}"
 runtime="com.apple.CoreSimulator.SimRuntime.${platform}-${version//./-}"
 
 udid="$(xcrun simctl list devices available -j | jq -r --arg rt "$runtime" --arg name "$model" \
@@ -18,7 +18,17 @@ echo "Booting $model ($runtime): $udid"
 start=$SECONDS
 # Fails if it is already booted, which is fine
 xcrun simctl boot "$udid" || true
-xcrun simctl bootstatus "$udid" -b
+# macOS has no `timeout`: kill bootstatus from a watchdog if the boot hangs
+xcrun simctl bootstatus "$udid" -b &
+boot_pid=$!
+( sleep "$boot_timeout"; kill "$boot_pid" 2>/dev/null ) 2>/dev/null &
+watchdog_pid=$!; disown "$watchdog_pid"
+if ! wait "$boot_pid"; then
+  kill "$watchdog_pid" 2>/dev/null || true
+  echo "::error::The simulator did not boot within ${boot_timeout}s"
+  exit 1
+fi
+kill "$watchdog_pid" 2>/dev/null || true
 echo "Booted in $((SECONDS - start))s"
 
 # Let the background daemons that start after the boot finish (best effort)
