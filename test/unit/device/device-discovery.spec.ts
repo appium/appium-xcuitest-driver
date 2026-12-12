@@ -7,6 +7,7 @@ import type {XCUITestDriverOpts} from '../../../lib/desired-caps.js';
 import type {DeviceDiscoveryResult} from '../../../lib/device/device-discovery.js';
 import * as realDeviceManagementModule from '../../../lib/device/real-device-management.js';
 import * as simulatorManagementModule from '../../../lib/device/simulator-management.js';
+import * as xcodeHelpersModule from '../../../lib/utils/index.js';
 
 const DEVICE_DISCOVERY_PATH = '../../../lib/device/device-discovery.js';
 
@@ -33,6 +34,12 @@ mock.module('../../../lib/device/real-device-management.js', {
     },
   },
 });
+mock.module('../../../lib/utils/index.js', {
+  namedExports: {
+    ...xcodeHelpersModule,
+    getAndCheckIosSdkVersion: async () => '18.0',
+  },
+});
 mock.module('../../../lib/device/simulator-management.js', {
   namedExports: {
     ...simulatorManagementModule,
@@ -43,7 +50,11 @@ mock.module('../../../lib/device/simulator-management.js', {
 
 const {DeviceDiscovery} = await import(DEVICE_DISCOVERY_PATH);
 
-function createDiscovery(driverOpts: XCUITestDriverOpts, warn: (msg: string) => void = () => {}) {
+function createDiscovery(
+  driverOpts: XCUITestDriverOpts,
+  warn: (msg: string) => void = () => {},
+  configOverrides: Record<string, unknown> = {},
+) {
   return new DeviceDiscovery({
     driverOpts,
     log: {
@@ -59,6 +70,7 @@ function createDiscovery(driverOpts: XCUITestDriverOpts, warn: (msg: string) => 
     createSimulator: async () => {
       throw new Error('Should not be called');
     },
+    ...configOverrides,
   });
 }
 
@@ -188,5 +200,33 @@ describe('device discovery', function () {
       assert.strictEqual(result.realDevice, true);
       assert.strictEqual(simulatorRequested, false);
     });
+  });
+
+  describe('no udid', function () {
+    const simulator = {udid: 'SIM-UDID', getPlatformVersion: async () => '18.0'};
+
+    for (const enforceFreshSimulatorCreation of [true, false]) {
+      it(`${
+        enforceFreshSimulatorCreation ? 'creates a new' : 'reuses the existing'
+      } simulator if enforceFreshSimulatorCreation is ${enforceFreshSimulatorCreation}`, async function () {
+        const calls: string[] = [];
+        const result = await withPlatform<DeviceDiscoveryResult>('darwin', () =>
+          createDiscovery({enforceFreshSimulatorCreation, platformVersion: '18.0'} as XCUITestDriverOpts, undefined, {
+            getExistingSimulator: async () => (calls.push('getExistingSimulator'), simulator),
+            createSimulator: async () => (calls.push('createSimulator'), {...simulator, udid: 'NEW-UDID'}),
+          }).determine(),
+        );
+        assert.strictEqual(result.realDevice, false);
+        if (enforceFreshSimulatorCreation) {
+          assert.deepStrictEqual(calls, ['createSimulator']);
+          assert.strictEqual(result.udid, 'NEW-UDID');
+        } else {
+          assert.deepStrictEqual(calls, ['getExistingSimulator']);
+          assert.strictEqual(result.udid, 'SIM-UDID');
+        }
+        // the driver deletes only the simulators it has created
+        assert.strictEqual(result.createdSimulator, enforceFreshSimulatorCreation);
+      });
+    }
   });
 });

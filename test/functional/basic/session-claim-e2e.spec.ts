@@ -13,11 +13,15 @@ import {cleanupSimulator, deleteDeviceWithRetry} from '../helpers/simulator.js';
 
 const SIM_DEVICE_NAME = 'xcuitestSessionClaimTest';
 
+// CI passes the already prepared (slimmed, settled) simulator; locally a throwaway one is created
 async function createDevice() {
-  return await createSimulator(
-    SIM_DEVICE_NAME,
-    process.env.DEVICE_NAME || 'iPhone 15',
-    process.env.PLATFORM_VERSION || '17.4',
+  return (
+    process.env.SIMULATOR_UDID ??
+    (await createSimulator(
+      SIM_DEVICE_NAME,
+      process.env.DEVICE_NAME || 'iPhone 15',
+      process.env.PLATFORM_VERSION || '17.4',
+    ))
   );
 }
 
@@ -46,6 +50,9 @@ describe('XCUITestDriver - session udid claim', {skip: !process.env.APPIUM_LOG_P
   });
 
   after(async function () {
+    if (process.env.SIMULATOR_UDID) {
+      return;
+    }
     const sim = await getSimulator(udid, {
       platform: 'iOS',
       checkExistence: false,

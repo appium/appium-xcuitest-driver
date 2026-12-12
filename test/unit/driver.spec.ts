@@ -253,6 +253,13 @@ describe('XCUITestDriver', function () {
         assert.strictEqual(wdProxyCommandSpy.called, false);
         assert.ok(status.wda);
       });
+
+      it('should answer getStatus through executeCommand without entering the base command queue', async function () {
+        const baseExecuteCommand = sandbox.stub(Object.getPrototypeOf(XCUITestDriver.prototype), 'executeCommand');
+        const status = await driver.executeCommand('getStatus');
+        assert.strictEqual(baseExecuteCommand.called, false);
+        assert.strictEqual(status.ready, true);
+      });
     });
 
     describe('createSession', function () {
@@ -390,7 +397,7 @@ describe('XCUITestDriver', function () {
         const spy = sandbox.stub(device, 'setAutoFillPasswords').resolves({device, realDevice});
         await driver.createSession(
           mergeDeep({}, structuredClone(caps), {
-            alwaysMatch: {'appium:setAutoFillPasswords': true},
+            alwaysMatch: {'appium:autoFillPasswords': true},
           }) as any,
         );
         assert.strictEqual(spy.notCalled, true);
@@ -705,6 +712,47 @@ describe('XCUITestDriver', function () {
         }),
         true,
       );
+    });
+  });
+
+  describe('deleteSession simulator cleanup', function () {
+    let driver: InstanceType<typeof XCUITestDriver>;
+    let simulator: {udid: string; shutdown: sinon.SinonStub; delete: sinon.SinonStub};
+    let runReset: sinon.SinonStub;
+
+    beforeEach(function () {
+      driver = new XCUITestDriver({} as any);
+      simulator = {udid: 'SIM-UDID', shutdown: sandbox.stub().resolves(), delete: sandbox.stub().resolves()};
+      (driver as any)._device = simulator;
+      sandbox.stub(driver, 'isSimulator').returns(true);
+      sandbox.stub(driver, 'stop').resolves();
+      runReset = sandbox.stub(driver as any, 'runReset').resolves();
+    });
+
+    it('should shut down, then delete the simulator created for the session', async function () {
+      driver.lifecycleData = {createSim: true};
+      await driver.deleteSession();
+      assert.strictEqual(simulator.delete.calledOnce, true);
+      assert.strictEqual(simulator.shutdown.calledBefore(simulator.delete), true);
+    });
+
+    it('should leave a pre-existing simulator alone', async function () {
+      driver.lifecycleData = {createSim: false};
+      await driver.deleteSession();
+      assert.strictEqual(simulator.delete.called, false);
+      assert.strictEqual(simulator.shutdown.called, false);
+    });
+
+    it('should reset the simulator and enforce its shutdown if resetOnSessionStartOnly is false', async function () {
+      driver.opts.resetOnSessionStartOnly = false;
+      await driver.deleteSession();
+      assert.deepStrictEqual(runReset.args, [[true]]);
+    });
+
+    it('should not reset the simulator on session end by default', async function () {
+      driver.opts.resetOnSessionStartOnly = true;
+      await driver.deleteSession();
+      assert.strictEqual(runReset.called, false);
     });
   });
 });

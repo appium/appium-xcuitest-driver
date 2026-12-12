@@ -25,11 +25,18 @@ jobs:
     # https://github.com/actions/runner-images/tree/main/images/macos
     strategy:
       matrix:
-        # ios-N/4 are shards of the basic/device/web/long suites, packed by typical spec duration
-        # (scripts/ci/e2e-weights.json) so that all of them finish at about the same time.
-        # In CI env driver tests are unstable, because it's expensive to start and stop simulators
-        target: [ios-1, ios-2, ios-3, ios-4, tvos, watchos]
+        # Every job pays ~10 min of simulator/Appium setup and the org shares 15 macOS runners, so the
+        # iOS suites run as a single job per Xcode version instead of shards (the suite takes ~15 min).
+        # If it grows, split it with `--shard i/N` (scripts/ci/shards.mjs, e2e-weights.json).
+        # Simulator lifecycle tests (test/functional/driver) are local-only: they are too slow on CI.
+        target: [ios, tvos, watchos]
         xcodeVersion: ['27.2', '16.4']
+        # tvOS/watchOS smoke tests only need the newest Xcode
+        exclude:
+          - target: tvos
+            xcodeVersion: '16.4'
+          - target: watchos
+            xcodeVersion: '16.4'
         include:
           - xcodeVersion: '27.2'
             iosVersion: '27.2'
@@ -69,7 +76,7 @@ jobs:
 
       - name: Select simulator target
         id: simTarget
-        # ios-N shards exercise iOS; tvos/watchos need their own OS/device/version.
+        # ios exercises iOS; tvos/watchos need their own OS/device/version.
         run: |
           case "$TARGET" in
             tvos)
@@ -95,7 +102,6 @@ jobs:
               echo "downloadPlatform=iOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner-Runner.app" >> "$GITHUB_OUTPUT"
               echo "testScript=e2e-test:ios" >> "$GITHUB_OUTPUT"
-              echo "shard=${TARGET#ios-}/4" >> "$GITHUB_OUTPUT"
               ;;
           esac
         env:
@@ -106,15 +112,6 @@ jobs:
           TVOS_PLATFORM_VERSION: ${{ matrix.tvosVersion }}
           WATCHOS_DEVICE_NAME: ${{ matrix.watchosDeviceName }}
           WATCHOS_PLATFORM_VERSION: ${{ matrix.watchosVersion }}
-
-      # Lists the simulators, opens the Simulator UI, slims the iOS simulator down and boots it
-      - name: Prepare simulator
-        id: prepareSimulator
-        uses: ./.github/actions/simulator-startup
-        with:
-          platform: ${{ steps.simTarget.outputs.os }}
-          model: ${{ steps.simTarget.outputs.deviceName }}
-          version: ${{ steps.simTarget.outputs.platformVersion }}
 
       - run: |
           appium_ver=$(node -p "require('./package.json').peerDependencies?.appium")
@@ -173,6 +170,16 @@ jobs:
           DOWNLOAD_PLATFORM: ${{ steps.simTarget.outputs.downloadPlatform }}
           PREBUILT_WDA_PATH: ${{ github.workspace }}/wda/${{ steps.simTarget.outputs.wdaAppName }}
 
+      # Last, right before the tests: booting the simulator is CPU and IO heavy and would slow down
+      # the installation steps above. Slims the iOS simulator down, boots and settles it.
+      - name: Prepare simulator
+        id: prepareSimulator
+        uses: ./.github/actions/simulator-startup
+        with:
+          platform: ${{ steps.simTarget.outputs.os }}
+          model: ${{ steps.simTarget.outputs.deviceName }}
+          version: ${{ steps.simTarget.outputs.platformVersion }}
+
       - run: |
           export DEVICE_NAME="${{ matrix.deviceName }}"
           export PLATFORM_VERSION="${{ matrix.iosVersion }}"
@@ -181,12 +188,12 @@ jobs:
           export WATCHOS_DEVICE_NAME="${{ matrix.watchosDeviceName }}"
           export WATCHOS_PLATFORM_VERSION="${{ matrix.watchosVersion }}"
           export SIMULATOR_UDID="${{ steps.prepareSimulator.outputs.udid }}"
-          npm run "$TEST_SCRIPT" -- ${SHARD:+--shard="$SHARD"}
+          npm run "$TEST_SCRIPT"
         name: Run functional tests
         env:
+          APPIUM_LOG_PATH: ${{ github.workspace }}/appium.log
           PREBUILT_WDA_PATH: ${{ github.workspace }}/wda/${{ steps.simTarget.outputs.wdaAppName }}
           TEST_SCRIPT: ${{ steps.simTarget.outputs.testScript }}
-          SHARD: ${{ steps.simTarget.outputs.shard }}
 
       - name: Save server output
         if: ${{ always() }}

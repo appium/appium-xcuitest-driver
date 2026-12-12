@@ -17,6 +17,9 @@ export async function getAndCheckIosSdkVersion(): Promise<string | null> {
   try {
     return await xcode.getMaxIOSSDK();
   } catch (err: any) {
+    // appium-xcode memoizes the rejected promise too, so one slow cold-start `xcrun` call would
+    // otherwise fail every later session of the server process
+    xcode.getMaxIOSSDK.cache.clear();
     throw log.errorWithException(`Could not determine iOS SDK version: ${err.message}`);
   }
 }
