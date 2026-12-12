@@ -112,6 +112,13 @@
     "@appium/media-proxy": "^1.2.0",
     "sharp": "^0.x"
   },
+  "allowScripts": {
+    "@appium/coresim": true,
+    "@appium/media-proxy": true,
+    "appium-ios-tuntap": true,
+    "edgedriver": false,
+    "geckodriver": false
+  },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "npm": ">=10"
