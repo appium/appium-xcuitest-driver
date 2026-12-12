@@ -113,7 +113,8 @@ jobs:
           WATCHOS_DEVICE_NAME: ${{ matrix.watchosDeviceName }}
           WATCHOS_PLATFORM_VERSION: ${{ matrix.watchosVersion }}
 
-      # Lists the simulators, opens the Simulator UI, slims the iOS simulator down and boots it
+      # Lists the simulators, opens the Simulator UI, slims the iOS simulator down and starts booting it
+      # in the background, so the boot overlaps with the installation steps below
       - name: Prepare simulator
         id: prepareSimulator
         uses: ./.github/actions/simulator-startup
@@ -178,6 +179,9 @@ jobs:
         env:
           DOWNLOAD_PLATFORM: ${{ steps.simTarget.outputs.downloadPlatform }}
           PREBUILT_WDA_PATH: ${{ github.workspace }}/wda/${{ steps.simTarget.outputs.wdaAppName }}
+
+      - name: Wait for the simulator
+        uses: ./.github/actions/simulator-ready
 
       - run: |
           export DEVICE_NAME="${{ matrix.deviceName }}"
