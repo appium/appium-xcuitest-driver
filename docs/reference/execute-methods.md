@@ -1276,7 +1276,7 @@ Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
 testRunnerBundleId | string | yes | Test app bundle | io.appium.XCTesterAppUITests.xctrunner
 appUnderTestBundleId | string | yes | App-under-test bundle | com.mycompany.myapp
-xcTestBundleID | string | yes | xctest bundle id | io.appium.XCTesterAppUITests
+xctestBundleId | string | yes | xctest bundle id | io.appium.XCTesterAppUITests
 testType | string | no | Test type. Either `ui` (the default one), `app` or `logic` | app
 env | map | no | Environment variables mapping to be passed to the test | {'myvar': 'myvalue'}
 args | array | no | Launch arguments to start the test with (see https://developer.apple.com/documentation/xctest/xcuiapplication/1500477-launcharguments for reference) | ['-arg1', '--arg2']
@@ -1307,7 +1307,7 @@ Supported only on **real devices** running **iOS/tvOS 18+** with a running [Remo
 
 Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
-xctestBundle | string | yes | Path to your xctest .app bundle. Could be an URL | /path/to/my/bundle.app
+xctestApp | string | yes | Path to your xctest .app bundle. Could be an URL | /path/to/my/bundle.app
 
 ### mobile: listXCTestBundles
 
@@ -2144,10 +2144,12 @@ When you start a device condition, the operating system on the device behaves as
 
 Reference: [Test under adverse device conditions (iOS)](https://help.apple.com/xcode/mac/current/#/dev308429d42)
 
+#### Arguments
+
 Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
-conditionID | string | yes | Get the conditionID parameter through the command `mobile: availableConditionInducer`   | SlowNetworkCondition
-profileID | string | yes | Get the profileID parameter through the command `mobile: availableConditionInducer`     | SlowNetwork100PctLoss
+conditionID | string | yes | Get the conditionID parameter through the command `mobile: listConditionInducers`   | SlowNetworkCondition
+profileID | string | yes | Get the profileID parameter through the command `mobile: listConditionInducers`     | SlowNetwork100PctLoss
 
 #### Returned Result
 
@@ -2658,7 +2660,7 @@ Same as for [mobile: startXCTestScreenRecording](#mobile-startxctestscreenrecord
 ### mobile: stopXCTestScreenRecording
 
 Stops the current XCTest screen recording previously started by the
-[mobile: startXctestScreenRecording](#mobile-startxctestscreenrecording) API.
+[mobile: startXCTestScreenRecording](#mobile-startxctestscreenrecording) API.
 
 An error is thrown if no screen recording is running.
 
