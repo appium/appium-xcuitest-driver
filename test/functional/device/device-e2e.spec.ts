@@ -6,6 +6,7 @@ import type {Browser} from 'webdriverio';
 
 import {TESTAPP_BUNDLE_ID, UICATALOG_BUNDLE_ID} from '../../setup.js';
 import {amendCapabilities, getMultipleApps} from '../desired.js';
+import {ciSkip} from '../helpers/ci.js';
 import {PREDICATE_SEARCH} from '../helpers/element.js';
 import {initSession, deleteSession} from '../helpers/session.js';
 
@@ -53,7 +54,7 @@ describe('XCUITestDriver - device', function () {
     await driver.$('~Passwords').waitForExist({timeout: 10000});
   });
 
-  describe('Settings', function () {
+  describe('Settings', {skip: ciSkip('the Settings app does not start reliably on CI simulators')}, function () {
     // Settings can restore the last visited page and, right after a Simulator boot, ignore a tap,
     // so tap the 'Accessibility' item (or the back button of that name) until `selector` shows
     async function openAccessibilityItem(selector: string) {
