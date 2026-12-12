@@ -131,7 +131,11 @@ export async function findNativeElementOrElements(
   } else if (strategy === 'xpath' && MAGIC_SCROLLABLE_SEL.test(selector)) {
     [strategy, selector] = rewriteMagicScrollable(mult, this.log);
   } else if (strategy === 'xpath') {
-    selector = selector.replace(/(^|\/)(UIA)([^[/]+)/g, (str, g1, _g2, g3) => {
+    // String literals are matched first, so that their contents are never rewritten
+    selector = selector.replace(/("[^"]*"|'[^']*')|(^|\/)UIA([^[/"']+)/g, (_str, literal, g1, g3) => {
+      if (literal) {
+        return literal;
+      }
       rewroteSelector = true;
       return g1 + stripViewFromSelector(`XCUIElementType${g3}`);
     });

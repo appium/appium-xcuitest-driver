@@ -71,6 +71,38 @@ describe('general commands', function () {
       );
     });
 
+    it('should leave an xpath without UIA steps unchanged if a string in it contains /UIA', async function () {
+      await verifyFind(
+        'xpath',
+        '//XCUIElementTypeCell[@name="Docs/UIApplication"]',
+        '//XCUIElementTypeCell[@name="Docs/UIApplication"]',
+      );
+    });
+
+    it('should not rewrite /UIA inside a double-quoted xpath string', async function () {
+      await verifyFind(
+        'xpath',
+        '//UIACell[@name="Docs/UIApplication"]',
+        '//XCUIElementTypeCell[@name="Docs/UIApplication"]',
+      );
+    });
+
+    it('should not rewrite /UIA inside a single-quoted xpath string', async function () {
+      await verifyFind(
+        'xpath',
+        "//UIATableView/UIACell[@label='Back/UIAlert']",
+        "//XCUIElementTypeTable/XCUIElementTypeCell[@label='Back/UIAlert']",
+      );
+    });
+
+    it('should not rewrite /UIA inside a string compared to a rewritten UIA step', async function () {
+      await verifyFind(
+        'xpath',
+        '//UIATableView[./UIACell="Docs/UIApplication"]',
+        '//XCUIElementTypeTable[./XCUIElementTypeCell="Docs/UIApplication"]',
+      );
+    });
+
     it('should reject request for first visible child with no context', async function () {
       await assert.rejects(
         driver.findNativeElementOrElements('xpath', '/*[@firstVisible="true"]', false),
