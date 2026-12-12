@@ -1,3 +1,9 @@
+## [13.9.7](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.6...v13.9.7) (2026-12-12)
+
+### Miscellaneous Chores
+
+* declare the install script policy of the dependencies ([#3199](https://github.com/appium/appium-xcuitest-driver/issues/3199)) ([3d5ccf9](https://github.com/appium/appium-xcuitest-driver/commit/3d5ccf918618ea17993bf4317050a99e5ebc7b38))
+
 ## [13.9.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.5...v13.9.6) (2026-12-12)
 
 ### Bug Fixes
