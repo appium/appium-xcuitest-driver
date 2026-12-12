@@ -3,8 +3,6 @@ import http from 'node:http';
 import path from 'node:path';
 import {URL} from 'node:url';
 
-import {sleep} from 'asyncbox';
-
 import {FIXTURES_ROOT as GLOBAL_FIXTURES_ROOT} from '../../../setup.js';
 import {getFreePort} from '../ports.js';
 import {compileLodashTemplate} from './template.js';
@@ -112,7 +110,6 @@ async function handleGuineaPigTemplate(
   page: string,
   url: URL,
 ): Promise<void> {
-  const delay = parseInt(String(url.searchParams.get('delay') ?? 0), 10);
   const throwError = String(url.searchParams.get('throwError') ?? '');
   const params: TemplateParams = {
     throwError,
@@ -128,10 +125,6 @@ async function handleGuineaPigTemplate(
     if (parsed.comments) {
       params.comment = parsed.comments;
     }
-  }
-
-  if (delay) {
-    await sleep(delay);
   }
 
   const template = await getTemplate(page);

@@ -36,7 +36,9 @@ export async function createRemoteSession(
     port: PORT,
     capabilities: caps,
     connectionRetryTimeout: E2E_TIMEOUT_MS,
-    connectionRetryCount: 1,
+    // A retry would POST /session again while the first attempt is still starting WDA on the
+    // same device, leaving an orphaned session that fails every following test
+    connectionRetryCount: 0,
     // wdio 10 defaults to strict selectors; the tests rely on first-match $()
     strictSelectors: false,
     ...remoteOpts,

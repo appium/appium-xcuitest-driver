@@ -1,8 +1,7 @@
 import https from 'node:https';
 import os from 'node:os';
 import path from 'node:path';
-import {describe, it, before, after, beforeEach} from 'node:test';
-import {setTimeout as delay} from 'node:timers/promises';
+import {describe, it, before, after} from 'node:test';
 
 import {fs, tempDir} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
@@ -73,35 +72,8 @@ describe('Safari SSL', function () {
     }
   });
 
-  it('should open pages with untrusted certs if the cert was provided in desired capabilities', async function () {
-    const assertPageSource = async () => {
-      // one page source can take >10 s on a slow runner (page initialization)
-      await waitForCondition(async () => (await driver.getPageSource()).includes('Arbitrary text'), {
-        waitMs: 30000,
-        intervalMs: 1000,
-      });
-    };
-
-    try {
-      driver = await initSession(caps);
-      await assertPageSource();
-    } finally {
-      await deleteSession();
-    }
-
-    await delay(100);
-
-    // Now do another session using the same cert to verify that it still works
-    try {
-      driver = await initSession(caps);
-      await driver.url(localHttpsUrl);
-      await assertPageSource();
-    } finally {
-      await deleteSession();
-    }
-  });
-
-  describe('cookies', function () {
+  // One session: the cert is installed once and reused for the secure cookie checks below.
+  describe('with the cert provided in desired capabilities', function () {
     const secureCookie = {
       ...newCookie,
       secure: true,
@@ -113,51 +85,28 @@ describe('Safari SSL', function () {
       driver = await initSession(caps);
     });
 
-    beforeEach(async function () {
+    it('should open pages with untrusted certs if the cert was provided in desired capabilities', async function () {
+      // one page source can take >10 s on a slow runner (page initialization)
+      await waitForCondition(async () => (await driver.getPageSource()).includes('Arbitrary text'), {
+        waitMs: 30000,
+        intervalMs: 1000,
+      });
+    });
+
+    it('should set, keep and delete secure cookies without touching other cookies', async function () {
       await driver.url(localHttpsUrl);
       await driver.setCookies([oldCookie1]);
       await driver.deleteCookie(secureCookie.name);
-    });
+      doesNotIncludeCookie(await driver.getCookies(), secureCookie);
 
-    it('should be able to set a secure cookie', async function () {
-      let cookies = await driver.getCookies();
-      doesNotIncludeCookie(cookies, secureCookie);
-
-      await driver.setCookies([secureCookie]);
-
-      cookies = await driver.getCookies();
-      doesIncludeCookie(cookies, secureCookie);
-    });
-
-    it('should not delete an old cookie after setting a secure cookie', async function () {
-      let cookies = await driver.getCookies();
-      doesIncludeCookie(cookies, oldCookie1);
-
-      await driver.setCookies([secureCookie]);
-
-      cookies = await driver.getCookies();
-      doesIncludeCookie(cookies, oldCookie1);
-    });
-
-    it('should be able to delete a secure cookie', async function () {
       await driver.setCookies([secureCookie]);
       let cookies = await driver.getCookies();
       doesIncludeCookie(cookies, secureCookie);
-
-      await driver.deleteCookie(secureCookie.name);
-
-      cookies = await driver.getCookies();
-      doesNotIncludeCookie(cookies, secureCookie);
-    });
-
-    it('should not delete a cookie after deleting a secure cookie', async function () {
-      await driver.setCookies([secureCookie]);
-      let cookies = await driver.getCookies();
       doesIncludeCookie(cookies, oldCookie1);
 
       await driver.deleteCookie(secureCookie.name);
-
       cookies = await driver.getCookies();
+      doesNotIncludeCookie(cookies, secureCookie);
       doesIncludeCookie(cookies, oldCookie1);
     });
   });

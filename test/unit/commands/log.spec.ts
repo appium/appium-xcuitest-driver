@@ -7,6 +7,7 @@ import {WebSocket} from 'ws';
 
 import {BIDI_EVENT_NAME} from '../../../lib/commands/bidi/constants.js';
 import {assignBiDiLogListener} from '../../../lib/commands/bidi/log-listener.js';
+import {supportedLogTypes} from '../../../lib/commands/log.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
 describe('logs broadcast', function () {
@@ -200,5 +201,18 @@ describe('assignBiDiLogListener', function () {
     const [logEmitter] = assignBiDiLogListener(driver, new EventEmitter(), {type: 'syslog', entryTransformer});
     logEmitter.emit('output', entry);
     assert.strictEqual(entryTransformer.called, false);
+  });
+});
+
+describe('supportedLogTypes', function () {
+  it('should expose exactly the log types the driver supports', function () {
+    assert.deepStrictEqual(Object.keys(supportedLogTypes).sort(), [
+      'crashlog',
+      'performance',
+      'safariConsole',
+      'safariNetwork',
+      'server',
+      'syslog',
+    ]);
   });
 });
