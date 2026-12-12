@@ -2,9 +2,8 @@ name: 'Start simulator'
 description: >
   Shared simulator startup for CI jobs that run real-simulator tests: lists the installed
   simulators/runtimes, opens the Simulator UI app, slims the iOS simulator down (see
-  appium-workflows' slim-simulator) and starts booting it in the background, so the boot overlaps
-  with the following setup steps. Use ../simulator-ready before the steps that need the simulator.
-  Select Xcode before using it.
+  appium-workflows' slim-simulator) and boots it until it settles. Boot is CPU and IO heavy, so
+  run it after the dependency installation and right before the tests. Select Xcode before using it.
 
 inputs:
   platform:
@@ -20,7 +19,7 @@ inputs:
 
 outputs:
   udid:
-    description: 'UDID of the simulator that is being booted'
+    description: 'UDID of the booted simulator'
     value: ${{ steps.boot.outputs.udid }}
 
 runs:

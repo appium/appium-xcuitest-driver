@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Usage: boot.sh <platform> <model> <version>
-# Finds the simulator, starts booting it in the background and prints its UDID.
-# Use ../simulator-ready to wait until the boot has finished.
+# Usage: boot.sh <platform> <model> <version> [settle-cpu-threshold-percent] [settle-timeout-seconds]
+# Boots the simulator, waits for it and for the CPU to calm down, then sets the `udid` step output.
 set -euo pipefail
 
-platform="$1"; model="$2"; version="$3"
+platform="$1"; model="$2"; version="$3"; threshold="${4:-30}"; settle_timeout="${5:-60}"
 runtime="com.apple.CoreSimulator.SimRuntime.${platform}-${version//./-}"
 
 udid="$(xcrun simctl list devices available -j | jq -r --arg rt "$runtime" --arg name "$model" \
@@ -15,19 +14,26 @@ if [[ -z $udid ]]; then
   exit 1
 fi
 
-state_dir="${RUNNER_TEMP:-/tmp}/simulator-boot"
-rm -rf "$state_dir"
-mkdir -p "$state_dir"
+echo "Booting $model ($runtime): $udid"
+start=$SECONDS
+# Fails if it is already booted, which is fine
+xcrun simctl boot "$udid" || true
+xcrun simctl bootstatus "$udid" -b
+echo "Booted in $((SECONDS - start))s"
 
-# Detached: it must outlive this step, the boot overlaps with the dependency installation
-nohup bash -c '
-  if xcrun simctl boot "$1" || [[ $(xcrun simctl list devices -j | jq -r --arg u "$1" "[.devices[][] | select(.udid == \$u)] | first | .state") == Booted ]]; then
-    xcrun simctl bootstatus "$1" -b && touch "$2/ready" || touch "$2/failed"
-  else
-    touch "$2/failed"
-  fi
-' _ "$udid" "$state_dir" > "$state_dir/boot.log" 2>&1 &
-disown
+# Let the background daemons that start after the boot finish (best effort)
+cores="$(sysctl -n hw.logicalcpu)"
+calm=0
+settle_start=$SECONDS
+while (( calm < 3 && SECONDS - settle_start < settle_timeout )); do
+  usage="$(ps -A -o %cpu= | awk -v c="$cores" '{s += $1} END {printf "%d", s / c}')"
+  if (( usage < threshold )); then calm=$((calm + 1)); else calm=0; fi
+  sleep 2
+done
+if (( calm >= 3 )); then
+  echo "The simulator has settled (CPU below ${threshold}%)"
+else
+  echo "::warning::The CPU did not drop below ${threshold}% within ${settle_timeout}s, continuing anyway"
+fi
 
-echo "Booting $model ($runtime) in the background: $udid"
 echo "udid=$udid" >> "${GITHUB_OUTPUT:-/dev/null}"
