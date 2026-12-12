@@ -1,3 +1,14 @@
+## [13.9.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.5...v13.9.6) (2026-12-12)
+
+### Bug Fixes
+
+* accept commandTimeouts given as a number ([#3189](https://github.com/appium/appium-xcuitest-driver/issues/3189)) ([c2ccc25](https://github.com/appium/appium-xcuitest-driver/commit/c2ccc2567175890da0a69d72b8e0cc773511d46e))
+* emit every MJPEG frame wherever the stream is split ([#3181](https://github.com/appium/appium-xcuitest-driver/issues/3181)) ([5909151](https://github.com/appium/appium-xcuitest-driver/commit/59091513f12fc89e75dacc023006880a7a607093))
+
+### Code Refactoring
+
+* remove the type-only import cycles of three or more files ([#3192](https://github.com/appium/appium-xcuitest-driver/issues/3192)) ([a5cdf0b](https://github.com/appium/appium-xcuitest-driver/commit/a5cdf0bdeb424a8e476cd51c8b88b41fb6d1a84d))
+
 ## [13.9.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.4...v13.9.5) (2026-12-12)
 
 ### Bug Fixes
