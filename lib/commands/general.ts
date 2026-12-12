@@ -120,7 +120,7 @@ export async function removeApp(this: XCUITestDriver, bundleId: string): Promise
  *
  * In web context, navigates to the URL using the remote debugger.
  * In native context on real devices, uses the proxy command.
- * In native context on simulators, uses simctl to open the URL.
+ * In native context on simulators, opens the URL with its registered handler.
  *
  * @param url - The URL to navigate to
  */
@@ -138,7 +138,7 @@ export async function setUrl(this: XCUITestDriver, url: string): Promise<void> {
   if (this.isRealDevice()) {
     await this.proxyCommand('/url', 'POST', {url});
   } else {
-    await (this.device as Simulator).openUrl(url);
+    await (this.device as Simulator).openUrl(url, {waitForSafari: false});
   }
 }
 
