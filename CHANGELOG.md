@@ -1,3 +1,9 @@
+## [13.9.8](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.7...v13.9.8) (2026-12-12)
+
+### Miscellaneous Chores
+
+* format package.json ([#3200](https://github.com/appium/appium-xcuitest-driver/issues/3200)) ([ffba27b](https://github.com/appium/appium-xcuitest-driver/commit/ffba27b6a4c92bbbc45f310ae8f4ddd5aafd61e2))
+
 ## [13.9.7](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.6...v13.9.7) (2026-12-12)
 
 ### Miscellaneous Chores
