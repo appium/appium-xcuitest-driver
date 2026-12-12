@@ -33,17 +33,22 @@ echo "Booted in $((SECONDS - start))s"
 
 # Let the background daemons that start after the boot finish (best effort)
 cores="$(sysctl -n hw.logicalcpu)"
+cpu_usage() { ps -A -o %cpu= | awk -v c="$cores" '{s += $1} END {printf "%d", s / c}'; }
 calm=0
+usage="$(cpu_usage)"
+echo "CPU load right after the boot: ${usage}% (${cores} cores)"
 settle_start=$SECONDS
-while (( calm < 3 && SECONDS - settle_start < settle_timeout )); do
-  usage="$(ps -A -o %cpu= | awk -v c="$cores" '{s += $1} END {printf "%d", s / c}')"
+while true; do
   if (( usage < threshold )); then calm=$((calm + 1)); else calm=0; fi
+  if (( calm >= 3 || SECONDS - settle_start >= settle_timeout )); then break; fi
   sleep 2
+  usage="$(cpu_usage)"
 done
+settle_time=$((SECONDS - settle_start))
 if (( calm >= 3 )); then
-  echo "The simulator has settled (CPU below ${threshold}%)"
+  echo "The simulator has settled after ${settle_time}s: CPU load ${usage}% (threshold ${threshold}%)"
 else
-  echo "::warning::The CPU did not drop below ${threshold}% within ${settle_timeout}s, continuing anyway"
+  echo "::warning::The CPU load is still ${usage}% after ${settle_time}s (threshold ${threshold}%), continuing anyway"
 fi
 
 echo "udid=$udid" >> "${GITHUB_OUTPUT:-/dev/null}"
