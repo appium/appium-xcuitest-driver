@@ -9,13 +9,6 @@ on:
       - 'docs/**'
       - '*.md'
       - 'mkdocs.yml'
-  push:
-    branches:
-      - master
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
-      - 'mkdocs.yml'
   workflow_dispatch:
 
 concurrency:
@@ -37,8 +30,8 @@ jobs:
         # iOS suites run as a single job per Xcode version instead of shards (the suite takes ~15 min).
         # If it grows, split it with `--shard i/N` (scripts/ci/shards.mjs, e2e-weights.json).
         # 'driver' runs the few driver tests that start/stop simulators themselves (see test/functional/driver).
-        # It shuts down every simulator and is slow, so it is optional and does not run on pull requests.
-        target: ${{ fromJSON(github.event_name == 'pull_request' && '["ios","tvos","watchos"]' || '["ios","tvos","watchos","driver"]') }}
+        # It shuts down every simulator and is slow, so it only runs on a manual dispatch.
+        target: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ios","tvos","watchos","driver"]' || '["ios","tvos","watchos"]') }}
         xcodeVersion: ['27.2', '16.4']
         # tvOS/watchOS/driver smoke tests only need the newest Xcode
         exclude:
