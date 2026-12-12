@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import {describe, it, beforeEach} from 'node:test';
+
+import {errors} from 'appium/driver.js';
+import sinon from 'sinon';
+
+import {XCUITestDriver} from '../../../lib/driver.js';
+
+const TEXT = 'hello';
+const TEXT_B64 = 'aGVsbG8=';
+const URL_STRING = 'https://appium.io/';
+const URL_B64 = Buffer.from(URL_STRING).toString('base64');
+
+describe('clipboard commands', function () {
+  let driver: XCUITestDriver;
+  let proxyStub: sinon.SinonStub;
+  let pasteboardService: {
+    setText: sinon.SinonStub;
+    getText: sinon.SinonStub;
+    setUrl: sinon.SinonStub;
+    getUrl: sinon.SinonStub;
+    setImage: sinon.SinonStub;
+    getImage: sinon.SinonStub;
+    close: sinon.SinonStub;
+  };
+  let startPasteboardService: sinon.SinonStub;
+  let requireTunnelService: sinon.SinonStub;
+
+  beforeEach(function () {
+    driver = new XCUITestDriver({} as any);
+    driver._device = {udid: 'udid'} as any;
+    proxyStub = sinon.stub(driver, 'proxyCommand').resolves();
+
+    pasteboardService = {
+      setText: sinon.stub().resolves(),
+      getText: sinon.stub().resolves(TEXT),
+      setUrl: sinon.stub().resolves(),
+      getUrl: sinon.stub().resolves(new URL(URL_STRING)),
+      setImage: sinon.stub().resolves(),
+      getImage: sinon.stub().resolves(Buffer.from(TEXT)),
+      close: sinon.stub().resolves(),
+    };
+    startPasteboardService = sinon.stub().resolves(pasteboardService);
+    requireTunnelService = sinon
+      .stub()
+      .callsFake(async (_feature: string, operation: (services: any) => Promise<any>) =>
+        operation({startPasteboardService}),
+      );
+    Object.defineProperty(driver, 'remoteXPCFacade', {
+      value: {requireTunnelService},
+      configurable: true,
+    });
+  });
+
+  describe('setClipboard', function () {
+    it('should send the content and type to WDA', async function () {
+      await driver.setClipboard(TEXT_B64, 'plaintext');
+      assert.strictEqual(
+        proxyStub.calledOnceWithExactly('/wda/setPasteboard', 'POST', {content: TEXT_B64, contentType: 'plaintext'}),
+        true,
+      );
+      assert.strictEqual(requireTunnelService.notCalled, true);
+    });
+
+    it('should leave the content type to WDA when it is not provided', async function () {
+      await driver.setClipboard(TEXT_B64);
+      assert.strictEqual(
+        proxyStub.calledOnceWithExactly('/wda/setPasteboard', 'POST', {content: TEXT_B64, contentType: undefined}),
+        true,
+      );
+    });
+
+    it('should reject the xpc mode on a simulator', async function () {
+      sinon.stub(driver, 'isRealDevice').returns(false);
+      await assert.rejects(
+        driver.setClipboard(TEXT_B64, 'plaintext', 'xpc'),
+        /Setting clipboard content can only be performed on a real device/,
+      );
+      assert.strictEqual(proxyStub.notCalled, true);
+      assert.strictEqual(requireTunnelService.notCalled, true);
+    });
+
+    describe('xpc mode on a real device', function () {
+      beforeEach(function () {
+        sinon.stub(driver, 'isRealDevice').returns(true);
+      });
+
+      it('should decode the base64 content before setting the text', async function () {
+        await driver.setClipboard(TEXT_B64, 'plaintext', 'xpc');
+        assert.strictEqual(startPasteboardService.calledOnceWithExactly('udid'), true);
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
+        assert.strictEqual(pasteboardService.close.calledOnce, true);
+        assert.strictEqual(proxyStub.notCalled, true);
+      });
+
+      it('should decode non-ASCII text as UTF-8', async function () {
+        const text = 'h\u00e9llo \u2713';
+        await driver.setClipboard(Buffer.from(text, 'utf8').toString('base64'), 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(text), true);
+      });
+
+      it('should set text when the content type is not provided', async function () {
+        await driver.setClipboard(TEXT_B64, undefined, 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
+      });
+
+      it('should decode the base64 content before setting the url', async function () {
+        await driver.setClipboard(URL_B64, 'url', 'xpc');
+        assert.strictEqual(pasteboardService.setUrl.calledOnceWithExactly(URL_STRING), true);
+        assert.strictEqual(pasteboardService.setText.notCalled, true);
+      });
+
+      it('should pass the decoded image bytes', async function () {
+        await driver.setClipboard(TEXT_B64, 'image', 'xpc');
+        assert.strictEqual(pasteboardService.setImage.calledOnce, true);
+        assert.deepStrictEqual(pasteboardService.setImage.firstCall.args[0], Buffer.from(TEXT));
+        assert.strictEqual(pasteboardService.setText.notCalled, true);
+      });
+
+      for (const contentType of ['plaintext', 'url', 'image']) {
+        it(`should reject malformed base64 ${contentType} content without touching the pasteboard`, async function () {
+          await assert.rejects(driver.setClipboard('A', contentType, 'xpc'), /Cannot decode the pasteboard content/);
+          assert.strictEqual(requireTunnelService.notCalled, true);
+          assert.strictEqual(pasteboardService.setText.notCalled, true);
+          assert.strictEqual(pasteboardService.setUrl.notCalled, true);
+          assert.strictEqual(pasteboardService.setImage.notCalled, true);
+        });
+      }
+
+      for (const content of ['AA', 'AAA', 'AA=', 'A===', '=AAA', 'AB=C']) {
+        it(`should reject '${content}' as malformed base64`, async function () {
+          await assert.rejects(
+            driver.setClipboard(content, 'plaintext', 'xpc'),
+            /Cannot decode the pasteboard content/,
+          );
+          assert.strictEqual(requireTunnelService.notCalled, true);
+        });
+      }
+
+      for (const [content, text] of [
+        ['AAAA', '\u0000\u0000\u0000'],
+        ['AAA=', '\u0000\u0000'],
+        ['AA==', '\u0000'],
+      ] as const) {
+        it(`should accept '${content}' as valid base64`, async function () {
+          await driver.setClipboard(content, 'plaintext', 'xpc');
+          assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(text), true);
+        });
+      }
+
+      it('should pass a multi-MB image payload', async function () {
+        const image = Buffer.alloc(8 * 1024 * 1024, 0xab);
+        await driver.setClipboard(image.toString('base64'), 'image', 'xpc');
+        assert.strictEqual(pasteboardService.setImage.calledOnce, true);
+        assert.strictEqual(image.equals(pasteboardService.setImage.firstCall.args[0]), true);
+      });
+
+      it('should clear the text for empty content', async function () {
+        await driver.setClipboard('', 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(''), true);
+      });
+
+      for (const [name, content] of [
+        ['an empty array', []],
+        ['an object', {}],
+        ['a number', 0],
+        ['null', null],
+      ] as const) {
+        it(`should reject ${name} as content before starting the pasteboard service`, async function () {
+          await assert.rejects(driver.setClipboard(content as any, 'plaintext', 'xpc'), errors.InvalidArgumentError);
+          assert.strictEqual(requireTunnelService.notCalled, true);
+          assert.strictEqual(pasteboardService.setText.notCalled, true);
+        });
+      }
+
+      it('should ignore line breaks in the base64 content', async function () {
+        await driver.setClipboard('aGVs\nbG8=', 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
+      });
+
+      it('should close the pasteboard service if setting fails', async function () {
+        pasteboardService.setText.rejects(new Error('boom'));
+        await assert.rejects(driver.setClipboard(TEXT_B64, 'plaintext', 'xpc'), /boom/);
+        assert.strictEqual(pasteboardService.close.calledOnce, true);
+      });
+    });
+  });
+
+  describe('getClipboard', function () {
+    it('should request the content type from WDA and return its response', async function () {
+      proxyStub.resolves(URL_B64);
+      assert.strictEqual(await driver.getClipboard('url'), URL_B64);
+      assert.strictEqual(proxyStub.calledOnceWithExactly('/wda/getPasteboard', 'POST', {contentType: 'url'}), true);
+    });
+
+    it('should reject the xpc mode on a simulator', async function () {
+      sinon.stub(driver, 'isRealDevice').returns(false);
+      await assert.rejects(
+        driver.getClipboard('plaintext', 'xpc'),
+        /Getting clipboard content can only be performed on a real device/,
+      );
+      assert.strictEqual(proxyStub.notCalled, true);
+    });
+
+    describe('xpc mode on a real device', function () {
+      beforeEach(function () {
+        sinon.stub(driver, 'isRealDevice').returns(true);
+      });
+
+      it('should return the text encoded into base64', async function () {
+        assert.strictEqual(await driver.getClipboard('plaintext', 'xpc'), TEXT_B64);
+        assert.strictEqual(pasteboardService.close.calledOnce, true);
+        assert.strictEqual(proxyStub.notCalled, true);
+      });
+
+      it('should encode non-ASCII text as UTF-8', async function () {
+        const text = 'h\u00e9llo \u2713';
+        pasteboardService.getText.resolves(text);
+        assert.strictEqual(await driver.getClipboard('plaintext', 'xpc'), Buffer.from(text, 'utf8').toString('base64'));
+      });
+
+      it('should return the url encoded into base64', async function () {
+        assert.strictEqual(await driver.getClipboard('url', 'xpc'), URL_B64);
+        assert.strictEqual(pasteboardService.getText.notCalled, true);
+      });
+
+      it('should return the image encoded into base64', async function () {
+        assert.strictEqual(await driver.getClipboard('image', 'xpc'), TEXT_B64);
+        assert.strictEqual(pasteboardService.getText.notCalled, true);
+      });
+
+      it('should return an empty string if the pasteboard is empty', async function () {
+        pasteboardService.getText.resolves(undefined);
+        assert.strictEqual(await driver.getClipboard('plaintext', 'xpc'), '');
+      });
+
+      it('should close the pasteboard service if getting fails', async function () {
+        pasteboardService.getText.rejects(new Error('boom'));
+        await assert.rejects(driver.getClipboard('plaintext', 'xpc'), /boom/);
+        assert.strictEqual(pasteboardService.close.calledOnce, true);
+      });
+    });
+  });
+});
