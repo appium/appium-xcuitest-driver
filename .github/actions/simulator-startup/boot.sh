@@ -3,7 +3,7 @@
 # Boots the simulator, waits for it and for the CPU to calm down, then sets the `udid` step output.
 set -euo pipefail
 
-platform="$1"; model="$2"; version="$3"; threshold="${4:-30}"; settle_timeout="${5:-180}"; boot_timeout="${6:-600}"
+platform="$1"; model="$2"; version="$3"; threshold="${4:-70}"; settle_timeout="${5:-180}"; boot_timeout="${6:-600}"
 runtime="com.apple.CoreSimulator.SimRuntime.${platform}-${version//./-}"
 
 udid="$(xcrun simctl list devices available -j | jq -r --arg rt "$runtime" --arg name "$model" \
