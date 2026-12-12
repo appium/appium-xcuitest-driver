@@ -70,9 +70,19 @@ describe('XCUITestDriver - device', function () {
         .getAttribute('value');
     }
 
+    // On a freshly booted simulator Settings may start late or not at all, and WDA then keeps
+    // reporting the session app as not running, so relaunch it until the list is on the screen
     beforeEach(async function () {
-      await driver.terminateApp(SETTINGS_BUNDLE_ID);
-      await driver.activateApp(SETTINGS_BUNDLE_ID);
+      await retryInterval(3, 0, async function () {
+        await driver.terminateApp(SETTINGS_BUNDLE_ID);
+        await driver.activateApp(SETTINGS_BUNDLE_ID);
+        await driver.waitUntil(async () => (await driver.queryAppState(SETTINGS_BUNDLE_ID)) === 4, {
+          timeout: 15000,
+          interval: 500,
+          timeoutMsg: 'Settings did not come to the foreground',
+        });
+        await driver.$(`${PREDICATE_SEARCH}:name == 'Accessibility'`).waitForExist({timeout: 20000});
+      });
     });
 
     it('should enable reduce motion', async function () {
