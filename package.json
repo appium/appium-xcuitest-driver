@@ -60,6 +60,7 @@
     "rebuild": "npm run clean; npm run build",
     "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
     "e2e-test": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/**/*.spec.js\"",
+    "e2e-test:ios": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/basic/**/*.spec.js\" \"./build/test/functional/device/**/*.spec.js\" \"./build/test/functional/web/**/*.spec.js\" \"./build/test/functional/long/**/*.spec.js\"",
     "e2e-test:basic": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/basic/**/*.spec.js\"",
     "e2e-test:device": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/device/**/*.spec.js\"",
     "e2e-test:driver": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/driver/**/*.spec.js\"",
