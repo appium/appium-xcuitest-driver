@@ -1,3 +1,13 @@
+## [13.9.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.4...v13.9.5) (2026-12-12)
+
+### Bug Fixes
+
+* open native simulator URLs without waiting for Safari ([#3185](https://github.com/appium/appium-xcuitest-driver/issues/3185)) ([3b9e53e](https://github.com/appium/appium-xcuitest-driver/commit/3b9e53e5ae9dd297f4ffd08e7eba0a2ba5871dbe))
+
+### Code Refactoring
+
+* break the type-only cycles through the command helpers and real device management ([#3191](https://github.com/appium/appium-xcuitest-driver/issues/3191)) ([5c83fc3](https://github.com/appium/appium-xcuitest-driver/commit/5c83fc397c9fb057dc8074f7de22f31a50c2683e))
+
 ## [13.9.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.3...v13.9.4) (2026-12-11)
 
 ### Miscellaneous Chores
