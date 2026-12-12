@@ -13958,7 +13958,7 @@ kind, no codecs and no audio, and <code>reason.code</code> is <code>h264_encoder
 <td>com.mycompany.myapp</td>
 </tr>
 <tr>
-<td>xcTestBundleID</td>
+<td>xctestBundleId</td>
 <td>string</td>
 <td>yes</td>
 <td>xctest bundle id</td>
@@ -14024,7 +14024,7 @@ kind, no codecs and no audio, and <code>reason.code</code> is <code>h264_encoder
 </thead>
 <tbody>
 <tr>
-<td>xctestBundle</td>
+<td>xctestApp</td>
 <td>string</td>
 <td>yes</td>
 <td>Path to your xctest .app bundle. Could be an URL</td>
@@ -15194,6 +15194,7 @@ On iOS 17+ it is an alias to <a href="#mobile-resetsimulatedlocation">mobile: re
 <p>You can create a condition on a connected device to test your app under adverse conditions, such as poor network connectivity or thermal constraints.</p>
 <p>When you start a device condition, the operating system on the device behaves as if its environment has changed. The device condition remains active until you stop the device condition or disconnect the device. For example, you can start a device condition, run your app, monitor your app's energy usage, and then stop the condition.</p>
 <p>Reference: <a href="https://help.apple.com/xcode/mac/current/#/dev308429d42">Test under adverse device conditions (iOS)</a></p>
+<h4 id="arguments_66">Arguments<a class="headerlink" href="#arguments_66" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15209,14 +15210,14 @@ On iOS 17+ it is an alias to <a href="#mobile-resetsimulatedlocation">mobile: re
 <td>conditionID</td>
 <td>string</td>
 <td>yes</td>
-<td>Get the conditionID parameter through the command <code>mobile: availableConditionInducer</code></td>
+<td>Get the conditionID parameter through the command <code>mobile: listConditionInducers</code></td>
 <td>SlowNetworkCondition</td>
 </tr>
 <tr>
 <td>profileID</td>
 <td>string</td>
 <td>yes</td>
-<td>Get the profileID parameter through the command <code>mobile: availableConditionInducer</code></td>
+<td>Get the profileID parameter through the command <code>mobile: listConditionInducers</code></td>
 <td>SlowNetwork100PctLoss</td>
 </tr>
 </tbody>
@@ -15286,7 +15287,7 @@ clicks are then dispatched as real WebKit touch interactions against the element
 position, so there is no native-tap coordinate mapping to calibrate.</p>
 <h3 id="mobile-updatesafaripreferences">mobile: updateSafariPreferences<a class="headerlink" href="#mobile-updatesafaripreferences" title="Permanent link">&para;</a></h3>
 <p>Updates preferences of Mobile Safari on Simulator</p>
-<h4 id="arguments_66">Arguments<a class="headerlink" href="#arguments_66" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_67">Arguments<a class="headerlink" href="#arguments_67" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15311,7 +15312,7 @@ position, so there is no native-tap coordinate mapping to calibrate.</p>
 <p>Opens the given URL with the default or the given application.
 This functionality is only available since xcuitest driver version 4.17.
 Xcode must be at version 14.3+ and iOS must be at version 16.4+.</p>
-<h4 id="arguments_67">Arguments<a class="headerlink" href="#arguments_67" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_68">Arguments<a class="headerlink" href="#arguments_68" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15384,7 +15385,7 @@ from the requested angle. The exact angle is not guaranteed. Use <code>mobile: g
 to verify the result, and wait separately for the application under test to update its layout.</p>
 <p>This method does not change the device orientation or the <a href="../settings/#currentdisplayid"><code>currentDisplayId</code></a>
 setting. Enumerate available screens and select the appropriate display separately.</p>
-<h4 id="arguments_68">Arguments<a class="headerlink" href="#arguments_68" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_69">Arguments<a class="headerlink" href="#arguments_69" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15410,7 +15411,7 @@ setting. Enumerate available screens and select the appropriate display separate
 This functionality is only available since xcuitest driver version 4.18.
 Xcode must be at version 14.3+ and iOS must be at version 16.4+.</p>
 <p>It is recommended for iOS 17+ real devices to simulate the device location.</p>
-<h4 id="arguments_69">Arguments<a class="headerlink" href="#arguments_69" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_70">Arguments<a class="headerlink" href="#arguments_70" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15450,7 +15451,7 @@ If the value is not reset explicitly then the simulated one will remain until th
 <h3 id="mobile-getappstrings">mobile: getAppStrings<a class="headerlink" href="#mobile-getappstrings" title="Permanent link">&para;</a></h3>
 <p>Retrieves string resources for the given app language. An error is thrown if strings cannot be fetched or no strings exist
 for the given language abbreviation</p>
-<h4 id="arguments_70">Arguments<a class="headerlink" href="#arguments_70" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_71">Arguments<a class="headerlink" href="#arguments_71" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15482,7 +15483,7 @@ for the given language abbreviation</p>
 <p>App strings map, where keys are resource identifiers.</p>
 <h3 id="mobile-hidekeyboard">mobile: hideKeyboard<a class="headerlink" href="#mobile-hidekeyboard" title="Permanent link">&para;</a></h3>
 <p>Tries to hide the on-screen keyboard. Throws an exception if the keyboard cannot be hidden. On non-tablet devices the keyboard might not have an explicit button to hide it. In such case this API won't work and the only way to close the keyboard would be to simulate the same action an app user would do to close it. For example, swipe from top to bottom or tap the screen somewhere at the area not covered by the keyboard.</p>
-<h4 id="arguments_71">Arguments<a class="headerlink" href="#arguments_71" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_72">Arguments<a class="headerlink" href="#arguments_72" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15512,7 +15513,7 @@ for the given language abbreviation</p>
 This API is only supported since Xcode 15/iOS 17.
 It is not supported on tvOS.
 The API only works on iPad. On iOS calling it has no effect.</p>
-<h4 id="arguments_72">Arguments<a class="headerlink" href="#arguments_72" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_73">Arguments<a class="headerlink" href="#arguments_73" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15568,7 +15569,7 @@ You may combine more keys using the same approach.</p>
 </div>
 <h3 id="mobile-lock">mobile: lock<a class="headerlink" href="#mobile-lock" title="Permanent link">&para;</a></h3>
 <p>Lock the device (and optionally unlock it after a certain amount of time). Only simple (e.g. without a password) locks are supported.</p>
-<h4 id="arguments_73">Arguments<a class="headerlink" href="#arguments_73" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_74">Arguments<a class="headerlink" href="#arguments_74" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15600,7 +15601,7 @@ You may combine more keys using the same approach.</p>
 <h3 id="mobile-backgroundapp">mobile: backgroundApp<a class="headerlink" href="#mobile-backgroundapp" title="Permanent link">&para;</a></h3>
 <p>Puts the app to the background and waits the given number of seconds. Then restores the app
 if necessary. The call is blocking.</p>
-<h4 id="arguments_74">Arguments<a class="headerlink" href="#arguments_74" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_75">Arguments<a class="headerlink" href="#arguments_75" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15625,7 +15626,7 @@ if necessary. The call is blocking.</p>
 <p>Performs accessibility audit of the current application according to the given type or multiple types.
 Wraps the XCTest's <a href="https://developer.apple.com/documentation/xctest/xcuiapplication/4190847-performaccessibilityauditwithaud?language=objc">performAccessibilityAuditWithAuditTypes</a> API.
 Only available since Xcode 15/iOS 17.</p>
-<h4 id="arguments_75">Arguments<a class="headerlink" href="#arguments_75" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_76">Arguments<a class="headerlink" href="#arguments_76" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15749,7 +15750,7 @@ If VoiceOver is not disabled explicitly, it may remain enabled.</p>
 <p>Moves VoiceOver focus in the given direction and returns the utterance spoken after the move.
 Requires iOS/tvOS/watchOS 27 or later.</p>
 <p>On tvOS/watchOS, only <code>forward</code> and <code>backward</code> are supported; <code>in</code> and <code>out</code> are iOS-only.</p>
-<h4 id="arguments_76">Arguments<a class="headerlink" href="#arguments_76" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_77">Arguments<a class="headerlink" href="#arguments_77" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15829,7 +15830,7 @@ scaling, or hardware acceleration, configure fixed output dimensions if needed.<
 filter options starting with <code>/</code> are not allowed, so write <code>min(iw,1280)</code> in quotes instead of
 <code>min(iw\,1280)</code>. For example, <code>videoFilters: 'transpose=1,scale=720:-2'</code> and
 <code>videoScale: 'w=720:h=1280'</code> are accepted, while <code>videoFilters: 'movie=/etc/hosts'</code> is rejected.</p>
-<h4 id="arguments_77">Arguments<a class="headerlink" href="#arguments_77" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_78">Arguments<a class="headerlink" href="#arguments_78" title="Permanent link">&para;</a></h4>
 <p>Pass the same fields as for HTTP <a href="../commands/#startrecordingscreen"><code>startRecordingScreen</code></a> <code>options</code>, as <strong>top-level</strong> keys on the execute argument object (they are forwarded into one options object server-side). Example:</p>
 <div class="language-js highlight"><pre><span></span><code><span id="__span-62-1"><a id="__codelineno-62-1" name="__codelineno-62-1" href="#__codelineno-62-1"></a><span class="k">await</span><span class="w"> </span><span class="nx">driver</span><span class="p">.</span><span class="nx">execute</span><span class="p">(</span><span class="s1">'mobile: startScreenRecording'</span><span class="p">,</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-62-2"><a id="__codelineno-62-2" name="__codelineno-62-2" href="#__codelineno-62-2"></a><span class="w">  </span><span class="nx">timeLimit</span><span class="o">:</span><span class="w"> </span><span class="mf">120</span><span class="p">,</span>
@@ -15844,7 +15845,7 @@ filter options starting with <code>/</code> are not allowed, so write <code>min(
 <p>Same as <a href="../commands/#startrecordingscreen"><code>startRecordingScreen</code></a>: base64-encoded media if a recording was already running and was stopped, otherwise an empty string.</p>
 <h3 id="mobile-stopscreenrecording">mobile: stopScreenRecording<a class="headerlink" href="#mobile-stopscreenrecording" title="Permanent link">&para;</a></h3>
 <p>Stops MJPEG/ffmpeg screen recording started with <code>mobile: startScreenRecording</code>. Equivalent to <a href="../commands/#stoprecordingscreen"><code>stopRecordingScreen</code></a> over HTTP.</p>
-<h4 id="arguments_78">Arguments<a class="headerlink" href="#arguments_78" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_79">Arguments<a class="headerlink" href="#arguments_79" title="Permanent link">&para;</a></h4>
 <p>Same fields as HTTP <a href="../commands/#stoprecordingscreen"><code>stopRecordingScreen</code></a> <code>options</code>, as top-level keys (often an empty object when returning base64 inline). Example:</p>
 <div class="language-js highlight"><pre><span></span><code><span id="__span-63-1"><a id="__codelineno-63-1" name="__codelineno-63-1" href="#__codelineno-63-1"></a><span class="k">await</span><span class="w"> </span><span class="nx">driver</span><span class="p">.</span><span class="nx">execute</span><span class="p">(</span><span class="s1">'mobile: stopScreenRecording'</span><span class="p">,</span><span class="w"> </span><span class="p">{});</span>
 </span></code></pre></div>
@@ -15871,7 +15872,7 @@ XCTest recording of the closed device's outer display produced a one-frame black
 despite successful start/stop responses. Inner-display recording worked. If affected, use
 <a href="../commands/#startrecordingscreen"><code>startRecordingScreen</code></a> and enable
 <a href="../settings/"><code>mjpegFixOrientation</code></a> for upright video.</p>
-<h4 id="arguments_79">Arguments<a class="headerlink" href="#arguments_79" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_80">Arguments<a class="headerlink" href="#arguments_80" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -15944,7 +15945,7 @@ If no screen recording is running then <code>null</code> is returned.</p>
 <p>Same as for <a href="#mobile-startxctestscreenrecording">mobile: startXCTestScreenRecording</a></p>
 <h3 id="mobile-stopxctestscreenrecording">mobile: stopXCTestScreenRecording<a class="headerlink" href="#mobile-stopxctestscreenrecording" title="Permanent link">&para;</a></h3>
 <p>Stops the current XCTest screen recording previously started by the
-<a href="#mobile-startxctestscreenrecording">mobile: startXctestScreenRecording</a> API.</p>
+<a href="#mobile-startxctestscreenrecording">mobile: startXCTestScreenRecording</a> API.</p>
 <p>An error is thrown if no screen recording is running.</p>
 <p>The resulting movie is returned as base-64 string or is uploaded to
 a remote location if corresponding options have been provided.</p>
@@ -15952,7 +15953,7 @@ a remote location if corresponding options have been provided.</p>
 <p>On <strong>real devices</strong>, after a successful pull the driver deletes the attachment via <strong>appium-ios-remotexpc</strong> (<code>_IDE_deleteAttachmentsWithUUIDs:</code> on testmanagerd) only when the same deletion support is available as for <strong>start</strong> without <code>xctest_screen_record</code>. If the session relied on that insecure feature, device-side delete is skipped. Device-side delete is attempted even when Base64 encoding or remote upload fails (so storage is still reclaimed); the encode/upload error is thrown afterward. If delete fails when encoding/upload already failed, the failure is logged as a warning and the encode/upload error remains the one thrown. If encoding/upload succeeded and delete fails, the command throws the delete error.</p>
 <p>On real devices using iOS 18+, the <a href="../scripts/#cleanup-videos"><code>cleanup-videos</code> driver script</a>
 can be used to delete old recording files.</p>
-<h4 id="arguments_80">Arguments<a class="headerlink" href="#arguments_80" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_81">Arguments<a class="headerlink" href="#arguments_81" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -16038,7 +16039,7 @@ can be used to delete old recording files.</p>
 <h3 id="mobile-simctl">mobile: simctl<a class="headerlink" href="#mobile-simctl" title="Permanent link">&para;</a></h3>
 <p>Runs the given command as a subcommand of <code>xcrun simctl</code> against the device under test.
 Does not work for real devices.</p>
-<h4 id="arguments_81">Arguments<a class="headerlink" href="#arguments_81" title="Permanent link">&para;</a></h4>
+<h4 id="arguments_82">Arguments<a class="headerlink" href="#arguments_82" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
 <tr>
@@ -16124,7 +16125,7 @@ Does not work for real devices.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 10, 2026 20:44:19 UTC"><span class="timeago" datetime="2026-12-10T20:44:19+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 10, 2026 20:44:19 UTC">2026-12-10</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 12, 2026 15:18:10 UTC"><span class="timeago" datetime="2026-12-12T15:18:10+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 12, 2026 15:18:10 UTC">2026-12-12</span>
   </span>
 
     
