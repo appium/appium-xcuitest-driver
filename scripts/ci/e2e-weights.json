@@ -5,6 +5,8 @@
   "test/functional/basic/find-e2e.spec": 2,
   "test/functional/basic/gesture-e2e.spec": 1.2,
   "test/functional/basic/recordscreen-e2e.spec": 0.5,
+  "test/functional/basic/session-claim-e2e.spec": 2,
+  "test/functional/basic/wda-port-e2e.spec": 1.5,
   "test/functional/device/device-e2e.spec": 2.5,
   "test/functional/device/performance-e2e.spec": 0.1,
   "test/functional/long/typing-stress-e2e.spec": 1.5,

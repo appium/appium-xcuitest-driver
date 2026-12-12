@@ -9,7 +9,6 @@ on:
       - 'docs/**'
       - '*.md'
       - 'mkdocs.yml'
-  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -29,17 +28,14 @@ jobs:
         # Every job pays ~10 min of simulator/Appium setup and the org shares 15 macOS runners, so the
         # iOS suites run as a single job per Xcode version instead of shards (the suite takes ~15 min).
         # If it grows, split it with `--shard i/N` (scripts/ci/shards.mjs, e2e-weights.json).
-        # 'driver' runs the few driver tests that start/stop simulators themselves (see test/functional/driver).
-        # It shuts down every simulator and is slow, so it only runs on a manual dispatch.
-        target: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ios","tvos","watchos","driver"]' || '["ios","tvos","watchos"]') }}
+        # Simulator lifecycle tests (test/functional/driver) are local-only: they are too slow on CI.
+        target: [ios, tvos, watchos]
         xcodeVersion: ['27.2', '16.4']
-        # tvOS/watchOS/driver smoke tests only need the newest Xcode
+        # tvOS/watchOS smoke tests only need the newest Xcode
         exclude:
           - target: tvos
             xcodeVersion: '16.4'
           - target: watchos
-            xcodeVersion: '16.4'
-          - target: driver
             xcodeVersion: '16.4'
         include:
           - xcodeVersion: '27.2'
@@ -61,8 +57,6 @@ jobs:
       fail-fast: false
 
     runs-on: ${{ matrix.platform }}
-
-    continue-on-error: ${{ matrix.target == 'driver' }}
 
     timeout-minutes: 45
 
@@ -100,14 +94,6 @@ jobs:
               echo "downloadPlatform=watchOS" >> "$GITHUB_OUTPUT"
               echo "wdaAppName=WebDriverAgentRunner_watchOS-Runner.app" >> "$GITHUB_OUTPUT"
               echo "testScript=e2e-test:watch" >> "$GITHUB_OUTPUT"
-              ;;
-            driver)
-              echo "os=iOS" >> "$GITHUB_OUTPUT"
-              echo "deviceName=$IOS_DEVICE_NAME" >> "$GITHUB_OUTPUT"
-              echo "platformVersion=$IOS_PLATFORM_VERSION" >> "$GITHUB_OUTPUT"
-              echo "downloadPlatform=iOS" >> "$GITHUB_OUTPUT"
-              echo "wdaAppName=WebDriverAgentRunner-Runner.app" >> "$GITHUB_OUTPUT"
-              echo "testScript=e2e-test:driver" >> "$GITHUB_OUTPUT"
               ;;
             *)
               echo "os=iOS" >> "$GITHUB_OUTPUT"

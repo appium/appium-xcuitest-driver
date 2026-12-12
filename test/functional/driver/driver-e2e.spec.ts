@@ -3,20 +3,19 @@ import {describe, it, afterEach} from 'node:test';
 
 import {listSimulators} from 'appium-ios-simulator';
 import {retryInterval} from 'asyncbox';
-import axios from 'axios';
 
 import {getUICatalogSimCaps, amendCapabilities, PLATFORM_VERSION} from '../desired.js';
-import {initSession, deleteSession, HOST} from '../helpers/session.js';
+import {ciSkip} from '../helpers/ci.js';
+import {initSession, deleteSession} from '../helpers/session.js';
 import {killAllSimulators} from '../helpers/simulator.js';
-
-const CUSTOM_WDA_LOCAL_PORT = 6000;
 
 async function getNumSims() {
   return (await listSimulators()).filter((d) => d.platform === 'iOS' && d.sdk === PLATFORM_VERSION).length;
 }
 
-// Not part of the iOS shards: these tests shut down every Simulator, including the one CI prepared
-describe('XCUITestDriver', function () {
+// Simulator lifecycle tests: they shut down every Simulator and create/boot new ones, so they are
+// local-only (CI simulators are prepared, slimmed and shared by the whole job)
+describe('XCUITestDriver - simulator lifecycle', {skip: ciSkip('simulator lifecycle is too slow on CI')}, function () {
   afterEach(async function () {
     // try to get rid of the driver, so if a test fails the rest of the
     // tests aren't compromised
@@ -39,13 +38,5 @@ describe('XCUITestDriver', function () {
 
     assert.strictEqual(simsDuring, simsBefore + 1);
     assert.strictEqual(simsAfter, simsBefore);
-  });
-
-  it('should run WebDriverAgent on the specified port', async function () {
-    const caps = amendCapabilities(await getUICatalogSimCaps(), {
-      'appium:wdaLocalPort': CUSTOM_WDA_LOCAL_PORT,
-    });
-    await initSession(caps);
-    await assert.doesNotReject(axios({url: `http://${HOST}:${CUSTOM_WDA_LOCAL_PORT}/status`}));
   });
 });
