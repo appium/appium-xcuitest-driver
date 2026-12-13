@@ -1303,11 +1303,13 @@ Installs an XCTest bundle (`.app` or `.ipa`) on the device under test.
 
 Supported only on **real devices** running **iOS/tvOS 18+** with a running [RemoteXPC tunnel](../guides/remotexpc-tunnels-real-devices.md). Bare `.xctest` bundles are not supported—provide a `.app` or `.ipa` instead.
 
+After these checks, the bundle is installed the same way as by [mobile: installApp](#mobile-installapp): it is copied to the device and installed there, an installed bundle with the same identifier is upgraded in place, and the `appium:appPushTimeout` capability limits the install time. `mobile: installApp` can install the same signed runner `.app` or `.ipa` without the tunnel check, and also accepts the `timeoutMs` and `checkVersion` arguments. Running the tests with [mobile: runXCTest](#mobile-runxctest) and listing them with [mobile: listXCTestBundles](#mobile-listxctestbundles) need the tunnel in both cases.
+
 #### Arguments
 
 Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
-xctestApp | string | yes | Path to your xctest .app bundle. Could be an URL | /path/to/my/bundle.app
+xctestApp | string | yes | Local path of a `.app` or `.ipa` bundle, or of a `.zip` archive with one of them. Could also be the URL of an `.ipa`, or of a `.zip` archive with an `.ipa` | /path/to/my/bundle.app
 
 ### mobile: listXCTestBundles
 

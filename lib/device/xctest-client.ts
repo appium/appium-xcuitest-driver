@@ -79,13 +79,14 @@ export class XCTestClient {
    * Installs an XCTest bundle as `mobile: installApp` installs an app: the bundle is copied to the
    * device before the installation proxy installs it from there.
    *
-   * @param xctestApp - Path or URL of the `.app` or `.ipa` bundle
+   * @param xctestApp - Path or URL of the bundle, as `mobile: installXCTestBundle` accepts it
    */
   async installBundle(xctestApp: string): Promise<void> {
     this.assertRealDeviceRemoteXpc();
     if (xctestApp.endsWith('.xctest')) {
       throw new Error('Bare .xctest bundles cannot be installed via RemoteXPC. Provide a .app or .ipa instead.');
     }
+    await this.deps.remoteXPCFacade.assertTunnelTier('XCTest');
     await this.deps.installApp(xctestApp);
   }
 

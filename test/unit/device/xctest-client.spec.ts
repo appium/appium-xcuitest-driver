@@ -297,13 +297,25 @@ describe('XCTestClient', function () {
   describe('installBundle', function () {
     it('should install an app bundle as mobile: installApp does, which copies it to the device first', async function () {
       await XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.ipa');
+      assert.strictEqual(facade.assertTunnelTier.calledOnceWithExactly('XCTest'), true);
       assert.strictEqual(mobileInstallApp.calledOnceWithExactly('/tmp/Runner.ipa'), true);
+      assert.strictEqual(facade.assertTunnelTier.calledBefore(mobileInstallApp), true);
       // The installation proxy installs from a path on the device, so it must not get the host path
       assert.strictEqual(createInstallProxy.notCalled, true);
     });
 
     it('should reject bare xctest bundles before contacting the device', async function () {
       await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/RunnerTests.xctest'), /\.xctest/);
+      assert.strictEqual(facade.assertTunnelTier.notCalled, true);
+      assert.strictEqual(mobileInstallApp.notCalled, true);
+    });
+
+    it('should not install the bundle without a tunnel', async function () {
+      facade.assertTunnelTier.rejects(new TunnelRequiredError('XCTest', 'device-udid'));
+      await assert.rejects(
+        XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.ipa'),
+        /requires a RemoteXPC tunnel/,
+      );
       assert.strictEqual(mobileInstallApp.notCalled, true);
     });
 
