@@ -154,21 +154,6 @@ export async function findNativeElementOrElements(
 }
 
 /**
- * Logs a deprecation warning about legacy UIA class names in xpath locators once per session.
- */
-function warnAboutLegacyUiaXpath(driver: XCUITestDriver): void {
-  if (driver._hasWarnedAboutLegacyUiaXpath) {
-    return;
-  }
-  driver._hasWarnedAboutLegacyUiaXpath = true;
-  driver.log.warn(
-    'Legacy UIA class names in xpath locators are deprecated. Their automatic replacement ' +
-      'with XCUIElementType class names will be removed in the next major driver version, ' +
-      'and such locators will then fail. Use native XCUIElementType class names instead.',
-  );
-}
-
-/**
  * Finds elements natively and returns either a single element or an array depending on `mult`.
  *
  * Returns an array when `mult` is true; otherwise returns a single element.
@@ -301,4 +286,19 @@ function rewriteMagicScrollable(mult: boolean, log: AppiumLogger | null = null):
   }
   log?.info('Rewrote request for scrollable descendants to class chain ' + `format with selector '${selector}'`);
   return [strategy, selector];
+}
+
+/**
+ * Logs a deprecation warning about legacy UIA class names in xpath locators once per session.
+ */
+function warnAboutLegacyUiaXpath(driver: XCUITestDriver): void {
+  if (driver._hasWarnedAboutLegacyUiaXpath) {
+    return;
+  }
+  driver._hasWarnedAboutLegacyUiaXpath = true;
+  driver.log.warn(
+    'Legacy UIA class names in xpath locators are deprecated. Their automatic replacement ' +
+      'with XCUIElementType class names will be removed in the next major driver version, ' +
+      'and such locators will then fail. Use native XCUIElementType class names instead.',
+  );
 }

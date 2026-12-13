@@ -99,6 +99,14 @@ describe('general commands', function () {
         assert.equal(legacyUiaWarnings().length, 1);
       });
 
+      it('should warn about a UIA xpath again after the session was deleted', async function () {
+        await freshDriver.findNativeElementOrElements('xpath', '//UIAButton', false);
+        await freshDriver.deleteSession();
+        await freshDriver.findNativeElementOrElements('xpath', '//UIATableView/UIACell', true);
+
+        assert.equal(legacyUiaWarnings().length, 2);
+      });
+
       it('should still rewrite UIA xpaths after the warning was logged', async function () {
         await freshDriver.findNativeElementOrElements('xpath', '//UIAButton', false);
         await freshDriver.findNativeElementOrElements('xpath', '//UIATableView/UIACell', true);
