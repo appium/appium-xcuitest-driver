@@ -183,6 +183,23 @@ example, [with custom keyboards](https://github.com/appium/WebDriverAgent/issues
 this value may help with handling such edge cases, though it may also result in snapshots being
 slower and less memory efficient.
 
+## excludeNonModalElements
+
+| Type | Default |
+| -- | -- |
+| `boolean` | `false` |
+
+When enabled, WebDriverAgent honors each window’s accessibility modal boundary in page
+source and element lookups. This helps a test wait for a covered control to reappear after
+a sheet or alert closes. A cached reference to a covered control can become stale. Find
+the control again after dismissal if an action on that reference failed.
+
+A modal presented in a separate window can leave other windows searchable. Some remote
+controllers, including the color picker and Safari view controller, can lose their own
+controls. On iPad this can also affect share sheets and photo, document, or contact pickers.
+Disable the setting while interacting with those controls. Enabling it requires an XCTest
+runtime that supports modal pruning.
+
 ## includeCustomActionsInPageSource
 
 | Type | Default |
