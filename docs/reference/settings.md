@@ -201,6 +201,9 @@ If a modal covers a large hierarchy, enabling this setting can speed up page sou
 generation and app-scoped lookups because XCTest can skip the covered elements. The
 benefit depends on the screen and lookup scope. If you enable it for performance,
 measure the operations your test uses both before and during the modal presentation.
+Include searches within individual rows if your test uses them. With pruning enabled,
+the first child lookup or scoped scroll for each newly cached row requires an extra
+application-wide lookup. Repeated searches within the same cached row reuse that result.
 
 A modal presented in a separate window can leave other windows searchable. Some remote
 controllers, including the color picker and Safari view controller, can lose their own
