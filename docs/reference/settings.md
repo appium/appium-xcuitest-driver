@@ -189,10 +189,18 @@ slower and less memory efficient.
 | -- | -- |
 | `boolean` | `false` |
 
+By default, WebDriverAgent follows XCTest: a lookup can find a control behind an alert
+even when the control is not hittable.
+
 When enabled, WebDriverAgent honors each window’s accessibility modal boundary in page
 source and element lookups. This helps a test wait for a covered control to reappear after
 a sheet or alert closes. A cached reference to a covered control can become stale. Find
 the control again after dismissal if an action on that reference failed.
+
+If a modal covers a large hierarchy, enabling this setting can speed up page source
+generation and app-scoped lookups because XCTest can skip the covered elements. The
+benefit depends on the screen and lookup scope. If you enable it for performance,
+measure the operations your test uses both before and during the modal presentation.
 
 A modal presented in a separate window can leave other windows searchable. Some remote
 controllers, including the color picker and Safari view controller, can lose their own
