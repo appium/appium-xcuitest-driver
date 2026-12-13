@@ -68,6 +68,38 @@ the tested application to a new state completes, or the cool off timeout occurs.
 
 Setting this value to `0` disables animation checks completely.
 
+## autoAlertIgnorePredicate
+
+| Type | Default |
+| -- | -- |
+| `string` | `""` |
+
+Use an [iOS predicate](./ios-predicate.md) to leave selected alerts open during automatic
+handling. The empty string ignores nothing. Set it back to `""` to clear the filter.
+Setting a filter alone does not enable automatic handling.
+
+For example, to accept alerts automatically while leaving action sheets open, use these
+session capabilities with a version of WebDriverAgent that supports this setting.
+
+```json
+{
+  "appium:autoAcceptAlerts": true,
+  "appium:settings[autoAlertIgnorePredicate]": "type == 'XCUIElementTypeSheet'"
+}
+```
+
+WebDriverAgent evaluates the predicate against the detected alert's snapshot before applying
+`autoAcceptAlerts`, `autoDismissAlerts`, or [autoClickAlertSelector](#autoclickalertselector).
+A match skips all three, including for system and limited-access prompts. To narrow the filter,
+use expressions such as `label CONTAINS[c] 'Choose'` or `identifier == 'accountOptions'`.
+Here `identifier` refers to the native accessibility identifier. Invalid predicate syntax is
+rejected when updating the setting, leaving the previous value in effect.
+
+Detection still prioritizes native alerts, eligible sheets, then Safari web dialogs.
+Ignoring the selected sheet does not cause a second search for a lower-priority candidate
+such as a Safari dialog in a scroll view. Explicit W3C accept and dismiss commands and
+`mobile: alert` still handle eligible action sheets even when the filter matches.
+
 ## autoClickAlertSelector
 
 | Type | Default |
@@ -75,7 +107,8 @@ Setting this value to `0` disables animation checks completely.
 | `string` | Not specified |
 
 Custom selector for an alert button. This can be used to automatically locate an element inside an
-alert hierarchy, and tap it as soon as a new alert is detected.
+alert hierarchy, including an eligible action sheet, and tap it as soon as a new alert is detected.
+The selector only runs if [autoAlertIgnorePredicate](#autoalertignorepredicate) did not match.
 
 The selector should be a valid [class chain](./ios-class-chain.md)
 expression, where the search root is the alert element itself, for example, ```**/XCUIElementTypeButton[`label CONTAINS[c] 'click'`]```.
