@@ -78,7 +78,7 @@
     "appium-ios-remotexpc": "^6.2.0",
     "appium-ios-simulator": "^11.4.0",
     "appium-remote-debugger": "^19.1.0",
-    "appium-webdriveragent": "^17.1.0",
+    "appium-webdriveragent": "^17.3.0",
     "appium-xcode": "^8.0.0",
     "asyncbox": "^7.1.0",
     "axios": "^1.18.0",

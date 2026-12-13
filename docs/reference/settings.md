@@ -189,6 +189,8 @@ slower and less memory efficient.
 | -- | -- |
 | `boolean` | `false` |
 
+Available with WebDriverAgent 17.3.0 and later.
+
 By default, WebDriverAgent follows XCTest: a lookup can find a control behind an alert
 even when the control is not hittable.
 
