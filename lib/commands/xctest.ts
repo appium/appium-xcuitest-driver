@@ -66,7 +66,7 @@ export async function mobileRunXCTest(
  * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel. Use a `.app` or `.ipa`;
  * bare `.xctest` bundles are not supported via RemoteXPC.
  *
- * @param xctestApp - Path of the XCTest app (URL or filename with extension `.app`)
+ * @param xctestApp - Path or URL of the XCTest app, a `.app` or `.ipa` bundle or a `.zip` archive with one
  */
 export async function mobileInstallXCTestBundle(this: XCUITestDriver, xctestApp: string): Promise<void> {
   if (typeof xctestApp !== 'string') {
@@ -76,8 +76,7 @@ export async function mobileInstallXCTestBundle(this: XCUITestDriver, xctestApp:
     );
   }
   xctestLog.info(`Installing bundle '${xctestApp}'`);
-  const res = await this.helpers.configureApp(xctestApp, '.xctest');
-  await XCTestClient.fromDriver(this).installBundle(res);
+  await XCTestClient.fromDriver(this).installBundle(xctestApp);
 }
 
 /**

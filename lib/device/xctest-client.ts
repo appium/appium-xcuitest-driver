@@ -3,11 +3,7 @@ import type {StringRecord} from '@appium/types';
 import type {RunXCTestResult} from '../commands/types.js';
 import {supportsApiLevel18} from '../utils/index.js';
 import type {RemoteXPCFacade} from './remote-xpc/index.js';
-import {
-  runXCTestViaRemoteXPC,
-  listXCTestBundlesViaRemoteXPC,
-  installXCTestBundleViaRemoteXPC,
-} from './xctest-remotexpc.js';
+import {runXCTestViaRemoteXPC, listXCTestBundlesViaRemoteXPC} from './xctest-remotexpc.js';
 
 const XCTEST_REAL_DEVICE_MSG =
   'This XCTest operation is only supported on real devices running iOS/tvOS 18 or newer with the ' +
@@ -19,6 +15,7 @@ export interface XCTestDriver {
   readonly opts: {readonly platformVersion?: string | null};
   readonly remoteXPCFacade: RemoteXPCFacade;
   isRealDevice(): boolean;
+  mobileInstallApp(app: string): Promise<void>;
 }
 
 interface XCTestClientDeps {
@@ -26,6 +23,7 @@ interface XCTestClientDeps {
   isRealDevice: boolean;
   platformVersion?: string | null;
   remoteXPCFacade: RemoteXPCFacade;
+  installApp: (app: string) => Promise<void>;
 }
 
 interface RunXCTestOptions {
@@ -47,6 +45,7 @@ export class XCTestClient {
       isRealDevice: driver.isRealDevice(),
       platformVersion: driver.opts.platformVersion,
       remoteXPCFacade: driver.remoteXPCFacade,
+      installApp: async (app) => await driver.mobileInstallApp(app),
     });
   }
 
@@ -76,9 +75,18 @@ export class XCTestClient {
     );
   }
 
+  /**
+   * Installs an XCTest bundle as `mobile: installApp` installs an app: the bundle is copied to the
+   * device before the installation proxy installs it from there.
+   *
+   * @param xctestApp - Path or URL of the `.app` or `.ipa` bundle
+   */
   async installBundle(xctestApp: string): Promise<void> {
     this.assertRealDeviceRemoteXpc();
-    await installXCTestBundleViaRemoteXPC(this.deps.udid, xctestApp, this.deps.remoteXPCFacade);
+    if (xctestApp.endsWith('.xctest')) {
+      throw new Error('Bare .xctest bundles cannot be installed via RemoteXPC. Provide a .app or .ipa instead.');
+    }
+    await this.deps.installApp(xctestApp);
   }
 
   async listBundles(): Promise<string[]> {
