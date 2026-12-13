@@ -86,6 +86,7 @@ describe('session helpers', function () {
         {initialDeeplinkUrl: 'https://appium.io', safariInitialUrl: 'https://github.com'},
         false,
       ],
+      ['set the initial URL if initialDeeplinkUrl is an empty string', {initialDeeplinkUrl: ''}, true],
     ];
     for (const [title, opts, expected] of cases) {
       it(`should ${title}`, function () {
