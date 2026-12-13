@@ -131,14 +131,13 @@ export async function findNativeElementOrElements(
   } else if (strategy === 'xpath' && MAGIC_SCROLLABLE_SEL.test(selector)) {
     [strategy, selector] = rewriteMagicScrollable(mult, this.log);
   } else if (strategy === 'xpath') {
-    // String literals are matched first, so that their contents are never rewritten
-    selector = selector.replace(/("[^"]*"|'[^']*')|(^|\/)UIA([^[/"']+)/g, (_str, literal, g1, g3) => {
-      if (literal) {
-        return literal;
-      }
+    selector = selector.replace(/(^|\/)(UIA)([^[/]+)/g, (str, g1, _g2, g3) => {
       rewroteSelector = true;
       return g1 + stripViewFromSelector(`XCUIElementType${g3}`);
     });
+    if (rewroteSelector) {
+      warnAboutLegacyUiaXpath(this);
+    }
   }
 
   if (rewroteSelector) {
@@ -152,6 +151,21 @@ export async function findNativeElementOrElements(
   return mult
     ? await this.doNativeFind(strategy, selector, true, context)
     : await this.doNativeFind(strategy, selector, false, context);
+}
+
+/**
+ * Logs a deprecation warning about legacy UIA class names in xpath locators once per session.
+ */
+function warnAboutLegacyUiaXpath(driver: XCUITestDriver): void {
+  if (driver._hasWarnedAboutLegacyUiaXpath) {
+    return;
+  }
+  driver._hasWarnedAboutLegacyUiaXpath = true;
+  driver.log.warn(
+    'Legacy UIA class names in xpath locators are deprecated. Their automatic replacement ' +
+      'with XCUIElementType class names will be removed in the next major driver version, ' +
+      'and such locators will then fail. Use native XCUIElementType class names instead.',
+  );
 }
 
 /**

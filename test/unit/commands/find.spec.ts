@@ -71,36 +71,52 @@ describe('general commands', function () {
       );
     });
 
-    it('should leave an xpath without UIA steps unchanged if a string in it contains /UIA', async function () {
-      await verifyFind(
-        'xpath',
-        '//XCUIElementTypeCell[@name="Docs/UIApplication"]',
-        '//XCUIElementTypeCell[@name="Docs/UIApplication"]',
-      );
-    });
+    describe('legacy UIA class names in xpath', function () {
+      let freshDriver: XCUITestDriver;
+      let freshProxy: sinon.SinonStub;
+      let warnStub: sinon.SinonStub;
 
-    it('should not rewrite /UIA inside a double-quoted xpath string', async function () {
-      await verifyFind(
-        'xpath',
-        '//UIACell[@name="Docs/UIApplication"]',
-        '//XCUIElementTypeCell[@name="Docs/UIApplication"]',
-      );
-    });
+      beforeEach(function () {
+        freshDriver = new XCUITestDriver({} as any);
+        freshProxy = sinon.stub(freshDriver, 'proxyCommand').resolves({ELEMENT: 'el-1'});
+        warnStub = sinon.stub(freshDriver.log, 'warn');
+      });
 
-    it('should not rewrite /UIA inside a single-quoted xpath string', async function () {
-      await verifyFind(
-        'xpath',
-        "//UIATableView/UIACell[@label='Back/UIAlert']",
-        "//XCUIElementTypeTable/XCUIElementTypeCell[@label='Back/UIAlert']",
-      );
-    });
+      function legacyUiaWarnings(): string[] {
+        return warnStub.args
+          .map(([message]) => String(message))
+          .filter((message) => message.includes('UIA') && message.includes('XCUIElementType'));
+      }
 
-    it('should not rewrite /UIA inside a string compared to a rewritten UIA step', async function () {
-      await verifyFind(
-        'xpath',
-        '//UIATableView[./UIACell="Docs/UIApplication"]',
-        '//XCUIElementTypeTable[./XCUIElementTypeCell="Docs/UIApplication"]',
-      );
+      function sentSelector(callIndex: number): string {
+        return freshProxy.getCall(callIndex).args[2].value;
+      }
+
+      it('should warn about a UIA xpath only once per session', async function () {
+        await freshDriver.findNativeElementOrElements('xpath', '//UIAButton', false);
+        await freshDriver.findNativeElementOrElements('xpath', '//UIATableView/UIACell', true);
+
+        assert.equal(legacyUiaWarnings().length, 1);
+      });
+
+      it('should still rewrite UIA xpaths after the warning was logged', async function () {
+        await freshDriver.findNativeElementOrElements('xpath', '//UIAButton', false);
+        await freshDriver.findNativeElementOrElements('xpath', '//UIATableView/UIACell', true);
+
+        assert.equal(sentSelector(0), '//XCUIElementTypeButton');
+        assert.equal(sentSelector(1), '//XCUIElementTypeTable/XCUIElementTypeCell');
+      });
+
+      it('should not warn about an xpath with native XCUIElementType class names only', async function () {
+        await freshDriver.findNativeElementOrElements(
+          'xpath',
+          '//XCUIElementTypeTable/XCUIElementTypeCell[@name="UIADummyData"]',
+          false,
+        );
+
+        assert.deepEqual(legacyUiaWarnings(), []);
+        assert.equal(sentSelector(0), '//XCUIElementTypeTable/XCUIElementTypeCell[@name="UIADummyData"]');
+      });
     });
 
     it('should reject request for first visible child with no context', async function () {
