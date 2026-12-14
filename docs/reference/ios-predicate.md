@@ -189,6 +189,16 @@ CAST, TRUEPREDICATE, FALSEPREDICATE`
 Check the [Element Attributes](./element-attributes.md) document to know all element attribute
 names and types that are available for usage in predicate locators.
 
+### Automatic Alert Filters
+
+The [`autoAlertIgnorePredicate`](./settings.md#autoalertignorepredicate) setting supports
+direct attribute comparisons, optionally combined with `AND`, `OR`, or `NOT`. For example,
+`type == 'XCUIElementTypeSheet'` leaves action sheets open. To narrow the match, use
+`type == 'XCUIElementTypeSheet' AND identifier == 'accountOptions'`.
+
+In this filter, `identifier` reads the native accessibility identifier without falling back
+to the label. The filter rejects `FUNCTION` and `SUBQUERY` expressions.
+
 ### More Information
 
 * [Apple Developer documentation on Predicates](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Predicates/AdditionalChapters/Introduction.html)

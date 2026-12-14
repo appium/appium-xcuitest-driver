@@ -74,33 +74,18 @@ Setting this value to `0` disables animation checks completely.
 | -- | -- |
 | `string` | `""` |
 
-Use an [iOS predicate](./ios-predicate.md) to leave selected alerts open during automatic
-handling. The empty string ignores nothing. Set it back to `""` to clear the filter.
-Setting a filter alone does not enable automatic handling.
+This selector matches alerts to leave open during automatic alert handling.
+Enable automatic handling separately.
 
-WebDriverAgent (`appium-webdriveragent`) 17.3.1 and earlier silently ignore this setting.
-Those versions can still accept or dismiss sheets automatically. To check support in a
-running session, send `GET /session/{sessionId}/appium/settings` directly to WebDriverAgent
-using its session ID. Check that the returned settings include `autoAlertIgnorePredicate`.
-
-For example, to accept alerts automatically while leaving action sheets open, use these
-session capabilities.
-
-```json
-{
-  "appium:autoAcceptAlerts": true,
-  "appium:settings[autoAlertIgnorePredicate]": "type == 'XCUIElementTypeSheet'"
-}
-```
+The selector must be a valid [predicate string](./ios-predicate.md#automatic-alert-filters).
+An empty string disables the filter.
 
 WebDriverAgent evaluates the predicate against the detected alert's snapshot before applying
-`autoAcceptAlerts`, `autoDismissAlerts`, or [autoClickAlertSelector](#autoclickalertselector).
-A match skips all three, including for system and limited-access prompts. To narrow the filter,
-use expressions such as `label CONTAINS[c] 'Choose'` or `identifier == 'accountOptions'`.
-Here `identifier` refers to the native accessibility identifier. Use direct attribute
-comparisons, optionally combined with `AND`, `OR`, or `NOT`. The filter rejects expressions
-such as `FUNCTION` and `SUBQUERY`. If parsing or trial evaluation fails, the previous filter
-remains in effect.
+[`appium:autoAcceptAlerts`](./capabilities.md#webdriveragent),
+[`appium:autoDismissAlerts`](./capabilities.md#webdriveragent), or
+[`autoClickAlertSelector`](#autoclickalertselector).
+A match skips all three, including for system and limited-access prompts. If parsing or trial
+evaluation fails, the previous filter remains in effect.
 
 For a Safari web dialog, the predicate sees the inner dialog element
 (`XCUIElementTypeOther`). A filter on `XCUIElementTypeScrollView` will not match the
@@ -113,7 +98,8 @@ nor evaluates the predicate for them.
 
 A match ends the current monitor poll. For example, ignoring a sheet does not trigger a
 second search for a lower-priority Safari dialog. Explicit W3C accept and dismiss commands
-and `mobile: alert` still handle eligible action sheets even when the filter matches.
+and [`mobile: alert`](./execute-methods.md#mobile-alert) still handle eligible action sheets
+even when the filter matches.
 
 ## autoClickAlertSelector
 
@@ -123,7 +109,7 @@ and `mobile: alert` still handle eligible action sheets even when the filter mat
 
 Custom selector for an alert button. This can be used to automatically locate an element inside an
 alert hierarchy, including an eligible action sheet, and tap it as soon as a new alert is detected.
-The selector only runs if [autoAlertIgnorePredicate](#autoalertignorepredicate) did not match.
+The selector only runs if [`autoAlertIgnorePredicate`](#autoalertignorepredicate) did not match.
 
 The selector should be a valid [class chain](./ios-class-chain.md)
 expression, where the search root is the alert element itself, for example, ```**/XCUIElementTypeButton[`label CONTAINS[c] 'click'`]```.
