@@ -74,10 +74,10 @@ Setting this value to `0` disables animation checks completely.
 | -- | -- |
 | `string` | `""` |
 
-This selector matches alerts to leave open during automatic alert handling.
-Enable automatic handling separately.
+Selector used to match against alert elements that should remain open during automatic
+alert handling. Note that automatic handling must still be enabled separately.
 
-The selector must be a valid [predicate string](./ios-predicate.md#automatic-alert-filters).
+The selector must be a valid [predicate string](./ios-predicate.md).
 An empty string disables the filter.
 
 WebDriverAgent evaluates the predicate against the detected alert's snapshot before applying
