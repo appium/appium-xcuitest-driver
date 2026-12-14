@@ -342,6 +342,8 @@ export class XCUITestDriver
   mjpegStream?: MJpegStream;
   // MJPEG frames do not identify their display, including frames queued before a reset.
   _hasUpdatedDisplaySelection = false;
+  // Legacy UIA class names in xpath locators are only reported once per session.
+  _hasWarnedAboutLegacyUiaXpath = false;
 
   readonly deviceConnectionsFactory: DeviceConnectionsFactory;
 
@@ -1220,6 +1222,7 @@ export class XCUITestDriver
 
   private resetProperties(): void {
     this._hasUpdatedDisplaySelection = false;
+    this._hasWarnedAboutLegacyUiaXpath = false;
     this.opts = this.opts || {};
     this._wda = null;
     this.jwpProxyActive = false;
