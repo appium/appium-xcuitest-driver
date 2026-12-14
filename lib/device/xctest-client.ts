@@ -84,7 +84,7 @@ export class XCTestClient {
   async installBundle(xctestApp: string): Promise<void> {
     this.assertRealDeviceRemoteXpc();
     if (xctestApp.endsWith('.xctest')) {
-      throw new Error('Bare .xctest bundles cannot be installed via RemoteXPC. Provide a .app or .ipa instead.');
+      throw new Error('Bare .xctest bundles cannot be installed; provide the runner .app or .ipa that contains it.');
     }
     await this.deps.remoteXPCFacade.assertTunnelTier('XCTest');
     await this.deps.installApp(xctestApp);

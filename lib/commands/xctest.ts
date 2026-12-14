@@ -63,8 +63,8 @@ export async function mobileRunXCTest(
 /**
  * Installs an XCTest bundle to the device under test.
  *
- * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel. Use a `.app` or `.ipa`;
- * bare `.xctest` bundles are not supported via RemoteXPC.
+ * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel. Use the runner `.app` or `.ipa`:
+ * a bare `.xctest` bundle cannot be installed, as it lives in the `PlugIns/` folder of the runner app.
  *
  * @param xctestApp - Local path of a `.app` or `.ipa` bundle or of a `.zip` archive with one of them, or URL of
  * an `.ipa` or of a `.zip` archive with an `.ipa`

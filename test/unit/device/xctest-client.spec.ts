@@ -305,7 +305,10 @@ describe('XCTestClient', function () {
     });
 
     it('should reject bare xctest bundles before contacting the device', async function () {
-      await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/RunnerTests.xctest'), /\.xctest/);
+      await assert.rejects(
+        XCTestClient.fromDriver(driver).installBundle('/tmp/RunnerTests.xctest'),
+        /Bare \.xctest bundles cannot be installed; provide the runner \.app or \.ipa that contains it\./,
+      );
       assert.strictEqual(facade.assertTunnelTier.notCalled, true);
       assert.strictEqual(mobileInstallApp.notCalled, true);
     });
