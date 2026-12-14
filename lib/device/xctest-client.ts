@@ -3,11 +3,7 @@ import type {StringRecord} from '@appium/types';
 import type {RunXCTestResult} from '../commands/types.js';
 import {supportsApiLevel18} from '../utils/index.js';
 import type {RemoteXPCFacade} from './remote-xpc/index.js';
-import {
-  runXCTestViaRemoteXPC,
-  listXCTestBundlesViaRemoteXPC,
-  installXCTestBundleViaRemoteXPC,
-} from './xctest-remotexpc.js';
+import {runXCTestViaRemoteXPC, listXCTestBundlesViaRemoteXPC} from './xctest-remotexpc.js';
 
 const XCTEST_REAL_DEVICE_MSG =
   'This XCTest operation is only supported on real devices running iOS/tvOS 18 or newer with the ' +
@@ -76,17 +72,13 @@ export class XCTestClient {
     );
   }
 
-  async installBundle(xctestApp: string): Promise<void> {
-    this.assertRealDeviceRemoteXpc();
-    await installXCTestBundleViaRemoteXPC(this.deps.udid, xctestApp, this.deps.remoteXPCFacade);
-  }
-
   async listBundles(): Promise<string[]> {
     this.assertRealDeviceRemoteXpc();
     return await listXCTestBundlesViaRemoteXPC(this.deps.udid, this.deps.remoteXPCFacade);
   }
 
-  private assertRealDeviceRemoteXpc(): void {
+  /** Throws unless the device is a real device running iOS/tvOS 18 or newer, as the XCTest commands need. */
+  assertRealDeviceRemoteXpc(): void {
     if (!this.deps.isRealDevice || !supportsApiLevel18(this.deps.platformVersion)) {
       throw new Error(XCTEST_REAL_DEVICE_MSG);
     }

@@ -9,7 +9,6 @@ import sinon from 'sinon';
 
 import {InstallationProxyClient} from '../../../lib/device/installation-proxy-client.js';
 import {TunnelRequiredError} from '../../../lib/device/remote-xpc/utils.js';
-import {XCTestClient} from '../../../lib/device/xctest-client.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
 type RunnerEvent = ['xctest', Record<string, any>] | ['step', XCTestRunStage];
@@ -61,6 +60,7 @@ describe('XCTestClient', function () {
   let facade: {getXCTestRunner: sinon.SinonStub; assertTunnelTier: sinon.SinonStub};
   let installProxy: {listApplications: sinon.SinonStub; installApplication: sinon.SinonStub; close: sinon.SinonStub};
   let createInstallProxy: sinon.SinonStub;
+  let mobileInstallApp: sinon.SinonStub;
 
   beforeEach(function () {
     FakeRunner.instances = [];
@@ -81,6 +81,7 @@ describe('XCTestClient', function () {
       close: sinon.stub().resolves(),
     };
     createInstallProxy = sinon.stub(InstallationProxyClient, 'create').resolves(installProxy as any);
+    mobileInstallApp = sinon.stub(driver, 'mobileInstallApp').resolves();
   });
 
   afterEach(function () {
@@ -98,7 +99,8 @@ describe('XCTestClient', function () {
         driver.opts.platformVersion = platformVersion;
         await assert.rejects(driver.mobileListXCTestBundles(), /only supported on real devices/);
         await assert.rejects(driver.mobileRunXCTest('runner', 'aut', 'tests'), /only supported on real devices/);
-        await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.ipa'), /only supported/);
+        await assert.rejects(driver.mobileInstallXCTestBundle('/tmp/Runner.ipa'), /only supported on real devices/);
+        assert.strictEqual(mobileInstallApp.notCalled, true);
         assert.strictEqual(facade.getXCTestRunner.notCalled, true);
         assert.strictEqual(facade.assertTunnelTier.notCalled, true);
         assert.strictEqual(createInstallProxy.notCalled, true);
@@ -291,25 +293,54 @@ describe('XCTestClient', function () {
     });
   });
 
-  describe('installBundle', function () {
-    it('should install an app bundle and close the installation proxy', async function () {
-      await XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.ipa');
+  describe('mobile: installXCTestBundle', function () {
+    it('should install the bundle as mobile: installApp does', async function () {
+      await driver.mobileInstallXCTestBundle('/tmp/Runner.ipa');
       assert.strictEqual(facade.assertTunnelTier.calledOnceWithExactly('XCTest'), true);
-      assert.strictEqual(createInstallProxy.firstCall.args[0], 'device-udid');
-      assert.deepStrictEqual(installProxy.installApplication.firstCall.args, ['/tmp/Runner.ipa']);
-      assert.strictEqual(installProxy.close.calledOnce, true);
-    });
-
-    it('should reject bare xctest bundles before contacting the device', async function () {
-      await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/RunnerTests.xctest'), /\.xctest/);
-      assert.strictEqual(facade.assertTunnelTier.notCalled, true);
+      assert.strictEqual(mobileInstallApp.calledOnceWithExactly('/tmp/Runner.ipa'), true);
+      assert.strictEqual(facade.assertTunnelTier.calledBefore(mobileInstallApp), true);
+      // The installation proxy installs from a path on the device, so it must not get the host path
       assert.strictEqual(createInstallProxy.notCalled, true);
     });
 
-    it('should close the installation proxy when the installation fails', async function () {
-      installProxy.installApplication.rejects(new Error('install failed'));
-      await assert.rejects(XCTestClient.fromDriver(driver).installBundle('/tmp/Runner.app'), /install failed/);
-      assert.strictEqual(installProxy.close.calledOnce, true);
+    // mobile: installApp does not check the extension, so this is the only check
+    for (const xctestApp of [
+      '/tmp/RunnerTests.xctest',
+      '/build/RunnerTests.xctest/',
+      '/tmp/RunnerTests.XCTEST',
+      'https://example.com/RunnerTests.xctest?x=1',
+    ]) {
+      it(`should reject the bare xctest bundle ${xctestApp} before contacting the device`, async function () {
+        await assert.rejects(
+          driver.mobileInstallXCTestBundle(xctestApp),
+          /Bare \.xctest bundles cannot be installed; provide the runner \.app or \.ipa that contains it\./,
+        );
+        assert.strictEqual(facade.assertTunnelTier.notCalled, true);
+        assert.strictEqual(mobileInstallApp.notCalled, true);
+      });
+    }
+
+    it('should not install the bundle without a tunnel', async function () {
+      facade.assertTunnelTier.rejects(new TunnelRequiredError('XCTest', 'device-udid'));
+      await assert.rejects(driver.mobileInstallXCTestBundle('/tmp/Runner.ipa'), /requires a RemoteXPC tunnel/);
+      assert.strictEqual(mobileInstallApp.notCalled, true);
     });
+
+    it('should propagate an installation failure', async function () {
+      mobileInstallApp.rejects(new Error('install failed'));
+      await assert.rejects(driver.mobileInstallXCTestBundle('/tmp/Runner.app'), /install failed/);
+    });
+
+    for (const xctestApp of [
+      '/tmp/Runner.app',
+      '/tmp/Runner.ipa',
+      'https://example.com/Runner.zip',
+      'https://example.com/Runner.ipa?name=RunnerTests.xctest',
+    ]) {
+      it(`should accept ${xctestApp}`, async function () {
+        await driver.mobileInstallXCTestBundle(xctestApp);
+        assert.strictEqual(mobileInstallApp.calledOnceWithExactly(xctestApp), true);
+      });
+    }
   });
 });
