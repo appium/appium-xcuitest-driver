@@ -78,8 +78,13 @@ Use an [iOS predicate](./ios-predicate.md) to leave selected alerts open during 
 handling. The empty string ignores nothing. Set it back to `""` to clear the filter.
 Setting a filter alone does not enable automatic handling.
 
+WebDriverAgent (`appium-webdriveragent`) 17.3.1 and earlier silently ignore this setting.
+Those versions can still accept or dismiss sheets automatically. To check support in a
+running session, send `GET /session/{sessionId}/appium/settings` directly to WebDriverAgent
+using its session ID. Check that the returned settings include `autoAlertIgnorePredicate`.
+
 For example, to accept alerts automatically while leaving action sheets open, use these
-session capabilities with a version of WebDriverAgent that supports this setting.
+session capabilities.
 
 ```json
 {
@@ -95,7 +100,11 @@ use expressions such as `label CONTAINS[c] 'Choose'` or `identifier == 'accountO
 Here `identifier` refers to the native accessibility identifier. Invalid predicate syntax is
 rejected when updating the setting, leaving the previous value in effect.
 
-Detection still prioritizes native alerts, eligible sheets, then Safari web dialogs.
+WebDriverAgent checks native alerts first, then eligible sheets, then Safari web dialogs.
+On iPhone, all sheets are eligible. On iPad, WebDriverAgent skips sheets inside a popover
+(those with a `PopoverDismissRegion` ancestor). It neither handles those sheets automatically
+nor evaluates the predicate for them.
+
 Ignoring the selected sheet does not cause a second search for a lower-priority candidate
 such as a Safari dialog in a scroll view. Explicit W3C accept and dismiss commands and
 `mobile: alert` still handle eligible action sheets even when the filter matches.
