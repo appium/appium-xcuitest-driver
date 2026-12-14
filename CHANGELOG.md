@@ -1,3 +1,9 @@
+## [13.10.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.10.0...v13.10.1) (2026-12-14)
+
+### Bug Fixes
+
+* install XCTest bundles as mobile: installApp installs apps ([#3201](https://github.com/appium/appium-xcuitest-driver/issues/3201)) ([fc7edb2](https://github.com/appium/appium-xcuitest-driver/commit/fc7edb23d50fa0f2819a50238acc4ca41ceedd9a))
+
 ## [13.10.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.8...v13.10.0) (2026-12-14)
 
 ### Features
