@@ -1303,7 +1303,7 @@ Installs an XCTest bundle (`.app` or `.ipa`) on the device under test.
 
 Supported only on **real devices** running **iOS/tvOS 18+** with a running [RemoteXPC tunnel](../guides/remotexpc-tunnels-real-devices.md). Bare `.xctest` bundles are not supported: the device installs only app packages, and an `.xctest` bundle lives in the `PlugIns/` folder of its runner app, so install the runner `.app` or `.ipa` instead.
 
-After these checks, the bundle is installed the same way as by [mobile: installApp](#mobile-installapp): it is copied to the device and installed there, an installed bundle with the same identifier is upgraded in place, and the `appium:appPushTimeout` capability limits the install time. `mobile: installApp` can install the same signed runner `.app` or `.ipa` without the tunnel check, and also accepts the `timeoutMs` and `checkVersion` arguments. Running the tests with [mobile: runXCTest](#mobile-runxctest) and listing them with [mobile: listXCTestBundles](#mobile-listxctestbundles) need the tunnel in both cases.
+After these checks, the bundle is installed the same way as by [mobile: installApp](#mobile-installapp): it is copied to the device (or streamed to it) and installed there, an installed bundle with the same identifier is upgraded in place, and the install is attempted within about the `appium:appPushTimeout` budget. `mobile: installApp` can install the same signed runner `.app` or `.ipa` without the tunnel check, and also accepts the `timeoutMs` and `checkVersion` arguments. Running the tests with [mobile: runXCTest](#mobile-runxctest) and listing them with [mobile: listXCTestBundles](#mobile-listxctestbundles) need the tunnel in both cases.
 
 #### Arguments
 
@@ -1317,9 +1317,11 @@ Lists XCTest-related bundles installed on the device.
 
 Supported only on **real devices** running **iOS/tvOS 18+** with a running [RemoteXPC tunnel](../guides/remotexpc-tunnels-real-devices.md). Listing uses **RemoteXPC** only.
 
+An installed app is listed as a test runner when its bundle identifier ends with `.xctrunner`, as Xcode names a runner app. A runner re-signed with another bundle identifier can still be installed with [mobile: installXCTestBundle](#mobile-installxctestbundle), but it is not listed.
+
 #### Returned Result
 
-Array of XCTest bundles (e.g.: ["XCTesterAppUITests.XCTesterAppUITests/testLaunchPerformance"])
+Array of the bundle identifiers of the test runner apps (e.g.: ["io.appium.XCTesterAppUITests.xctrunner"])
 
 ### mobile: viewportRect
 

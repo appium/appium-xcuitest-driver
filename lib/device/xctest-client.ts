@@ -15,7 +15,6 @@ export interface XCTestDriver {
   readonly opts: {readonly platformVersion?: string | null};
   readonly remoteXPCFacade: RemoteXPCFacade;
   isRealDevice(): boolean;
-  mobileInstallApp(app: string): Promise<void>;
 }
 
 interface XCTestClientDeps {
@@ -23,7 +22,6 @@ interface XCTestClientDeps {
   isRealDevice: boolean;
   platformVersion?: string | null;
   remoteXPCFacade: RemoteXPCFacade;
-  installApp: (app: string) => Promise<void>;
 }
 
 interface RunXCTestOptions {
@@ -45,7 +43,6 @@ export class XCTestClient {
       isRealDevice: driver.isRealDevice(),
       platformVersion: driver.opts.platformVersion,
       remoteXPCFacade: driver.remoteXPCFacade,
-      installApp: async (app) => await driver.mobileInstallApp(app),
     });
   }
 
@@ -75,27 +72,13 @@ export class XCTestClient {
     );
   }
 
-  /**
-   * Installs an XCTest bundle as `mobile: installApp` installs an app: the bundle is copied to the
-   * device before the installation proxy installs it from there.
-   *
-   * @param xctestApp - Path or URL of the bundle, as `mobile: installXCTestBundle` accepts it
-   */
-  async installBundle(xctestApp: string): Promise<void> {
-    this.assertRealDeviceRemoteXpc();
-    if (xctestApp.endsWith('.xctest')) {
-      throw new Error('Bare .xctest bundles cannot be installed; provide the runner .app or .ipa that contains it.');
-    }
-    await this.deps.remoteXPCFacade.assertTunnelTier('XCTest');
-    await this.deps.installApp(xctestApp);
-  }
-
   async listBundles(): Promise<string[]> {
     this.assertRealDeviceRemoteXpc();
     return await listXCTestBundlesViaRemoteXPC(this.deps.udid, this.deps.remoteXPCFacade);
   }
 
-  private assertRealDeviceRemoteXpc(): void {
+  /** Throws unless the device is a real device running iOS/tvOS 18 or newer, as the XCTest commands need. */
+  assertRealDeviceRemoteXpc(): void {
     if (!this.deps.isRealDevice || !supportsApiLevel18(this.deps.platformVersion)) {
       throw new Error(XCTEST_REAL_DEVICE_MSG);
     }
