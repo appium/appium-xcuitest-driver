@@ -112,5 +112,6 @@ function isBareXCTestBundle(xctestApp: string): boolean {
   } catch {
     // Not a URL, but a local path
   }
-  return bundlePath.replace(/[/\\]+$/, '').toLowerCase().endsWith('.xctest');
+  const trimmedPath = bundlePath.replace(/[/\\]+$/, '');
+  return trimmedPath.toLowerCase().endsWith('.xctest');
 }
