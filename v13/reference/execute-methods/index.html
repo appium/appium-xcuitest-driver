@@ -14010,7 +14010,8 @@ kind, no codecs and no audio, and <code>reason.code</code> is <code>h264_encoder
 </ul>
 <h3 id="mobile-installxctestbundle">mobile: installXCTestBundle<a class="headerlink" href="#mobile-installxctestbundle" title="Permanent link">&para;</a></h3>
 <p>Installs an XCTest bundle (<code>.app</code> or <code>.ipa</code>) on the device under test.</p>
-<p>Supported only on <strong>real devices</strong> running <strong>iOS/tvOS 18+</strong> with a running <a href="../../guides/remotexpc-tunnels-real-devices/">RemoteXPC tunnel</a>. Bare <code>.xctest</code> bundles are not supported—provide a <code>.app</code> or <code>.ipa</code> instead.</p>
+<p>Supported only on <strong>real devices</strong> running <strong>iOS/tvOS 18+</strong> with a running <a href="../../guides/remotexpc-tunnels-real-devices/">RemoteXPC tunnel</a>. Bare <code>.xctest</code> bundles are not supported: the device installs only app packages, and an <code>.xctest</code> bundle lives in the <code>PlugIns/</code> folder of its runner app, so install the runner <code>.app</code> or <code>.ipa</code> instead.</p>
+<p>After these checks, the bundle is installed the same way as by <a href="#mobile-installapp">mobile: installApp</a>: it is copied to the device (or streamed to it) and installed there, an installed bundle with the same identifier is upgraded in place, and the install is attempted within about the <code>appium:appPushTimeout</code> budget. <code>mobile: installApp</code> can install the same signed runner <code>.app</code> or <code>.ipa</code> without the tunnel check, and also accepts the <code>timeoutMs</code> and <code>checkVersion</code> arguments. Running the tests with <a href="#mobile-runxctest">mobile: runXCTest</a> and listing them with <a href="#mobile-listxctestbundles">mobile: listXCTestBundles</a> need the tunnel in both cases.</p>
 <h4 id="arguments_52">Arguments<a class="headerlink" href="#arguments_52" title="Permanent link">&para;</a></h4>
 <table>
 <thead>
@@ -14027,7 +14028,7 @@ kind, no codecs and no audio, and <code>reason.code</code> is <code>h264_encoder
 <td>xctestApp</td>
 <td>string</td>
 <td>yes</td>
-<td>Path to your xctest .app bundle. Could be an URL</td>
+<td>Local path of a <code>.app</code> or <code>.ipa</code> bundle, or of a <code>.zip</code> archive with one of them. Could also be the URL of an <code>.ipa</code>, or of a <code>.zip</code> archive with an <code>.ipa</code>. Check the description of the <a href="../capabilities/#app">appium:app capability</a> for what the server must send with a remote <code>.zip</code> archive</td>
 <td>/path/to/my/bundle.app</td>
 </tr>
 </tbody>
@@ -14035,8 +14036,9 @@ kind, no codecs and no audio, and <code>reason.code</code> is <code>h264_encoder
 <h3 id="mobile-listxctestbundles">mobile: listXCTestBundles<a class="headerlink" href="#mobile-listxctestbundles" title="Permanent link">&para;</a></h3>
 <p>Lists XCTest-related bundles installed on the device.</p>
 <p>Supported only on <strong>real devices</strong> running <strong>iOS/tvOS 18+</strong> with a running <a href="../../guides/remotexpc-tunnels-real-devices/">RemoteXPC tunnel</a>. Listing uses <strong>RemoteXPC</strong> only.</p>
+<p>An installed app is listed as a test runner when its bundle identifier ends with <code>.xctrunner</code>, as Xcode names a runner app. A runner re-signed with another bundle identifier can still be installed with <a href="#mobile-installxctestbundle">mobile: installXCTestBundle</a>, but it is not listed.</p>
 <h4 id="returned-result_33">Returned Result<a class="headerlink" href="#returned-result_33" title="Permanent link">&para;</a></h4>
-<p>Array of XCTest bundles (e.g.: ["XCTesterAppUITests.XCTesterAppUITests/testLaunchPerformance"])</p>
+<p>Array of the bundle identifiers of the test runner apps (e.g.: ["io.appium.XCTesterAppUITests.xctrunner"])</p>
 <h3 id="mobile-viewportrect">mobile: viewportRect<a class="headerlink" href="#mobile-viewportrect" title="Permanent link">&para;</a></h3>
 <p>Retrieves the viewport dimensions.
 The viewport is the device's screen size with status bar size subtracted if the latter is present/visible.</p>
@@ -16125,7 +16127,7 @@ Does not work for real devices.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 12, 2026 15:18:10 UTC"><span class="timeago" datetime="2026-12-12T15:18:10+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 12, 2026 15:18:10 UTC">2026-12-12</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 14, 2026 23:48:36 UTC"><span class="timeago" datetime="2026-12-14T23:48:36+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 14, 2026 23:48:36 UTC">2026-12-14</span>
   </span>
 
     
