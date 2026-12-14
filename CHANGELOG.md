@@ -1,3 +1,9 @@
+## [13.10.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.8...v13.10.0) (2026-12-14)
+
+### Features
+
+* warn once per session about legacy UIA class names in xpath locators ([#3198](https://github.com/appium/appium-xcuitest-driver/issues/3198)) ([64047e4](https://github.com/appium/appium-xcuitest-driver/commit/64047e4b14eb8a9a58f35d54c6c4415a36a83838))
+
 ## [13.9.8](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.7...v13.9.8) (2026-12-12)
 
 ### Miscellaneous Chores
