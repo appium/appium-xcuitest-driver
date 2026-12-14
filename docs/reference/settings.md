@@ -97,17 +97,23 @@ WebDriverAgent evaluates the predicate against the detected alert's snapshot bef
 `autoAcceptAlerts`, `autoDismissAlerts`, or [autoClickAlertSelector](#autoclickalertselector).
 A match skips all three, including for system and limited-access prompts. To narrow the filter,
 use expressions such as `label CONTAINS[c] 'Choose'` or `identifier == 'accountOptions'`.
-Here `identifier` refers to the native accessibility identifier. Invalid predicate syntax is
-rejected when updating the setting, leaving the previous value in effect.
+Here `identifier` refers to the native accessibility identifier. Use direct attribute
+comparisons, optionally combined with `AND`, `OR`, or `NOT`. The filter rejects expressions
+such as `FUNCTION` and `SUBQUERY`. If parsing or trial evaluation fails, the previous filter
+remains in effect.
+
+For a Safari web dialog, the predicate sees the inner dialog element
+(`XCUIElementTypeOther`). A filter on `XCUIElementTypeScrollView` will not match the
+dialog because the scroll view is only its container.
 
 WebDriverAgent checks native alerts first, then eligible sheets, then Safari web dialogs.
 On iPhone, all sheets are eligible. On iPad, WebDriverAgent skips sheets inside a popover
 (those with a `PopoverDismissRegion` ancestor). It neither handles those sheets automatically
 nor evaluates the predicate for them.
 
-Ignoring the selected sheet does not cause a second search for a lower-priority candidate
-such as a Safari dialog in a scroll view. Explicit W3C accept and dismiss commands and
-`mobile: alert` still handle eligible action sheets even when the filter matches.
+A match ends the current monitor poll. For example, ignoring a sheet does not trigger a
+second search for a lower-priority Safari dialog. Explicit W3C accept and dismiss commands
+and `mobile: alert` still handle eligible action sheets even when the filter matches.
 
 ## autoClickAlertSelector
 
