@@ -1309,7 +1309,7 @@ After these checks, the bundle is installed the same way as by [mobile: installA
 
 Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
-xctestApp | string | yes | Local path of a `.app` or `.ipa` bundle, or of a `.zip` archive with one of them. Could also be the URL of an `.ipa`, or of a `.zip` archive with an `.ipa` | /path/to/my/bundle.app
+xctestApp | string | yes | Local path of a `.app` or `.ipa` bundle, or of a `.zip` archive with one of them. Could also be the URL of an `.ipa`, or of a `.zip` archive with an `.ipa`. Check the description of the [appium:app capability](./capabilities.md#app) for what the server must send with a remote `.zip` archive | /path/to/my/bundle.app
 
 ### mobile: listXCTestBundles
 
