@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import sinon from 'sinon';
@@ -55,11 +56,19 @@ describe('process args', function () {
     mockDriver.verify();
   });
 
+  it('rejects an invalid initial filter before sending the WDA session request', async function () {
+    const instance = new XCUITestDriver({} as any);
+    instance.initialSettings = Object.freeze({autoAlertIgnorePredicate: 42});
+    const proxy = sinon.stub(instance, 'proxyCommand').resolves();
+    await assert.rejects(startWdaSession.call(instance, BUNDLE_ID), /autoAlertIgnorePredicate must be a string/);
+    sinon.assert.notCalled(proxy);
+  });
+
   for (const action of ['accept', 'dismiss']) {
     it(`sends the initial alert filter in the same WDA request as auto-${action}`, async function () {
       const instance = new XCUITestDriver({} as any);
       const filter = "type == 'XCUIElementTypeSheet'";
-      instance.onInitialSettings({autoAlertIgnorePredicate: filter, unrelated: true});
+      instance.initialSettings = Object.freeze({autoAlertIgnorePredicate: filter, unrelated: true});
       instance.opts.autoAcceptAlerts = action === 'accept';
       instance.opts.autoDismissAlerts = action === 'dismiss';
       const proxy = sinon.stub(instance, 'proxyCommand').resolves();

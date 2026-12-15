@@ -409,8 +409,12 @@ async function createWdaSession(driver: XCUITestDriver, bundleId?: string, proce
       (driver.opts.connectHardwareKeyboard === true ? false : true),
   };
   // WDA may poll during POST /session, before Appium sends the regular settings update.
-  if (driver.initialAutoAlertIgnorePredicate !== undefined) {
-    wdaCaps.autoAlertIgnorePredicate = driver.initialAutoAlertIgnorePredicate;
+  const filter = driver.initialSettings?.autoAlertIgnorePredicate;
+  if (filter != null) {
+    if (typeof filter !== 'string') {
+      throw new errors.InvalidArgumentError('autoAlertIgnorePredicate must be a string');
+    }
+    wdaCaps.autoAlertIgnorePredicate = filter;
   }
   if (driver.opts.autoAcceptAlerts) {
     wdaCaps.defaultAlertAction = 'accept';
