@@ -96,8 +96,9 @@ On iPhone, all sheets are eligible. On iPad, WebDriverAgent skips sheets inside 
 (those with a `PopoverDismissRegion` ancestor). It neither handles those sheets automatically
 nor evaluates the predicate for them.
 
-A match ends the current monitor poll. For example, ignoring a sheet does not trigger a
-second search for a lower-priority Safari dialog. Explicit W3C accept and dismiss commands
+When the filter matches, the monitor continues checking other active apps and can still
+handle a limited-access prompt. It does not repeat the same query to find a lower-priority
+candidate, such as a Safari dialog behind a sheet. Explicit W3C accept and dismiss commands
 and [`mobile: alert`](./execute-methods.md#mobile-alert) still handle eligible action sheets
 even when the filter matches.
 
