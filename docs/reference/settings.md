@@ -189,29 +189,20 @@ slower and less memory efficient.
 | -- | -- |
 | `boolean` | `false` |
 
-Available with WebDriverAgent 17.3.0 and later.
+Whether to omit elements located behind an accessibility modal in the same window
+from the page source and element searches. For example, if both a sheet and the
+underlying screen have a **Save** button, only the one on the sheet matches when
+this setting is enabled.
 
-The default (`false`) preserves XCTest’s lookup behavior. A test can still find a
-control behind a sheet or alert even when it cannot tap that control.
+Enabling this setting can improve performance when a modal covers a large view
+hierarchy. However, it may slow down searches on screens without a modal and
+introduce additional lookups when searching within cached elements.
 
-Set `excludeNonModalElements` to `true` to omit controls behind an accessibility modal
-in the same window from page source and element searches. If both screens have a **Save**
-button, only the one on the sheet matches. A wait for an element unique to the underlying
-screen to disappear can succeed as soon as the sheet opens, even if the app kept that
-element on screen behind the sheet.
-If a cached reference becomes stale, find the control again after dismissing the modal.
-
-Filtering can speed up page source retrieval and app-wide searches when a modal covers
-many elements. It can also slow down searches on screens without a modal. After you
-change the setting, WebDriverAgent may need an extra app-wide lookup the next time
-you use a cached element.
-
-Other windows remain searchable. If controls disappear from a color picker or Safari
-view controller, disable this setting while interacting with it. On iPad, this can also
-affect share sheets and photo, document, or contact pickers. Enabling the setting requires
-an XCTest runtime that supports modal pruning.
-
-See [how to measure the performance trade-offs of modal filtering](../troubleshooting/wda-slowness.md#when-a-sheet-or-alert-covers-a-large-view).
+The default preserves XCTest's behavior. Enabling this setting changes which
+elements can be found and may cause cached references to become stale.
+Some system views, such as color pickers and Safari view controllers, may also
+lose accessible controls. On iPad, this can affect share sheets and photo,
+document, or contact pickers.
 
 ## includeCustomActionsInPageSource
 
