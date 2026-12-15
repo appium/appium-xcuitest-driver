@@ -191,19 +191,27 @@ slower and less memory efficient.
 
 Available with WebDriverAgent 17.3.0 and later.
 
-By default, XCTest can find a control behind a sheet or alert even when the control
-is not hittable. Set `excludeNonModalElements` to `true` to omit controls behind an
-accessibility modal in the same window from page source and element searches.
-For example, if a sheet and the screen behind it both have a **Save** button, a lookup
-can target the one on the sheet. A cached reference to a covered control can become
-stale. Find it again after dismissing the modal.
+The default (`false`) preserves XCTest’s lookup behavior. A test can still find a
+control behind a sheet or alert even when it cannot tap that control.
+
+Set `excludeNonModalElements` to `true` to omit controls behind an accessibility modal
+in the same window from page source and element searches. If both screens have a **Save**
+button, only the one on the sheet matches. A wait for an element unique to the underlying
+screen to disappear can succeed as soon as the sheet opens, even if the app kept that
+element on screen behind the sheet.
+If a cached reference becomes stale, find the control again after dismissing the modal.
+
+Filtering can speed up page source retrieval and app-wide searches when a modal covers
+many elements. It can also slow down searches on screens without a modal. After you
+change the setting, WebDriverAgent may need an extra app-wide lookup the next time
+you use a cached element.
 
 Other windows remain searchable. If controls disappear from a color picker or Safari
 view controller, disable this setting while interacting with it. On iPad, this can also
 affect share sheets and photo, document, or contact pickers. Enabling the setting requires
 an XCTest runtime that supports modal pruning.
 
-See [when modal filtering can speed up searches](../troubleshooting/wda-slowness.md#when-a-sheet-or-alert-covers-a-large-view).
+See [how to measure the performance trade-offs of modal filtering](../troubleshooting/wda-slowness.md#when-a-sheet-or-alert-covers-a-large-view).
 
 ## includeCustomActionsInPageSource
 
