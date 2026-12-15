@@ -103,23 +103,6 @@ the main thread in an endless loop. Most likely, such apps are not automatable a
 automatable without fixing the app source code itself.
 
 
-## Choosing an optimization for page source and element lookup
-
-| Slow operation | What can help | Trade-off |
-| --- | --- | --- |
-| XPath lookup for a known control | Use a native locator such as accessibility ID or an iOS predicate to avoid building XML for the lookup. | An ID needs to identify the intended control. A predicate may need an explicit search scope to distinguish duplicates. |
-| XML page source on a deep or wide screen | Lower `snapshotMaxDepth` or `snapshotMaxChildren` to capture fewer nodes. | Elements beyond either limit disappear from the snapshot, including elements a test might need. |
-| XML page source when only a few attributes matter | Exclude expensive attributes such as `visible` with `pageSourceExcludedAttributes`. | Consumers of that source lose the excluded values. |
-| XML page source or app-scoped lookup while a sheet or alert covers a large hierarchy | Enable `excludeNonModalElements` so XCTest can skip the covered elements in that window. | The search results change. Some system pickers can lose controls, and screens without a modal can be slower. |
-| Repeated child lookups with modal pruning enabled | Reuse the same cached parent when searching within it. | The first child lookup or scoped scroll for each newly cached parent needs an application-wide identity lookup. Searching once in each of 50 rows pays that cost 50 times. |
-
-For modal pruning, time the same operation with the setting off and on, both before opening
-the modal and while it is open. For child lookups, measure the first search in each parent
-separately from repeated searches in one parent. Check that each lookup still finds the
-intended element. See the [locator strategies](../reference/locator-strategies.md) and the
-[modal setting and its compatibility limits](../reference/settings.md#excludenonmodalelements).
-
-
 ## Slow Page Source Retrieval
 
 You observe timeouts or unusual slowness while retrieving the page source of the app.
@@ -156,6 +139,20 @@ the slowness are commonly the following:
   animations on the main thread
 
 
+### When a sheet or alert covers a large view
+
+Try [`excludeNonModalElements`](../reference/settings.md#excludenonmodalelements) if page
+source retrieval or app-wide searches slow down while a modal is open. XCTest can skip
+the covered part of the hierarchy in the same window. Check that your locators still
+find the intended controls, especially in system pickers.
+
+Compare timings with the setting on and off, both before and after opening the modal.
+Screens without a modal can be slower with this setting enabled. The first child lookup
+or scoped scroll within each newly cached parent also requires an app-wide lookup.
+Searching once per row in a list pays this cost for every row. Repeated searches within
+the same cached row reuse the result.
+
+
 ## Slow Element Search Using XPath
 
 You observe timeouts or unusual slowness of XPath locators (in comparison to other location
@@ -182,6 +179,8 @@ converter, which flags locators it could only convert approximately and skips th
 convert.
 If using XPath locators is the only option, then the following suggestions may help:
 
+- If a [sheet or alert covers a large view](#when-a-sheet-or-alert-covers-a-large-view),
+  try excluding the covered elements from the snapshot.
 - Reduce the size of the app hierarchy using the [`snapshotMaxDepth`](../reference/settings.md#snapshotmaxdepth)
   and/or [`snapshotMaxChildren`](../reference/settings.md#snapshotmaxchildren) settings
 - Retrieve the page source without the `visible` and/or `accessible` attributes, using the [`mobile: source`](../reference/execute-methods.md#mobile-source)

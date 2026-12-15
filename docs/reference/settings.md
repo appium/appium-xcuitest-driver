@@ -191,22 +191,19 @@ slower and less memory efficient.
 
 Available with WebDriverAgent 17.3.0 and later.
 
-By default, WebDriverAgent follows XCTest: a lookup can find a control behind an alert
-even when the control is not hittable.
+By default, XCTest can find a control behind a sheet or alert even when the control
+is not hittable. Set `excludeNonModalElements` to `true` to omit controls behind an
+accessibility modal in the same window from page source and element searches.
+For example, if a sheet and the screen behind it both have a **Save** button, a lookup
+can target the one on the sheet. A cached reference to a covered control can become
+stale. Find it again after dismissing the modal.
 
-When enabled, WebDriverAgent honors each window’s accessibility modal boundary in page
-source and element lookups. This helps a test wait for a covered control to reappear after
-a sheet or alert closes. A cached reference to a covered control can become stale. Find
-the control again after dismissal if an action on that reference failed.
+Other windows remain searchable. If controls disappear from a color picker or Safari
+view controller, disable this setting while interacting with it. On iPad, this can also
+affect share sheets and photo, document, or contact pickers. Enabling the setting requires
+an XCTest runtime that supports modal pruning.
 
-For the performance trade-offs of pruning during page source retrieval and scoped lookups,
-see [Choosing an optimization for page source and element lookup](../troubleshooting/wda-slowness.md#choosing-an-optimization-for-page-source-and-element-lookup).
-
-A modal presented in a separate window can leave other windows searchable. Some remote
-controllers, including the color picker and Safari view controller, can lose their own
-controls. On iPad this can also affect share sheets and photo, document, or contact pickers.
-Disable the setting while interacting with those controls. Enabling it requires an XCTest
-runtime that supports modal pruning.
+See [when modal filtering can speed up searches](../troubleshooting/wda-slowness.md#when-a-sheet-or-alert-covers-a-large-view).
 
 ## includeCustomActionsInPageSource
 
