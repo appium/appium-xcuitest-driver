@@ -295,6 +295,7 @@ export class XCUITestDriver
 
   static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
+  initialAutoAlertIgnorePredicate?: string;
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
   contexts: string[] = [];
@@ -448,6 +449,15 @@ export class XCUITestDriver
     return this.getOrCreateRemoteXPCFacade();
   }
 
+  /** Capture the launch filter before WDA starts automatic alert handling. */
+  onInitialSettings(settings: Readonly<StringRecord>): void {
+    const filter = settings.autoAlertIgnorePredicate;
+    if (filter != null && typeof filter !== 'string') {
+      throw new errors.InvalidArgumentError('autoAlertIgnorePredicate must be a string');
+    }
+    this.initialAutoAlertIgnorePredicate = filter ?? undefined;
+  }
+
   override async onIpcInit(): Promise<void> {
     await sessionClaimHandler.registerActiveSession(this);
   }
@@ -487,6 +497,7 @@ export class XCUITestDriver
   }
 
   override async deleteSession(sessionId?: string): Promise<void> {
+    this.initialAutoAlertIgnorePredicate = undefined;
     sessionClaimHandler.unregisterActiveSession(this);
     // A new session on the same device waits for the teardown to complete before it starts
     await sessionClaimHandler.trackTeardown(this, async () => await this.teardownSession(sessionId));
