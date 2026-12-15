@@ -155,29 +155,3 @@ export async function listXCTestBundlesViaRemoteXPC(udid: string, facade: Remote
     await installProxy.close();
   }
 }
-
-/**
- * Install an XCTest bundle via RemoteXPC.
- * Only supports .ipa and .app bundles (not bare .xctest directories).
- */
-export async function installXCTestBundleViaRemoteXPC(
-  udid: string,
-  xctestApp: string,
-  facade: RemoteXPCFacade,
-): Promise<void> {
-  if (xctestApp.endsWith('.xctest')) {
-    throw new Error('Bare .xctest bundles cannot be installed via RemoteXPC. Provide a .app or .ipa instead.');
-  }
-
-  await facade.assertTunnelTier('XCTest');
-  const installProxy = await InstallationProxyClient.create(udid, {
-    facade,
-    logger: xctestLog,
-  });
-  try {
-    await installProxy.installApplication(xctestApp);
-    xctestLog.info(`Installed XCTest bundle: ${xctestApp}`);
-  } finally {
-    await installProxy.close();
-  }
-}

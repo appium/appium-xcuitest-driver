@@ -55,6 +55,33 @@ describe('process args', function () {
     mockDriver.verify();
   });
 
+  for (const action of ['accept', 'dismiss']) {
+    it(`sends the initial alert filter in the same WDA request as auto-${action}`, async function () {
+      const instance = new XCUITestDriver({} as any);
+      const filter = "type == 'XCUIElementTypeSheet'";
+      instance.onInitialSettings({autoAlertIgnorePredicate: filter, unrelated: true});
+      instance.opts.autoAcceptAlerts = action === 'accept';
+      instance.opts.autoDismissAlerts = action === 'dismiss';
+      const proxy = sinon.stub(instance, 'proxyCommand').resolves();
+      await startWdaSession.call(instance, BUNDLE_ID);
+      sinon.assert.calledOnceWithExactly(proxy, '/session', 'POST', {
+        capabilities: {
+          firstMatch: [
+            {
+              ...DEFAULT_CAPS,
+              bundleId: BUNDLE_ID,
+              arguments: [],
+              environment: {},
+              defaultAlertAction: action,
+              autoAlertIgnorePredicate: filter,
+            },
+          ],
+          alwaysMatch: {},
+        },
+      });
+    });
+  }
+
   describe('send process args as object', function () {
     it('should send translated POST /session request with valid desired caps to WDA', async function () {
       mockDriver.expects('proxyCommand').once().withExactArgs('/session', 'POST', desired);
