@@ -1748,6 +1748,41 @@
 
 <!-- Table of contents item -->
 <li class="md-nav__item">
+  <a href="#excludenonmodalelements" class="md-nav__link">
+    <span class="md-ellipsis"> excludeNonModalElements </span>
+  </a>
+
+  <!-- Table of contents list -->
+  
+</li>
+      
+        <!--
+  Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+-->
+
+<!-- modified from https://raw.githubusercontent.com/squidfunk/mkdocs-material/master/src/templates/partials/toc-item.html
+     for the purpose of not showing all heading objects in the TOC -->
+
+<!-- Table of contents item -->
+<li class="md-nav__item">
   <a href="#includecustomactionsinpagesource" class="md-nav__link">
     <span class="md-ellipsis"> includeCustomActionsInPageSource </span>
   </a>
@@ -4762,6 +4797,41 @@
 
 <!-- Table of contents item -->
 <li class="md-nav__item">
+  <a href="#excludenonmodalelements" class="md-nav__link">
+    <span class="md-ellipsis"> excludeNonModalElements </span>
+  </a>
+
+  <!-- Table of contents list -->
+  
+</li>
+      
+        <!--
+  Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+-->
+
+<!-- modified from https://raw.githubusercontent.com/squidfunk/mkdocs-material/master/src/templates/partials/toc-item.html
+     for the purpose of not showing all heading objects in the TOC -->
+
+<!-- Table of contents item -->
+<li class="md-nav__item">
   <a href="#includecustomactionsinpagesource" class="md-nav__link">
     <span class="md-ellipsis"> includeCustomActionsInPageSource </span>
   </a>
@@ -6138,6 +6208,33 @@ snapshots may provide unreliable or distorted results, but this may not cover al
 example, <a href="https://github.com/appium/WebDriverAgent/issues/1085">with custom keyboards</a>. Setting
 this value may help with handling such edge cases, though it may also result in snapshots being
 slower and less memory efficient.</p>
+<h2 id="excludenonmodalelements">excludeNonModalElements<a class="headerlink" href="#excludenonmodalelements" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>boolean</code></td>
+<td><code>false</code></td>
+</tr>
+</tbody>
+</table>
+<p>Whether to omit elements located behind an accessibility modal in the same window
+from the page source and element searches. For example, if both a sheet and the
+underlying screen have a <strong>Save</strong> button, only the one on the sheet matches when
+this setting is enabled.</p>
+<p>Enabling this setting can improve performance when a modal covers a large view
+hierarchy. However, it may slow down searches on screens without a modal and
+introduce additional lookups when searching within cached elements.</p>
+<p>The default preserves XCTest's behavior. Enabling this setting changes which
+elements can be found and may cause cached references to become stale.
+Some system views, such as color pickers and Safari view controllers, may also
+lose accessible controls. On iPad, this can affect share sheets and photo,
+document, or contact pickers.</p>
 <h2 id="includecustomactionsinpagesource">includeCustomActionsInPageSource<a class="headerlink" href="#includecustomactionsinpagesource" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -6806,7 +6903,7 @@ for input rules, reset and reload semantics, User-Agent interactions, device sup
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="November 24, 2026 06:38:34 UTC"><span class="timeago" datetime="2026-11-24T06:38:34+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="November 24, 2026 06:38:34 UTC">2026-11-24</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 16, 2026 04:13:24 UTC"><span class="timeago" datetime="2026-12-16T04:13:24+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 16, 2026 04:13:24 UTC">2026-12-16</span>
   </span>
 
     
