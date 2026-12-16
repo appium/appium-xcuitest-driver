@@ -1,3 +1,9 @@
+## [13.11.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.10.1...v13.11.0) (2026-12-16)
+
+### Features
+
+* support the excludeNonModalElements setting with WDA 17.3.0 ([#3202](https://github.com/appium/appium-xcuitest-driver/issues/3202)) ([5ee0eef](https://github.com/appium/appium-xcuitest-driver/commit/5ee0eef29c03e92590c2588ec37bea2fbbd3693e))
+
 ## [13.10.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.10.0...v13.10.1) (2026-12-14)
 
 ### Bug Fixes
