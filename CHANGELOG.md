@@ -1,3 +1,9 @@
+## [13.11.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.0...v13.11.1) (2026-12-16)
+
+### Bug Fixes
+
+* accept only service names in mobile: resetPermission ([#3205](https://github.com/appium/appium-xcuitest-driver/issues/3205)) ([db1d00b](https://github.com/appium/appium-xcuitest-driver/commit/db1d00b9f417ebd1a3eb397f0b79a32b26ea1a3e))
+
 ## [13.11.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.10.1...v13.11.0) (2026-12-16)
 
 ### Features
