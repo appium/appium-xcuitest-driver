@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
+import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
-import {startWdaSession} from '../../lib/commands/wda/startup.js';
+import {start, startWdaSession} from '../../lib/commands/wda/startup.js';
 import {XCUITestDriver} from '../../lib/driver.js';
 
 describe('process args', function () {
@@ -54,6 +55,49 @@ describe('process args', function () {
 
   afterEach(function () {
     mockDriver.verify();
+  });
+
+  function startupDriver() {
+    const instance = new XCUITestDriver({} as any);
+    instance.sessionId = 'test';
+    instance.initialSettings = {autoAlertIgnorePredicate: "label MATCHES '.*'"};
+    instance.opts.wdaStartupRetries = 2;
+    instance.opts.wdaStartupRetryInterval = 1;
+    const launch = sinon.stub().resolves({build: {version: 'test'}});
+    const wda = {
+      launch,
+      url: new URL('http://localhost:8100'),
+      cleanupObsoleteProcesses: sinon.stub().resolves(),
+      isSourceFresh: sinon.stub().resolves(true),
+      setupCaching: sinon.stub().resolves(true),
+      proxyReqRes: sinon.stub(),
+    };
+    Object.defineProperties(instance, {
+      wda: {value: wda},
+      remoteXPCFacade: {value: {}},
+      deviceConnectionsFactory: {value: {requestConnection: sinon.stub().resolves()}},
+    });
+    sinon.stub(instance, 'isRealDevice').returns(false);
+    const proxy = sinon.stub(instance, 'proxyCommand').resolves();
+    return {instance, launch, proxy};
+  }
+
+  it('stops startup after WDA rejects the initial alert filter', async function () {
+    const {instance, launch, proxy} = startupDriver();
+    const error = new errors.SessionNotCreatedError('Invalid autoAlertIgnorePredicate: Unsupported comparison');
+    proxy.rejects(error);
+    await assert.rejects(start.call(instance), (err) => err === error);
+    sinon.assert.calledOnce(launch);
+    sinon.assert.calledOnce(proxy);
+  });
+
+  it('still retries unrelated WDA session failures with an initial filter', async function () {
+    const {instance, launch, proxy} = startupDriver();
+    instance.initialSettings = {autoAlertIgnorePredicate: "type == 'XCUIElementTypeSheet'"};
+    proxy.onFirstCall().rejects(new errors.SessionNotCreatedError('Application failed to launch'));
+    await start.call(instance);
+    sinon.assert.calledTwice(launch);
+    sinon.assert.calledTwice(proxy);
   });
 
   it('rejects an invalid initial filter before sending the WDA session request', async function () {

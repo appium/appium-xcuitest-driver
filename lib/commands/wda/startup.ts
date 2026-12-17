@@ -241,7 +241,7 @@ async function runStartupWithRetries(
   startupRetries: number,
   startupRetryInterval: number,
 ): Promise<void> {
-  let shortCircuitError: InstanceType<typeof errors.TimeoutError> | null = null;
+  let shortCircuitError: Error | null = null;
   let retryCount = 0;
 
   await retryInterval(startupRetries, startupRetryInterval, async () => {
@@ -307,7 +307,7 @@ async function handleLaunchFailure(driver: XCUITestDriver, err: unknown): Promis
   await quitAndThrow(driver, errorMsg);
 }
 
-async function establishProxySession(driver: XCUITestDriver): Promise<InstanceType<typeof errors.TimeoutError> | null> {
+async function establishProxySession(driver: XCUITestDriver): Promise<Error | null> {
   driver.proxyReqRes = driver.wda.proxyReqRes.bind(driver.wda);
   driver.jwpProxyActive = true;
 
@@ -320,7 +320,13 @@ async function establishProxySession(driver: XCUITestDriver): Promise<InstanceTy
     return null;
   } catch (err) {
     driver.logEvent('wdaSessionFailed');
-    if (err instanceof errors.TimeoutError) {
+    // A new WDA process cannot fix an invalid initial filter. Keep unrelated startup failures retryable.
+    const invalidFilter =
+      driver.initialSettings?.autoAlertIgnorePredicate != null &&
+      ((err instanceof errors.SessionNotCreatedError && err.message.includes('Invalid autoAlertIgnorePredicate:')) ||
+        (err instanceof errors.InvalidArgumentError &&
+          err.message.includes('autoAlertIgnorePredicate must be a string')));
+    if (err instanceof errors.TimeoutError || invalidFilter) {
       driver.log.debug(err.stack);
       return err;
     }
