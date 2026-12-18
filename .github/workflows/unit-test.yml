@@ -42,5 +42,10 @@ jobs:
         name: Run format check
       - run: npm run arch:check
         name: Check architecture
+      # Collect coverage on one LTS version without running the suite twice.
+      - run: npm run test:coverage
+        if: strategy.job-index == 0
+        name: Unit Tests with coverage
       - run: npm run test
+        if: strategy.job-index != 0
         name: Unit Tests
