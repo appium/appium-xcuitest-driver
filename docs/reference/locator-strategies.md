@@ -61,7 +61,7 @@ This strategy is an alias for the [`name` strategy](#name).
 |---|---|---|
 |`-ios predicate string`|⭐⭐⭐⭐⭐|`(name == 'done' OR value == 'done') AND type IN {'XCUIElementTypeButton', 'XCUIElementTypeKey'}`|
 
-This strategy is mapped to the native XCTest predicate locator. Check the [Predicate Locator Strategy guide](./ios-predicate.md)
+This strategy is mapped to the native XCTest predicate locator. Check the [Predicate Locator Strategy guide](../guides/ios-predicate.md)
 for more details on how to build effective predicate expressions. All supported element [attributes](element-attributes.md)
 can be used in these expressions.
 
@@ -80,7 +80,7 @@ This strategy is mapped to the native XCTest predicate locator, but with respect
 element tree hierarchy. Such locators are basically a supertype of [predicate string](#predicate-string).
 Since WebDriverAgent 17.1.0 (required by XCUITest driver 13.7.0 and later), class chains
 also support axis steps for the parent, ancestors and siblings of the matched elements, which previously required XPath.
-Read the [Class Chain Locator Strategy](./ios-class-chain.md) article
+Read the [Class Chain Locator Strategy](../guides/ios-class-chain.md) article
 for more details on how to build such locators.
 
 !!! info "When to Use"
