@@ -19,6 +19,8 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    # Let test workers flush their results, but bound a job with leaked handles.
+    timeout-minutes: 15
     needs:
       - node_matrix
     strategy:
