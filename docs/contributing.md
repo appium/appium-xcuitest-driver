@@ -21,7 +21,8 @@ npm run watch
 To run unit/functional tests:
 
 ```bash
-npm run test # unit 
+npm run test # unit
+npm run test:coverage # unit tests with coverage for loaded driver sources
 npm run e2e-test # functional
 ```
 
