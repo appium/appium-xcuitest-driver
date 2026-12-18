@@ -416,4 +416,156 @@ describe('element commands', function () {
       assert.strictEqual(rect.height, 200);
     });
   });
+
+  describe('element getters', function () {
+    // WDA element ids are UUIDs; clients send them wrapped in a W3C element reference
+    const buttonsLabelId = '0B000000-0000-0000-6E0B-000000000000';
+    const imageViewLabelId = '0D000000-0000-0000-6E0B-000000000000';
+    const buttonsLabel = {'element-6066-11e4-a52e-4f735466cecf': buttonsLabelId};
+    const webElementId = '5000';
+    const webElement = {'element-6066-11e4-a52e-4f735466cecf': webElementId};
+    let webContextStub: sinon.SinonStub;
+    let webBackend: {
+      getText: sinon.SinonStub;
+      getTagName: sinon.SinonStub;
+      isDisplayed: sinon.SinonStub;
+      getRect: sinon.SinonStub;
+    };
+
+    beforeEach(function () {
+      webContextStub = sandbox.stub(driver, 'isWebContext').returns(false);
+      webBackend = {
+        getText: sandbox.stub().resolves('Guinea Pig'),
+        getTagName: sandbox.stub().resolves('h1'),
+        isDisplayed: sandbox.stub().resolves(true),
+        getRect: sandbox.stub().resolves({x: 8, y: 21, width: 359, height: 37}),
+      };
+      sandbox.stub(driver, '_webExecutionBackend').get(() => webBackend);
+    });
+
+    function useWebContext(): void {
+      webContextStub.returns(true);
+    }
+
+    describe('getText', function () {
+      it('should get the text of a native element from WDA', async function () {
+        proxyStub.resolves('Buttons');
+
+        assert.strictEqual(await driver.getText(buttonsLabel), 'Buttons');
+        sinon.assert.calledOnceWithExactly(proxyStub, `/element/${buttonsLabelId}/text`, 'GET');
+        sinon.assert.notCalled(webBackend.getText);
+      });
+
+      it('should not mix up the texts of two native elements', async function () {
+        proxyStub.withArgs(`/element/${buttonsLabelId}/text`, 'GET').resolves('Buttons');
+        proxyStub.withArgs(`/element/${imageViewLabelId}/text`, 'GET').resolves('Image View');
+
+        assert.strictEqual(await driver.getText(buttonsLabelId), 'Buttons');
+        assert.strictEqual(await driver.getText(imageViewLabelId), 'Image View');
+      });
+
+      it('should get the text of a web element from the web backend', async function () {
+        useWebContext();
+
+        assert.strictEqual(await driver.getText(webElement), 'Guinea Pig');
+        sinon.assert.calledOnceWithExactly(webBackend.getText, webElementId);
+        sinon.assert.notCalled(proxyStub);
+      });
+    });
+
+    describe('getName', function () {
+      it('should get the element type of a native element from WDA', async function () {
+        proxyStub.resolves('XCUIElementTypeStaticText');
+
+        assert.strictEqual(await driver.getName(buttonsLabel), 'XCUIElementTypeStaticText');
+        sinon.assert.calledOnceWithExactly(proxyStub, `/element/${buttonsLabelId}/name`, 'GET');
+        sinon.assert.notCalled(webBackend.getTagName);
+      });
+
+      it('should get the tag name of a web element from the web backend', async function () {
+        useWebContext();
+
+        assert.strictEqual(await driver.getName(webElement), 'h1');
+        sinon.assert.calledOnceWithExactly(webBackend.getTagName, webElementId);
+        sinon.assert.notCalled(proxyStub);
+      });
+    });
+
+    describe('elementDisplayed', function () {
+      for (const displayed of [true, false]) {
+        it(`should return ${displayed} when WDA reports a native element as ${displayed ? '' : 'not '}displayed`, async function () {
+          proxyStub.resolves(displayed);
+
+          assert.strictEqual(await driver.elementDisplayed(buttonsLabel), displayed);
+          sinon.assert.calledOnceWithExactly(proxyStub, `/element/${buttonsLabelId}/displayed`, 'GET');
+          sinon.assert.notCalled(webBackend.isDisplayed);
+        });
+      }
+
+      it('should get the visibility of a web element from the web backend', async function () {
+        useWebContext();
+        webBackend.isDisplayed.resolves(false);
+
+        assert.strictEqual(await driver.elementDisplayed(webElement), false);
+        sinon.assert.calledOnceWithExactly(webBackend.isDisplayed, webElementId);
+        sinon.assert.notCalled(proxyStub);
+      });
+    });
+
+    describe('getLocation', function () {
+      it('should return only the origin of the WDA rect', async function () {
+        proxyStub.resolves({x: 20, y: 143, width: 335, height: 44});
+
+        assert.deepStrictEqual(await driver.getLocation(buttonsLabel), {x: 20, y: 143});
+        sinon.assert.calledOnceWithExactly(proxyStub, `/element/${buttonsLabelId}/rect`, 'GET');
+        sinon.assert.notCalled(webBackend.getRect);
+      });
+
+      it('should not mix up the locations of two native elements', async function () {
+        proxyStub.withArgs(`/element/${buttonsLabelId}/rect`, 'GET').resolves({x: 20, y: 143, width: 335, height: 44});
+        proxyStub
+          .withArgs(`/element/${imageViewLabelId}/rect`, 'GET')
+          .resolves({x: 20, y: 407, width: 335, height: 44});
+
+        assert.deepStrictEqual(await driver.getLocation(buttonsLabelId), {x: 20, y: 143});
+        assert.deepStrictEqual(await driver.getLocation(imageViewLabelId), {x: 20, y: 407});
+      });
+    });
+
+    describe('getLocationInView', function () {
+      it('should return the location of a native element', async function () {
+        proxyStub.resolves({x: 20, y: 143, width: 335, height: 44});
+
+        assert.deepStrictEqual(await driver.getLocationInView(buttonsLabel), {x: 20, y: 143});
+        sinon.assert.calledOnceWithExactly(proxyStub, `/element/${buttonsLabelId}/rect`, 'GET');
+        sinon.assert.notCalled(webBackend.getRect);
+      });
+
+      it('should return the location of a web element', async function () {
+        useWebContext();
+
+        assert.deepStrictEqual(await driver.getLocationInView(webElement), {x: 8, y: 21});
+        sinon.assert.calledOnceWithExactly(webBackend.getRect, webElementId);
+        sinon.assert.notCalled(proxyStub);
+      });
+    });
+
+    describe('getSize', function () {
+      it('should return only the size of the WDA rect of a native element', async function () {
+        proxyStub.resolves({x: 20, y: 143, width: 335, height: 44});
+
+        assert.deepStrictEqual(await driver.getSize(buttonsLabel), {width: 335, height: 44});
+        sinon.assert.calledOnceWithExactly(proxyStub, `/element/${buttonsLabelId}/rect`, 'GET');
+        sinon.assert.notCalled(webBackend.getRect);
+      });
+
+      it('should return only the size of the rect of a web element', async function () {
+        useWebContext();
+
+        assert.deepStrictEqual(await driver.getSize(webElement), {width: 359, height: 37});
+        sinon.assert.calledOnceWithExactly(webBackend.getRect, webElementId);
+        sinon.assert.notCalled(proxyStub);
+      });
+    });
+  });
 });

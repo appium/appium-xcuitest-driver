@@ -1,5 +1,5 @@
 import type {XCUITestDriver} from '../driver.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 import type {KeyboardOptions, LanguageOptions, LocaleOptions} from './types.js';
 
 declare module '../driver.js' {

@@ -6,7 +6,7 @@ import {plist, fs, util, tempDir, zip} from 'appium/support.js';
 import type {XCUITestDriver} from '../driver.js';
 import {isEmpty, mergeDeep} from '../utils/index.js';
 import {APP_EXT} from './constants.js';
-import {findApps} from './helpers/index.js';
+import {findApps} from './helpers/app.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

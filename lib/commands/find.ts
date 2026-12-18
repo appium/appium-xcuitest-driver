@@ -5,7 +5,7 @@ import {util} from 'appium/support.js';
 import {cssToNativeLocator, WDA_CLASS_CHAIN_STRATEGY} from '../css/index.js';
 import type {XCUITestDriver} from '../driver.js';
 import {isConditionUnmetError, isEmpty} from '../utils/index.js';
-import type {AllowedHttpMethod} from './proxy-helper.js';
+import type {AllowedHttpMethod} from './types.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {
@@ -135,6 +135,9 @@ export async function findNativeElementOrElements(
       rewroteSelector = true;
       return g1 + stripViewFromSelector(`XCUIElementType${g3}`);
     });
+    if (rewroteSelector) {
+      warnAboutLegacyUiaXpath(this);
+    }
   }
 
   if (rewroteSelector) {
@@ -283,4 +286,19 @@ function rewriteMagicScrollable(mult: boolean, log: AppiumLogger | null = null):
   }
   log?.info('Rewrote request for scrollable descendants to class chain ' + `format with selector '${selector}'`);
   return [strategy, selector];
+}
+
+/**
+ * Logs a deprecation warning about legacy UIA class names in xpath locators once per session.
+ */
+function warnAboutLegacyUiaXpath(driver: XCUITestDriver): void {
+  if (driver._hasWarnedAboutLegacyUiaXpath) {
+    return;
+  }
+  driver._hasWarnedAboutLegacyUiaXpath = true;
+  driver.log.warn(
+    'Legacy UIA class names in xpath locators are deprecated. Their automatic replacement ' +
+      'with XCUIElementType class names will be removed in the next major driver version, ' +
+      'and such locators will then fail. Use native XCUIElementType class names instead.',
+  );
 }

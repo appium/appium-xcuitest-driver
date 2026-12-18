@@ -113,8 +113,11 @@ export async function runXCTestViaRemoteXPC(
     throw new errors.TimeoutError(`Timed out after '${timeout}ms' waiting for XCTest to complete via RemoteXPC`);
   }
 
+  // A run the runner itself reports as failed (e.g. a dead exec listener) may carry neither a
+  // summary nor per-test events, so it must never be reported as passed.
   const allPassed =
-    results.length > 0 ? results.every((r) => r.passed) : (runResult.testSummary?.failureCount ?? 0) === 0;
+    runResult.status === 'passed' &&
+    (results.length > 0 ? results.every((r) => r.passed) : (runResult.testSummary?.failureCount ?? 0) === 0);
   return {
     results,
     code: allPassed ? 0 : 1,
@@ -148,32 +151,6 @@ export async function listXCTestBundlesViaRemoteXPC(udid: string, facade: Remote
     }
 
     return bundles;
-  } finally {
-    await installProxy.close();
-  }
-}
-
-/**
- * Install an XCTest bundle via RemoteXPC.
- * Only supports .ipa and .app bundles (not bare .xctest directories).
- */
-export async function installXCTestBundleViaRemoteXPC(
-  udid: string,
-  xctestApp: string,
-  facade: RemoteXPCFacade,
-): Promise<void> {
-  if (xctestApp.endsWith('.xctest')) {
-    throw new Error('Bare .xctest bundles cannot be installed via RemoteXPC. Provide a .app or .ipa instead.');
-  }
-
-  await facade.assertTunnelTier('XCTest');
-  const installProxy = await InstallationProxyClient.create(udid, {
-    facade,
-    logger: xctestLog,
-  });
-  try {
-    await installProxy.installApplication(xctestApp);
-    xctestLog.info(`Installed XCTest bundle: ${xctestApp}`);
   } finally {
     await installProxy.close();
   }

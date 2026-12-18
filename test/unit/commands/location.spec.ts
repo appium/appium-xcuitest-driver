@@ -3,9 +3,9 @@ import {describe, it, afterEach, beforeEach} from 'node:test';
 
 import sinon from 'sinon';
 
+import type {XCUITestDriverOpts} from '../../../lib/desired-caps.js';
 import {RealDevice} from '../../../lib/device/real-device-management.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
-import type {XCUITestDriverOpts} from '../../../lib/driver.js';
 
 describe('location commands', function () {
   const udid = '1234';

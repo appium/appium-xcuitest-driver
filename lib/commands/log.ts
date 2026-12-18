@@ -1,5 +1,3 @@
-import type {EventEmitter} from 'node:events';
-
 import type {LogDefRecord, AppiumServer, WSServer} from '@appium/types';
 import type {Simulator} from 'appium-ios-simulator';
 import {DEFAULT_WS_PATHNAME_PREFIX} from 'appium/driver.js';
@@ -14,12 +12,10 @@ import {SafariConsoleLog} from '../device/log/safari-console-log.js';
 import {SafariNetworkLog} from '../device/log/safari-network-log.js';
 import type {XCUITestDriver} from '../driver.js';
 import {isEmpty} from '../utils/index.js';
-import {BIDI_EVENT_NAME, LOG_ENTRY_ADDED_EVENT} from './bidi/constants.js';
-import {getLogWebviewContextName, hasSubscribers} from './bidi/helpers.js';
-import {makeLogEntryAddedEvent} from './bidi/models.js';
+import {getLogWebviewContextName} from './bidi/helpers.js';
+import {assignBiDiLogListener} from './bidi/log-listener.js';
 import {makeSyslogLevelTransformer} from './bidi/syslog-level.js';
-import {NATIVE_WIN} from './constants.js';
-import type {LogEntry, LogListener} from './types.js';
+import type {LogEntry} from './types.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {
@@ -50,14 +46,6 @@ const COLOR_CODE_PATTERN = /\u001b\[(\d+(;\d+)*)?m/g; // eslint-disable-line no-
 const GET_SERVER_LOGS_FEATURE = 'get_server_logs';
 
 type XCUITestDriverLogTypes = keyof typeof SUPPORTED_LOG_TYPES;
-
-interface BiDiListenerProperties {
-  type: string;
-  srcEventName?: string;
-  /** A function is resolved per entry, for logs that follow the current context. */
-  context?: string | (() => string);
-  entryTransformer?: (x: any) => LogEntry;
-}
 
 /**
  * @privateRemarks The return types for these getters should be specified
@@ -318,35 +306,6 @@ export async function mobileStopLogsBroadcast(this: XCUITestDriver): Promise<voi
 
   this.log.debug('Stopping the system logs broadcasting web socket server');
   await (this.server as AppiumServer).removeWebSocketHandler(pathname);
-}
-
-/**
- * Assigns a BiDi log listener to the given log emitter.
- *
- * https://w3c.github.io/webdriver-bidi/#event-log-entryAdded
- *
- * @template EE extends EventEmitter
- * @param driver - The driver instance
- * @param logEmitter - The event emitter to attach the listener to
- * @param properties - Configuration for the BiDi listener
- * @returns A tuple containing the log emitter and the listener function
- */
-export function assignBiDiLogListener<EE extends EventEmitter>(
-  driver: XCUITestDriver,
-  logEmitter: EE,
-  properties: BiDiListenerProperties,
-): [EE, LogListener] {
-  const {type, context: contextOrGetter = NATIVE_WIN, srcEventName = 'output', entryTransformer} = properties;
-  const listener: LogListener = (logEntry: LogEntry) => {
-    const context = typeof contextOrGetter === 'function' ? contextOrGetter() : contextOrGetter;
-    if (!hasSubscribers(driver, LOG_ENTRY_ADDED_EVENT, context)) {
-      return;
-    }
-    const finalEntry = entryTransformer ? entryTransformer(logEntry) : logEntry;
-    driver.eventEmitter.emit(BIDI_EVENT_NAME, makeLogEntryAddedEvent(finalEntry, context, type));
-  };
-  logEmitter.on(srcEventName, listener);
-  return [logEmitter, listener];
 }
 
 function nativeLogEntryToSeleniumEntry(x: any): LogEntry {

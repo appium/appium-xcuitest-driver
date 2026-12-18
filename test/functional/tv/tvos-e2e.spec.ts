@@ -1,4 +1,3 @@
-import assert from 'node:assert/strict';
 import {describe, it, before, beforeEach, afterEach} from 'node:test';
 
 import {TVOS_CAPS, TVOS_DEVICE_NAME} from '../desired.js';
@@ -23,6 +22,6 @@ describe('tvOS', function () {
 
   it('should launch com.apple.TVSettings', async function () {
     const driver = await initSession(baseCaps);
-    assert.ok(await driver.$('~General'));
+    await driver.$('~General').waitForExist({timeout: 30000});
   });
 });

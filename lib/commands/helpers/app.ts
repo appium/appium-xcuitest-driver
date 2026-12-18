@@ -5,22 +5,24 @@ import type {Readable} from 'node:stream';
 import {setTimeout as delay} from 'node:timers/promises';
 
 import type {
+  AppiumLogger,
   CachedAppInfo,
   DownloadAppOptions,
-  DriverOpts,
   HTTPHeaders,
   PostProcessOptions,
   PostProcessResult,
-  StringRecord,
 } from '@appium/types';
 import type {Simulator} from 'appium-ios-simulator';
+import type {BaseDriver} from 'appium/driver.js';
 import {fs, tempDir, timing, util, zip} from 'appium/support.js';
 import {exec} from 'teen_process';
 
-import type {XCUITestDriverConstraints} from '../../desired-caps.js';
-import {installToRealDevice, type RealDevice} from '../../device/real-device-management.js';
+import type {AppInfosCache} from '../../app-infos-cache.js';
+import type {XCUITestDriverConstraints, XCUITestDriverOpts} from '../../desired-caps.js';
+import {installToRealDevice} from '../../device/real-device-driver-ops.js';
+import type {RealDevice} from '../../device/real-device-management.js';
 import {installToSimulator} from '../../device/simulator-management.js';
-import type {XCUITestDriver} from '../../driver.js';
+import type {LifecycleData} from '../../types.js';
 import {isEmpty, isPlainObject, isTvOs, isWatchOs} from '../../utils/index.js';
 import {APP_EXT, IPA_EXT, SUPPORTED_EXTENSIONS} from '../constants.js';
 import type {AutInstallationState, AutInstallationStateOptions} from '../types.js';
@@ -30,17 +32,19 @@ const SANITIZE_REPLACEMENT = '-';
 const INTEL_ARCH = 'x86_64';
 const MAX_ARCHIVE_SCAN_DEPTH = 1;
 
-type SafariPreferencesOpts = Pick<DriverOpts<XCUITestDriverConstraints>, 'safariGlobalPreferences'>;
-
-export const SAFARI_BUNDLE_ID = 'com.apple.mobilesafari';
-const SAFARI_OPTS_ALIASES_MAP = {
-  safariAllowPopups: [
-    ['WebKitJavaScriptCanOpenWindowsAutomatically', 'JavaScriptCanOpenWindowsAutomatically'],
-    (x: boolean) => Number(Boolean(x)),
-  ],
-  safariIgnoreFraudWarning: [['WarnAboutFraudulentWebsites'], (x: boolean) => Number(!x)],
-  safariOpenLinksInBackground: [['OpenLinksInBackground'], (x: boolean) => Number(Boolean(x))],
-} as const;
+/** The part of the driver that the app helpers use. */
+export interface AppDriver {
+  readonly log: AppiumLogger;
+  readonly opts: XCUITestDriverOpts;
+  readonly device: Simulator | RealDevice;
+  readonly appInfosCache: AppInfosCache;
+  readonly lifecycleData: LifecycleData;
+  readonly helpers: BaseDriver<XCUITestDriverConstraints>['helpers'];
+  isRealDevice(): boolean;
+  isSimulator(): boolean;
+  isSafari(): boolean;
+  logEvent(eventName: string): void;
+}
 
 export interface UnzipInfo {
   rootDir: string;
@@ -89,25 +93,6 @@ export async function unzipStream(zipStream: Readable): Promise<UnzipInfo> {
 }
 
 /**
- * Builds Safari preferences object based on the given session capabilities
- */
-export function buildSafariPreferences(opts: SafariPreferencesOpts & StringRecord): StringRecord {
-  const safariSettings = structuredClone(opts?.safariGlobalPreferences ?? {});
-
-  for (const [name, [aliases, valueConverter]] of Object.entries(SAFARI_OPTS_ALIASES_MAP)) {
-    const optName = name as keyof typeof SAFARI_OPTS_ALIASES_MAP;
-    if (!Object.hasOwn(opts, optName)) {
-      continue;
-    }
-
-    for (const alias of aliases) {
-      safariSettings[alias] = valueConverter(opts[optName]);
-    }
-  }
-  return safariSettings;
-}
-
-/**
  * Looks for items with given extensions in the given folder.
  *
  * @param appPath Full path to an app bundle
@@ -129,7 +114,7 @@ export async function findApps(appPath: string, appExtensions: string[]): Promis
  * installation should be uninstalled first.
  */
 export async function checkAutInstallationState(
-  driver: XCUITestDriver,
+  driver: AppDriver,
   opts?: AutInstallationStateOptions,
 ): Promise<AutInstallationState> {
   const {enforceAppInstall, fullReset, noReset, bundleId, app} = opts ?? driver.opts;
@@ -209,7 +194,7 @@ export async function checkAutInstallationState(
 /**
  * Installs the app under test (and any `otherApps`) onto the device, if needed.
  */
-export async function installAUT(driver: XCUITestDriver): Promise<void> {
+export async function installAUT(driver: AppDriver): Promise<void> {
   // install any other apps
   if (driver.opts.otherApps) {
     await installOtherApps(driver, driver.opts.otherApps);
@@ -251,13 +236,13 @@ export async function installAUT(driver: XCUITestDriver): Promise<void> {
  * .zip and .ipa formats are supported.
  * A .zip archive can contain one or more
  */
-export async function onDownloadApp(this: XCUITestDriver, opts: DownloadAppOptions): Promise<string> {
+export async function onDownloadApp(this: AppDriver, opts: DownloadAppOptions): Promise<string> {
   return this.isRealDevice() ? await downloadIpa(this, opts.stream, opts.headers) : await unzipApp(this, opts.stream);
 }
 
 /** Post-processes configured apps and reuses a valid cache entry when possible. */
 export async function onPostConfigureApp(
-  this: XCUITestDriver,
+  this: AppDriver,
   opts: PostProcessOptions,
 ): Promise<PostProcessResult | false> {
   // Pick the previously cached entry if its integrity has been preserved
@@ -339,7 +324,7 @@ function getBundlePlatformPrefix(platformName: string | null | undefined): strin
  *
  * @throws If bundle architecture does not match the expected device architecture.
  */
-async function verifyApplicationPlatform(driver: XCUITestDriver): Promise<void> {
+async function verifyApplicationPlatform(driver: AppDriver): Promise<void> {
   driver.log.debug('Verifying application platform');
 
   if (!driver.opts.app) {
@@ -404,7 +389,7 @@ async function verifyApplicationPlatform(driver: XCUITestDriver): Promise<void> 
 /**
  * Installs each app listed in the `otherApps` capability onto the device.
  */
-async function installOtherApps(driver: XCUITestDriver, otherApps: string | string[]): Promise<void> {
+async function installOtherApps(driver: AppDriver, otherApps: string | string[]): Promise<void> {
   let appsList: string[] | undefined;
   try {
     appsList = driver.helpers.parseCapsArray(otherApps);
@@ -467,7 +452,7 @@ async function isIpaBundle(appPath: string): Promise<boolean> {
 /**
  * Used to parse the file name value from response headers
  */
-function parseFileName(driver: XCUITestDriver, headers: HTTPHeaders): string | null {
+function parseFileName(driver: AppDriver, headers: HTTPHeaders): string | null {
   const contentDisposition = headers['content-disposition'];
   if (typeof contentDisposition !== 'string' || !/^attachment/i.test(contentDisposition)) {
     return null;
@@ -480,7 +465,7 @@ function parseFileName(driver: XCUITestDriver, headers: HTTPHeaders): string | n
 /**
  * Downloads and verifies remote applications for real devices
  */
-async function downloadIpa(driver: XCUITestDriver, stream: Readable, headers: HTTPHeaders): Promise<string> {
+async function downloadIpa(driver: AppDriver, stream: Readable, headers: HTTPHeaders): Promise<string> {
   const timer = new timing.Timer().start();
 
   const logPerformance = (dstPath: string, fileSize: number, action: string) => {
@@ -590,11 +575,7 @@ async function isolateApp(appPath: string): Promise<string> {
  * @returns Full path to the first matching .app bundle..
  * @throws If no matching .app bundles were found in the provided archive.
  */
-async function unzipApp(
-  driver: XCUITestDriver,
-  appPathOrZipStream: string | Readable,
-  depth: number = 0,
-): Promise<string> {
+async function unzipApp(driver: AppDriver, appPathOrZipStream: string | Readable, depth: number = 0): Promise<string> {
   const errMsg =
     `The archive did not have any matching ${APP_EXT} or ${IPA_EXT} ` +
     `bundles. Please make sure the provided package is valid and contains at least one matching ` +

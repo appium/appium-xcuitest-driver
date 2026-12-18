@@ -84,6 +84,24 @@ describe('gesture commands', function () {
       });
     });
 
+    describe('shake', function () {
+      it('should shake the simulator', async function () {
+        const shake = sinon.stub().resolves();
+        driver._device = {shake} as any;
+        mockDriver.expects('isSimulator').once().returns(true);
+        await driver.mobileShake();
+        assert.strictEqual(shake.calledOnce, true);
+      });
+
+      it('should throw on a real device', async function () {
+        const shake = sinon.stub().resolves();
+        driver._device = {shake} as any;
+        mockDriver.expects('isSimulator').once().returns(false);
+        await assert.rejects(driver.mobileShake(), /can only be performed on Simulator/);
+        assert.strictEqual(shake.called, false);
+      });
+    });
+
     describe('swipe', function () {
       const commandName = 'swipe';
 

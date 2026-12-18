@@ -4,7 +4,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
-import {requireAutomationSessionActive} from '../../../lib/commands/helpers/index.js';
+import {requireAutomationSessionActive} from '../../../lib/commands/helpers/guards.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 import {AtomsBackend} from '../../../lib/web-execution/atoms-backend.js';
 import {AutomationSessionBackend} from '../../../lib/web-execution/automation-session-backend.js';

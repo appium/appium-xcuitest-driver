@@ -1,4 +1,4 @@
-import type {Constraints} from '@appium/types';
+import type {Constraints, DriverOpts} from '@appium/types';
 
 import {PLATFORM_NAME_IOS, PLATFORM_NAME_TVOS, PLATFORM_NAME_WATCHOS} from './constants.js';
 
@@ -386,3 +386,4 @@ export const desiredCapConstraints = {
 } as const satisfies Constraints;
 
 export type XCUITestDriverConstraints = typeof desiredCapConstraints;
+export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints>;

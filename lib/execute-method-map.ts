@@ -1,10 +1,7 @@
-import type {ExecuteMethodMap} from '@appium/types';
-
 import {
   START_SCREEN_RECORDING_EXECUTE_OPTIONALS,
   STOP_SCREEN_RECORDING_EXECUTE_OPTIONALS,
-} from './commands/recordscreen.js';
-import type {XCUITestDriver} from './driver.js';
+} from './commands/recordscreen-options.js';
 
 const LOGS_BROADCAST_DEPRECATION_INFO = `Use the BiDi 'log.entryAdded' event (requires the 'webSocketUrl' capability) to receive logs instead.`;
 
@@ -676,4 +673,4 @@ export const executeMethodMap = {
       optional: ['args', 'timeout'],
     },
   },
-} as const satisfies ExecuteMethodMap<XCUITestDriver>;
+} as const;

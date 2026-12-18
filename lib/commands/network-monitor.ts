@@ -3,7 +3,7 @@ import {errors} from 'appium/driver.js';
 import {NetworkMonitorSession} from '../device/network-monitor-session.js';
 import type {XCUITestDriver} from '../driver.js';
 import {supportsApiLevel18} from '../utils/index.js';
-import {requireRealDevice} from './helpers/index.js';
+import {requireRealDevice} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

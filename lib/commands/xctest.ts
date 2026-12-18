@@ -61,12 +61,13 @@ export async function mobileRunXCTest(
 }
 
 /**
- * Installs an XCTest bundle to the device under test.
+ * Installs an XCTest bundle to the device under test, as `mobile: installApp` installs an app.
  *
- * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel. Use a `.app` or `.ipa`;
- * bare `.xctest` bundles are not supported via RemoteXPC.
+ * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel. Use the runner `.app` or `.ipa`:
+ * a bare `.xctest` bundle cannot be installed, as it lives in the `PlugIns/` folder of the runner app.
  *
- * @param xctestApp - Path of the XCTest app (URL or filename with extension `.app`)
+ * @param xctestApp - Local path of a `.app` or `.ipa` bundle or of a `.zip` archive with one of them, or URL of
+ * an `.ipa` or of a `.zip` archive with an `.ipa`
  */
 export async function mobileInstallXCTestBundle(this: XCUITestDriver, xctestApp: string): Promise<void> {
   if (typeof xctestApp !== 'string') {
@@ -76,17 +77,41 @@ export async function mobileInstallXCTestBundle(this: XCUITestDriver, xctestApp:
     );
   }
   xctestLog.info(`Installing bundle '${xctestApp}'`);
-  const res = await this.helpers.configureApp(xctestApp, '.xctest');
-  await XCTestClient.fromDriver(this).installBundle(res);
+  XCTestClient.fromDriver(this).assertRealDeviceRemoteXpc();
+  if (isBareXCTestBundle(xctestApp)) {
+    throw new Error('Bare .xctest bundles cannot be installed; provide the runner .app or .ipa that contains it.');
+  }
+  await this.remoteXPCFacade.assertTunnelTier('XCTest');
+  await this.mobileInstallApp(xctestApp);
 }
 
 /**
  * List XCTest bundles that are installed on the device.
  *
- * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel.
+ * Supported only on real devices running iOS/tvOS 18+ with a RemoteXPC tunnel. An installed app is listed as a test
+ * runner when its bundle identifier ends with `.xctrunner`, as Xcode names a runner app.
  *
- * @returns List of XCTest bundles (e.g.: `XCTesterAppUITests.XCTesterAppUITests/testLaunchPerformance`)
+ * @returns Bundle identifiers of the test runner apps (e.g.: `io.appium.XCTesterAppUITests.xctrunner`)
  */
 export async function mobileListXCTestBundles(this: XCUITestDriver): Promise<string[]> {
   return await XCTestClient.fromDriver(this).listBundles();
+}
+
+/**
+ * Whether the path or URL names a bare `.xctest` bundle. The extension is matched case-insensitively,
+ * trailing slashes are ignored, and only the path of an http(s) URL is checked, so not its query.
+ * `mobile: installApp` does not check the extension, so a bundle that passes here reaches the install.
+ */
+function isBareXCTestBundle(xctestApp: string): boolean {
+  let bundlePath = xctestApp;
+  try {
+    const url = new URL(xctestApp);
+    if (['http:', 'https:'].includes(url.protocol)) {
+      bundlePath = url.pathname;
+    }
+  } catch {
+    // Not a URL, but a local path
+  }
+  const trimmedPath = bundlePath.replace(/[/\\]+$/, '');
+  return trimmedPath.toLowerCase().endsWith('.xctest');
 }

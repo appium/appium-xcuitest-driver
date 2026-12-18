@@ -183,6 +183,27 @@ example, [with custom keyboards](https://github.com/appium/WebDriverAgent/issues
 this value may help with handling such edge cases, though it may also result in snapshots being
 slower and less memory efficient.
 
+## excludeNonModalElements
+
+| Type | Default |
+| -- | -- |
+| `boolean` | `false` |
+
+Whether to omit elements located behind an accessibility modal in the same window
+from the page source and element searches. For example, if both a sheet and the
+underlying screen have a **Save** button, only the one on the sheet matches when
+this setting is enabled.
+
+Enabling this setting can improve performance when a modal covers a large view
+hierarchy. However, it may slow down searches on screens without a modal and
+introduce additional lookups when searching within cached elements.
+
+The default preserves XCTest's behavior. Enabling this setting changes which
+elements can be found and may cause cached references to become stale.
+Some system views, such as color pickers and Safari view controllers, may also
+lose accessible controls. On iPad, this can affect share sheets and photo,
+document, or contact pickers.
+
 ## includeCustomActionsInPageSource
 
 | Type | Default |

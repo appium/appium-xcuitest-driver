@@ -1,5 +1,5 @@
 import type {XCUITestDriver} from '../driver.js';
-import {requireWatchOs} from './helpers/index.js';
+import {requireWatchOs} from './helpers/guards.js';
 import type {HandGestureName} from './types.js';
 
 declare module '../driver.js' {

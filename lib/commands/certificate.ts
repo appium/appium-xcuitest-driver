@@ -12,7 +12,7 @@ import {exec} from 'teen_process';
 import {CertificateClient} from '../device/certificate-client.js';
 import type {XCUITestDriver} from '../driver.js';
 import {isEmpty} from '../utils/index.js';
-import {requireRealDevice} from './helpers/index.js';
+import {requireRealDevice} from './helpers/guards.js';
 import type {CertificateList} from './types.js';
 
 declare module '../driver.js' {

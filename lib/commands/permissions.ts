@@ -1,8 +1,11 @@
 import type {XCUITestDriver} from '../driver.js';
 import {isPlainObject} from '../utils/index.js';
 import {PermissionService} from './enum.js';
-import {requireSimulator} from './helpers/index.js';
+import {requireSimulator} from './helpers/guards.js';
 import type {PermissionState} from './types.js';
+
+// A numeric enum also maps each value back to its name, so keep the names only
+const PERMISSION_SERVICE_NAMES = Object.keys(PermissionService).filter((key) => Number.isNaN(Number(key)));
 
 declare module '../driver.js' {
   interface XCUITestDriver {
@@ -25,10 +28,11 @@ export async function mobileResetPermission(this: XCUITestDriver, service: Permi
   }
   let resource: number;
   if (typeof service === 'string') {
-    resource = PermissionService[String(service).toLowerCase() as keyof typeof PermissionService];
-    if (!resource) {
-      throw new Error(`The 'service' value must be one of ` + `${JSON.stringify(Object.keys(PermissionService))}`);
+    const name = String(service).toLowerCase();
+    if (!PERMISSION_SERVICE_NAMES.includes(name)) {
+      throw new Error(`The 'service' value must be one of ${JSON.stringify(PERMISSION_SERVICE_NAMES)}`);
     }
+    resource = PermissionService[name as keyof typeof PermissionService];
   } else if (Number.isInteger(service)) {
     resource = service;
   } else {

@@ -1,6 +1,6 @@
 {
   "name": "appium-xcuitest-driver",
-  "version": "13.8.6",
+  "version": "13.11.1",
   "description": "Appium driver for iOS using XCUITest for backend",
   "keywords": [
     "appium",
@@ -51,6 +51,8 @@
     "lint": "oxlint -c oxlint.config.mjs .",
     "lint:commit": "commitlint",
     "lint:fix": "oxlint -c oxlint.config.mjs --fix .",
+    "arch:check": "archward .",
+    "arch:baseline": "archward . --update-baseline && oxfmt -c oxfmt.config.mjs architecture/baseline.json",
     "format": "oxfmt -c oxfmt.config.mjs .",
     "format:check": "oxfmt -c oxfmt.config.mjs --check .",
     "install-docs-deps": "appium-docs init --no-mkdocs",
@@ -58,6 +60,7 @@
     "rebuild": "npm run clean; npm run build",
     "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
     "e2e-test": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/**/*.spec.js\"",
+    "e2e-test:ios": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/basic/**/*.spec.js\" \"./build/test/functional/device/**/*.spec.js\" \"./build/test/functional/web/**/*.spec.js\" \"./build/test/functional/long/**/*.spec.js\"",
     "e2e-test:basic": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/basic/**/*.spec.js\"",
     "e2e-test:device": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/device/**/*.spec.js\"",
     "e2e-test:driver": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/driver/**/*.spec.js\"",
@@ -73,9 +76,9 @@
     "@appium/css-locator-to-native": "^2.0.1",
     "@appium/strongbox": "^3.0.0-beta.1",
     "appium-ios-remotexpc": "^6.2.0",
-    "appium-ios-simulator": "^11.2.0",
+    "appium-ios-simulator": "^11.4.0",
     "appium-remote-debugger": "^19.1.0",
-    "appium-webdriveragent": "^17.1.0",
+    "appium-webdriveragent": "^17.3.0",
     "appium-xcode": "^8.0.0",
     "asyncbox": "^7.1.0",
     "axios": "^1.18.0",
@@ -89,11 +92,12 @@
     "ws": "^8.13.0"
   },
   "devDependencies": {
+    "@appium/archward": "^1.2.0",
     "@appium/docutils": "^4.0.0-beta.7",
     "@appium/oxc-config": "^2.0.0-beta.3",
     "@appium/semantic-release-config": "^2.0.0-beta.1",
     "@appium/tsconfig": "^2.0.0-beta.2",
-    "@appium/types": "^3.0.0",
+    "@appium/types": "^3.1.0",
     "@types/node": "^26.0.0",
     "@types/semver": "^7.8.0",
     "@types/sinon": "^22.0.0",
@@ -111,6 +115,13 @@
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "npm": ">=10"
+  },
+  "allowScripts": {
+    "@appium/coresim": true,
+    "@appium/media-proxy": true,
+    "appium-ios-tuntap": true,
+    "edgedriver": false,
+    "geckodriver": false
   },
   "appium": {
     "driverName": "xcuitest",

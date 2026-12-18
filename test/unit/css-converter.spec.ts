@@ -26,6 +26,8 @@ describe('css-converter.js', function () {
         '**/XCUIElementTypeWindow[`name == "foo" AND visible == 1 AND value BEGINSWITH "foo"`]/XCUIElementTypeText[`name == "bar"`]/**/XCUIElementTypeOther[3]',
       ],
       ['window > *:nth-child(-1)', '**/XCUIElementTypeWindow/*[-1]'],
+      ['XCUIElementTypeButton[label*=foo]', '**/XCUIElementTypeButton[`label CONTAINS "foo"`]'],
+      ['*[name*="1.5 (beta)"]', '**/*[`name CONTAINS "1.5 (beta)"`]'],
     ];
     for (const [cssSelector, iosClassChainSelector] of simpleCases) {
       it(`should convert '${cssSelector}' to '${iosClassChainSelector}'`, async function () {

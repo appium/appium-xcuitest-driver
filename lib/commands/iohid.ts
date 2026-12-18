@@ -4,7 +4,7 @@ import {errors} from 'appium/driver.js';
 import {HidIndigoClient} from '../device/hid-indigo-client.js';
 import type {XCUITestDriver} from '../driver.js';
 import {getDuoSimulator, withDuoArgumentErrors} from './helpers/duo.js';
-import {requireRealDevice} from './helpers/index.js';
+import {requireRealDevice} from './helpers/guards.js';
 import {HIDUsageEvent, HIDPageEvent} from './hid-event.js';
 
 declare module '../driver.js' {

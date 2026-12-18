@@ -2,13 +2,14 @@
 import EventEmitter from 'node:events';
 
 import type {
+  ExecuteMethodMap,
+  MethodMap,
   RouteMatcher,
   DefaultCreateSessionResult,
   StringRecord,
   ExternalDriver,
   W3CDriverCaps,
   DriverCaps,
-  DriverOpts,
   TimeoutValue,
 } from '@appium/types';
 import {BaseSimulator, type Simulator} from 'appium-ios-simulator';
@@ -20,6 +21,7 @@ import {util} from 'appium/support.js';
 import {LRUCache} from 'lru-cache';
 
 import {AppInfosCache} from './app-infos-cache.js';
+import {bidiEventMap} from './bidi-event-map.js';
 import * as activeAppInfoCommands from './commands/active-app-info.js';
 import * as alertCommands from './commands/alert.js';
 import * as appManagementCommands from './commands/app-management.js';
@@ -45,23 +47,11 @@ import * as findCommands from './commands/find.js';
 import * as generalCommands from './commands/general.js';
 import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
-import {
-  DEFAULT_TIMEOUT_KEY,
-  SAFARI_BUNDLE_ID,
-  checkAppPresent,
-  getAndCheckXcodeVersion,
-  getDriverInfo,
-  handleMjpegOptions,
-  installAUT,
-  limitTimeoutMs,
-  normalizeCommandTimeouts,
-  onDownloadApp,
-  onPostConfigureApp,
-  printUser,
-  removeAllSessionWebSocketHandlers,
-  shouldSetInitialSafariUrl,
-  type MJpegStream,
-} from './commands/helpers/index.js';
+import {installAUT, onDownloadApp, onPostConfigureApp} from './commands/helpers/app.js';
+import {handleMjpegOptions, type MJpegStream} from './commands/helpers/mjpeg.js';
+import {getDriverInfo, printUser} from './commands/helpers/runtime.js';
+import {removeAllSessionWebSocketHandlers, shouldSetInitialSafariUrl} from './commands/helpers/session.js';
+import {DEFAULT_TIMEOUT_KEY, checkAppPresent, normalizeCommandTimeouts} from './commands/helpers/validation.js';
 import * as increaseContrastCommands from './commands/increase-contrast.js';
 import * as iohidCommands from './commands/iohid.js';
 import * as keyboardCommands from './commands/keyboard.js';
@@ -95,26 +85,24 @@ import type {WaitingAtoms, LogListener, FullContext} from './commands/types.js';
 import * as voiceOverCommands from './commands/voiceover.js';
 import * as watchCommands from './commands/watch.js';
 import {isXcodebuildNeeded as isWdaXcodebuildNeeded} from './commands/wda/constants.js';
+import {getDerivedDataPath} from './commands/wda/derived-data.js';
 import {start} from './commands/wda/startup.js';
 import {stop} from './commands/wda/stop.js';
-import {getDerivedDataPath, getWdaLocalhostRoot} from './commands/wda/utils.js';
+import {getWdaLocalhostRoot} from './commands/wda/utils.js';
 import * as webNativeBridgeCommands from './commands/web-native-bridge.js';
 import * as webCommands from './commands/web.js';
 import * as windowCommands from './commands/window.js';
 import * as xctestRecordScreenCommands from './commands/xctest-record-screen.js';
 import * as xctestCommands from './commands/xctest.js';
-import {desiredCapConstraints, type XCUITestDriverConstraints} from './desired-caps.js';
+import {desiredCapConstraints, type XCUITestDriverConstraints, type XCUITestDriverOpts} from './desired-caps.js';
 import {DeviceConnectionsFactory} from './device/device-connections-factory.js';
 import {DeviceDiscovery, type DeviceDiscoveryResult} from './device/device-discovery.js';
 import type {MediaStream} from './device/media-stream/stream.js';
 import type {NetworkMonitorSession} from './device/network-monitor-session.js';
-import {
-  runRealDeviceReset,
-  applySafariStartupArgs,
-  detectUdid,
-  type RealDevice,
-} from './device/real-device-management.js';
+import {runRealDeviceReset, applySafariStartupArgs, detectUdid} from './device/real-device-driver-ops.js';
+import type {RealDevice} from './device/real-device-management.js';
 import {RemoteXPCFacade} from './device/remote-xpc/index.js';
+import {SAFARI_BUNDLE_ID} from './device/safari-preferences.js';
 import {
   createSim as createSimulator,
   getExistingSim as getExistingSimulator,
@@ -131,7 +119,16 @@ import {executeMethodMap} from './execute-method-map.js';
 import {newMethodMap} from './method-map.js';
 import {sessionClaimHandler} from './session-claim-handler.js';
 import type {CalibrationCacheEntry, IConditionInducer, LifecycleData} from './types.js';
-import {isEmpty, isPlainObject, isWatchOs, memoize, normalizePlatformVersion} from './utils/index.js';
+import {
+  getAndCheckXcodeVersion,
+  isEmpty,
+  isPlainObject,
+  getScriptTimeoutMs,
+  isWatchOs,
+  limitTimeoutMs,
+  memoize,
+  normalizePlatformVersion,
+} from './utils/index.js';
 import {AtomsBackend} from './web-execution/atoms-backend.js';
 import {AutomationSessionBackend} from './web-execution/automation-session-backend.js';
 import type {WebExecutionBackend} from './web-execution/types.js';
@@ -285,17 +282,18 @@ const NO_PROXY_WEB_LIST: RouteMatcher[] = [
 ] as RouteMatcher[];
 /* eslint-enable no-useless-escape */
 
-export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints>;
-
 export type W3CXCUITestDriverCaps = W3CDriverCaps<XCUITestDriverConstraints>;
 
 export class XCUITestDriver
   extends BaseDriver<XCUITestDriverConstraints, StringRecord>
   implements ExternalDriver<XCUITestDriverConstraints, FullContext | string, StringRecord>
 {
-  static newMethodMap = newMethodMap;
+  // Compile-time check that every route maps to a command of this class
+  static newMethodMap = newMethodMap satisfies MethodMap<XCUITestDriver>;
 
-  static executeMethodMap = executeMethodMap;
+  static newBidiEvents = bidiEventMap;
+
+  static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
@@ -344,6 +342,8 @@ export class XCUITestDriver
   mjpegStream?: MJpegStream;
   // MJPEG frames do not identify their display, including frames queued before a reset.
   _hasUpdatedDisplaySelection = false;
+  // Legacy UIA class names in xpath locators are only reported once per session.
+  _hasWarnedAboutLegacyUiaXpath = false;
 
   readonly deviceConnectionsFactory: DeviceConnectionsFactory;
 
@@ -643,7 +643,7 @@ export class XCUITestDriver
     super.setScriptTimeout(ms);
     this.syncAutomationSessionTimeout(
       'scriptTimeoutMs',
-      webCommands.getScriptTimeoutMs(this.scriptTimeoutMs, this.opts.webviewAtomWaitTimeout),
+      getScriptTimeoutMs(this.scriptTimeoutMs, this.opts.webviewAtomWaitTimeout),
     );
   }
 
@@ -729,7 +729,7 @@ export class XCUITestDriver
     this.opts.useNewWDA = util.hasValue(this.opts.useNewWDA) ? this.opts.useNewWDA : false;
 
     if (caps.commandTimeouts) {
-      caps.commandTimeouts = normalizeCommandTimeouts(caps.commandTimeouts as string | Record<string, number>);
+      caps.commandTimeouts = normalizeCommandTimeouts(caps.commandTimeouts as string | number | Record<string, number>);
     }
 
     if (typeof caps.webDriverAgentUrl === 'string') {
@@ -1222,6 +1222,7 @@ export class XCUITestDriver
 
   private resetProperties(): void {
     this._hasUpdatedDisplaySelection = false;
+    this._hasWarnedAboutLegacyUiaXpath = false;
     this.opts = this.opts || {};
     this._wda = null;
     this.jwpProxyActive = false;

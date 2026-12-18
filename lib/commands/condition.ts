@@ -1,7 +1,7 @@
 import {createConditionInducer} from '../device/condition-inducer-client.js';
 import type {XCUITestDriver} from '../driver.js';
 import type {Condition} from '../types.js';
-import {requireRealDevice} from './helpers/index.js';
+import {requireRealDevice} from './helpers/guards.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {

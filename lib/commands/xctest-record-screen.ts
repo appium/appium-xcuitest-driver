@@ -9,7 +9,7 @@ import type {RealDevice} from '../device/real-device-management.js';
 import {formatTunnelAvailabilityMessage, isTunnelAvailabilityError} from '../device/remote-xpc/index.js';
 import {XctestAttachmentDeletionClient} from '../device/xctest-attachment-deletion-client.js';
 import type {XCUITestDriver} from '../driver.js';
-import {encodeBase64OrUpload} from './helpers/index.js';
+import {encodeBase64OrUpload} from './helpers/network.js';
 import type {XcTestScreenRecordingInfo, XcTestScreenRecording} from './types.js';
 
 declare module '../driver.js' {

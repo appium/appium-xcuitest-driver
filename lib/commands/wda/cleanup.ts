@@ -1,14 +1,16 @@
 import os from 'node:os';
 import path from 'node:path';
 
+import type {AppiumLogger} from '@appium/types';
+import type {WebDriverAgent} from 'appium-webdriveragent';
 import {fs} from 'appium/support.js';
 import {exec} from 'teen_process';
 
-import type {XCUITestDriver} from '../../driver.js';
+import type {XCUITestDriverOpts} from '../../desired-caps.js';
 import {log} from '../../logger.js';
 import {isEmpty} from '../../utils/index.js';
 import {isXcodebuildNeeded, SHARED_RESOURCES_GUARD, XCUITEST_DRIVER_SYNC_NAME} from './constants.js';
-import {getDerivedDataPath} from './utils.js';
+import {getDerivedDataPath} from './derived-data.js';
 
 const XCTEST_LOG_FILES_PATTERNS = [/^Session-WebDriverAgentRunner.*\.log$/i, /^StandardOutputAndStandardError\.txt$/i];
 const XCTEST_LOGS_CACHE_FOLDER_PREFIX = 'com.apple.dt.XCTest';
@@ -17,6 +19,14 @@ const XCTEST_LOGS_CACHE_FOLDER_PREFIX = 'com.apple.dt.XCTest';
 // and values are the count of times the particular
 // folder has been scheduled for removal
 const derivedDataCleanupMarkers = new Map<string, number>();
+
+/** The part of the driver that the WDA cleanup uses. */
+export interface WdaCleanupDriver {
+  readonly _wda: WebDriverAgent | null;
+  readonly wda: WebDriverAgent;
+  readonly opts: XCUITestDriverOpts;
+  readonly log: AppiumLogger;
+}
 
 export type RetrieveDerivedDataPath = () => Promise<string | undefined>;
 
@@ -100,7 +110,7 @@ export async function clearSystemFiles(retrieveDerivedDataPath: RetrieveDerivedD
 /**
  * Clears WebDriverAgent system files after session teardown when enabled via capability.
  */
-export async function cleanup(driver: XCUITestDriver): Promise<void> {
+export async function cleanup(driver: WdaCleanupDriver): Promise<void> {
   if (!driver._wda || !isXcodebuildNeeded(driver.opts)) {
     return;
   }

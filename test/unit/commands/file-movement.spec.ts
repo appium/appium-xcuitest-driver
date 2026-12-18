@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {errors} from 'appium/driver.js';
-import {fs, tempDir} from 'appium/support.js';
+import {fs, tempDir, zip} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {parseContainerPath} from '../../../lib/commands/file-movement.js';
@@ -95,5 +96,102 @@ describe('file-movement', function () {
         assert.strictEqual(rimrafStub.notCalled, true);
       });
     }
+  });
+
+  describe('simulator pull, push and delete', function () {
+    const BUNDLE_ID = 'io.appium.example';
+    const CONTAINER = `@${BUNDLE_ID}`;
+    let driver: XCUITestDriver;
+    let simRoot: string;
+    let appRoot: string;
+    let tmpRoot: string;
+
+    const toBase64 = (text: string) => Buffer.from(text).toString('base64');
+    const fromBase64 = (data: string) => Buffer.from(data, 'base64').toString();
+
+    beforeEach(async function () {
+      tmpRoot = await tempDir.openDir();
+      simRoot = path.join(tmpRoot, 'data');
+      appRoot = path.join(tmpRoot, 'app');
+      await fs.mkdir(simRoot);
+      await fs.mkdir(appRoot);
+      driver = new XCUITestDriver({} as any);
+      driver.isSimulator = () => true;
+      driver._device = {
+        getDir: () => simRoot,
+        getAppContainer: async (bundleId: string) => {
+          assert.strictEqual(bundleId, BUNDLE_ID);
+          return appRoot;
+        },
+      } as any;
+    });
+
+    afterEach(async function () {
+      await fs.rimraf(tmpRoot);
+    });
+
+    it('should push a file into the app container and pull it back', async function () {
+      const text = `random string data ${Math.random()}`;
+      await driver.pushFile(`${CONTAINER}/Documents/remote.txt`, toBase64(text));
+
+      assert.strictEqual(await fs.readFile(path.join(appRoot, 'Documents', 'remote.txt'), 'utf8'), text);
+      assert.strictEqual(fromBase64(await driver.pullFile(`${CONTAINER}/Documents/remote.txt`)), text);
+    });
+
+    it('should pull a file relative to the simulator data root', async function () {
+      await fs.writeFile(path.join(simRoot, 'PkgInfo'), 'APPL????');
+      assert.strictEqual(fromBase64(await driver.pullFile('PkgInfo')), 'APPL????');
+    });
+
+    it('should delete a pushed file, so it cannot be pulled anymore', async function () {
+      const remotePath = `${CONTAINER}/remote.txt`;
+      await driver.pushFile(remotePath, toBase64('data'));
+      await driver.mobileDeleteFile(remotePath);
+
+      assert.strictEqual(await fs.exists(path.join(appRoot, 'remote.txt')), false);
+      await assert.rejects(driver.pullFile(remotePath), /does not exist/);
+    });
+
+    it('should not pull a file that does not exist', async function () {
+      await assert.rejects(driver.pullFile('Library/AddressBook/nothere.txt'), /does not exist/);
+      await assert.rejects(driver.pullFile(`${CONTAINER}/nothere.txt`), /does not exist/);
+    });
+
+    it('should not pull a host file given by its absolute path', async function () {
+      const hostFile = path.join(tmpRoot, 'host-secret.txt');
+      await fs.writeFile(hostFile, 'secret');
+      // The path is resolved inside the simulator root, where this file does not exist
+      await assert.rejects(driver.pullFile(hostFile), /does not exist/);
+    });
+
+    it('should not pull items outside of the simulator data root or the app container', async function () {
+      await fs.writeFile(path.join(tmpRoot, 'outside.txt'), 'secret');
+      await assert.rejects(driver.pullFile('../outside.txt'), /expected to be a subpath/);
+      await assert.rejects(driver.pullFile(`${CONTAINER}/../outside.txt`), /expected to be a subpath/);
+    });
+
+    it('should not pull a folder that does not exist', async function () {
+      await assert.rejects(driver.pullFolder('Library/Rollodex'), /does not exist/);
+    });
+
+    it('should not pull a host folder given by its absolute path', async function () {
+      await assert.rejects(driver.pullFolder(tmpRoot), /does not exist/);
+    });
+
+    it('should pull the content of a folder as a zip archive', async function () {
+      const folder = path.join(simRoot, 'Library', 'AddressBook');
+      await fs.mkdirp(folder);
+      await fs.writeFile(path.join(folder, 'a.txt'), 'a');
+      await fs.writeFile(path.join(folder, 'b.txt'), 'b');
+
+      const zipPath = path.join(tmpRoot, 'data.zip');
+      const extractedPath = path.join(tmpRoot, 'extracted');
+      await fs.writeFile(zipPath, Buffer.from(await driver.pullFolder('Library/AddressBook'), 'base64'));
+      await fs.mkdir(extractedPath);
+      await zip.extractAllTo(zipPath, extractedPath);
+
+      assert.deepStrictEqual((await fs.readdir(extractedPath)).sort(), ['a.txt', 'b.txt']);
+      assert.strictEqual(await fs.readFile(path.join(extractedPath, 'a.txt'), 'utf8'), 'a');
+    });
   });
 });

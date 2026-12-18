@@ -4,38 +4,37 @@ import {describe, it, before, after, beforeEach} from 'node:test';
 import type {Browser} from 'webdriverio';
 
 import {SAFARI_CAPS, amendCapabilities} from '../desired.js';
+import {ciSkip} from '../helpers/ci.js';
 import {initSession, deleteSession} from '../helpers/session.js';
 import {createGuineaPigServerSession, guineaPigPage, openPage} from './helpers/index.js';
 
-const IS_CI = Boolean(process.env.CI);
+// Skipped on CI at the suite level so that no session is built for nothing.
+describe(
+  'safari - automation session',
+  {skip: ciSkip('flaky on CI: the automation session wedges the connection')},
+  function () {
+    let driver: Browser;
+    let baseUrl: string;
+    const guineaPigServer = createGuineaPigServerSession();
 
-describe('safari - automation session', function () {
-  let driver: Browser;
-  let baseUrl: string;
-  const guineaPigServer = createGuineaPigServerSession();
-
-  before(async function () {
-    baseUrl = (await guineaPigServer.setup()).baseUrl;
-    const caps = amendCapabilities(SAFARI_CAPS, {
-      'appium:safariInitialUrl': guineaPigPage(baseUrl),
+    before(async function () {
+      baseUrl = (await guineaPigServer.setup()).baseUrl;
+      const caps = amendCapabilities(SAFARI_CAPS, {
+        'appium:safariInitialUrl': guineaPigPage(baseUrl),
+      });
+      driver = await initSession(caps);
     });
-    driver = await initSession(caps);
-  });
 
-  after(async function () {
-    await deleteSession();
-    await guineaPigServer.teardown();
-  });
+    after(async function () {
+      await deleteSession();
+      await guineaPigServer.teardown();
+    });
 
-  beforeEach(async function () {
-    await openPage(driver, guineaPigPage(baseUrl));
-  });
+    beforeEach(async function () {
+      await openPage(driver, guineaPigPage(baseUrl));
+    });
 
-  // Flaky on CI: https://github.com/appium/appium-xcuitest-driver/actions/runs/33364493966/job/99403222833
-  it(
-    'drives the page through a real automation session end-to-end, then switches back to the pre-automation-session context on stop',
-    {skip: IS_CI},
-    async function () {
+    it('drives the page through a real automation session end-to-end, then switches back to the pre-automation-session context on stop', async function () {
       const preAutomationContext = await driver.getContext();
       await driver.executeScript('mobile: startAutomationSession', []);
       try {
@@ -82,6 +81,6 @@ describe('safari - automation session', function () {
       // and that context should still be usable
       const heading = await driver.$('#i_am_an_id');
       assert.strictEqual(await heading.getText(), 'I am a div');
-    },
-  );
-});
+    });
+  },
+);

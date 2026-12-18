@@ -1,3 +1,90 @@
+## [13.11.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.0...v13.11.1) (2026-12-16)
+
+### Bug Fixes
+
+* accept only service names in mobile: resetPermission ([#3205](https://github.com/appium/appium-xcuitest-driver/issues/3205)) ([db1d00b](https://github.com/appium/appium-xcuitest-driver/commit/db1d00b9f417ebd1a3eb397f0b79a32b26ea1a3e))
+
+## [13.11.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.10.1...v13.11.0) (2026-12-16)
+
+### Features
+
+* support the excludeNonModalElements setting with WDA 17.3.0 ([#3202](https://github.com/appium/appium-xcuitest-driver/issues/3202)) ([5ee0eef](https://github.com/appium/appium-xcuitest-driver/commit/5ee0eef29c03e92590c2588ec37bea2fbbd3693e))
+
+## [13.10.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.10.0...v13.10.1) (2026-12-14)
+
+### Bug Fixes
+
+* install XCTest bundles as mobile: installApp installs apps ([#3201](https://github.com/appium/appium-xcuitest-driver/issues/3201)) ([fc7edb2](https://github.com/appium/appium-xcuitest-driver/commit/fc7edb23d50fa0f2819a50238acc4ca41ceedd9a))
+
+## [13.10.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.8...v13.10.0) (2026-12-14)
+
+### Features
+
+* warn once per session about legacy UIA class names in xpath locators ([#3198](https://github.com/appium/appium-xcuitest-driver/issues/3198)) ([64047e4](https://github.com/appium/appium-xcuitest-driver/commit/64047e4b14eb8a9a58f35d54c6c4415a36a83838))
+
+## [13.9.8](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.7...v13.9.8) (2026-12-12)
+
+### Miscellaneous Chores
+
+* format package.json ([#3200](https://github.com/appium/appium-xcuitest-driver/issues/3200)) ([ffba27b](https://github.com/appium/appium-xcuitest-driver/commit/ffba27b6a4c92bbbc45f310ae8f4ddd5aafd61e2))
+
+## [13.9.7](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.6...v13.9.7) (2026-12-12)
+
+### Miscellaneous Chores
+
+* declare the install script policy of the dependencies ([#3199](https://github.com/appium/appium-xcuitest-driver/issues/3199)) ([3d5ccf9](https://github.com/appium/appium-xcuitest-driver/commit/3d5ccf918618ea17993bf4317050a99e5ebc7b38))
+
+## [13.9.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.5...v13.9.6) (2026-12-12)
+
+### Bug Fixes
+
+* accept commandTimeouts given as a number ([#3189](https://github.com/appium/appium-xcuitest-driver/issues/3189)) ([c2ccc25](https://github.com/appium/appium-xcuitest-driver/commit/c2ccc2567175890da0a69d72b8e0cc773511d46e))
+* emit every MJPEG frame wherever the stream is split ([#3181](https://github.com/appium/appium-xcuitest-driver/issues/3181)) ([5909151](https://github.com/appium/appium-xcuitest-driver/commit/59091513f12fc89e75dacc023006880a7a607093))
+
+### Code Refactoring
+
+* remove the type-only import cycles of three or more files ([#3192](https://github.com/appium/appium-xcuitest-driver/issues/3192)) ([a5cdf0b](https://github.com/appium/appium-xcuitest-driver/commit/a5cdf0bdeb424a8e476cd51c8b88b41fb6d1a84d))
+
+## [13.9.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.4...v13.9.5) (2026-12-12)
+
+### Bug Fixes
+
+* open native simulator URLs without waiting for Safari ([#3185](https://github.com/appium/appium-xcuitest-driver/issues/3185)) ([3b9e53e](https://github.com/appium/appium-xcuitest-driver/commit/3b9e53e5ae9dd297f4ffd08e7eba0a2ba5871dbe))
+
+### Code Refactoring
+
+* break the type-only cycles through the command helpers and real device management ([#3191](https://github.com/appium/appium-xcuitest-driver/issues/3191)) ([5c83fc3](https://github.com/appium/appium-xcuitest-driver/commit/5c83fc397c9fb057dc8074f7de22f31a50c2683e))
+
+## [13.9.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.3...v13.9.4) (2026-12-11)
+
+### Miscellaneous Chores
+
+* check the architecture with @appium/archward ([#3190](https://github.com/appium/appium-xcuitest-driver/issues/3190)) ([26a5856](https://github.com/appium/appium-xcuitest-driver/commit/26a5856a5a6eec2023e8551cbdabc059209cb560))
+
+## [13.9.3](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.2...v13.9.3) (2026-12-10)
+
+### Bug Fixes
+
+* restore the app after the seconds given as a string to background ([#3183](https://github.com/appium/appium-xcuitest-driver/issues/3183)) ([9ce5de8](https://github.com/appium/appium-xcuitest-driver/commit/9ce5de8342ac0ba517b42cf368c50442c2f70bfc))
+
+## [13.9.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.1...v13.9.2) (2026-12-10)
+
+### Bug Fixes
+
+* find elements whose attribute contains the CSS *= value ([#3187](https://github.com/appium/appium-xcuitest-driver/issues/3187)) ([49ad865](https://github.com/appium/appium-xcuitest-driver/commit/49ad865b666876ef542bdff48abecb8b24f70831))
+
+## [13.9.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.9.0...v13.9.1) (2026-12-09)
+
+### Bug Fixes
+
+* report RemoteXPC XCTest runs the runner marks as failed as failed ([#3178](https://github.com/appium/appium-xcuitest-driver/issues/3178)) ([7172769](https://github.com/appium/appium-xcuitest-driver/commit/717276908467d7c07f0b3c88a46963cb5ae84634))
+
+## [13.9.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.6...v13.9.0) (2026-12-09)
+
+### Features
+
+* declare the BiDi events of the driver ([#3186](https://github.com/appium/appium-xcuitest-driver/issues/3186)) ([954d119](https://github.com/appium/appium-xcuitest-driver/commit/954d11976c9e5f297de190630058a1ee747d0462))
+
 ## [13.8.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.8.5...v13.8.6) (2026-12-04)
 
 ### Bug Fixes

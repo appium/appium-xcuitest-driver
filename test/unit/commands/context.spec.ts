@@ -6,8 +6,8 @@ import {RemoteDebugger} from 'appium-remote-debugger';
 
 import {BIDI_EVENT_NAME, LOG_ENTRY_ADDED_EVENT} from '../../../lib/commands/bidi/constants.js';
 import {getLogWebviewContextName} from '../../../lib/commands/bidi/helpers.js';
+import {assignBiDiLogListener} from '../../../lib/commands/bidi/log-listener.js';
 import type {LogEntryAddedEvent} from '../../../lib/commands/bidi/types.js';
-import {assignBiDiLogListener} from '../../../lib/commands/log.js';
 import type {IOSPerformanceLog} from '../../../lib/device/log/ios-performance-log.js';
 import {SafariConsoleLog} from '../../../lib/device/log/safari-console-log.js';
 import {SafariNetworkLog} from '../../../lib/device/log/safari-network-log.js';

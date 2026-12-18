@@ -1,7 +1,8 @@
 import {errors, routeToCommandName} from 'appium/driver.js';
 
 import type {XCUITestDriver} from '../driver.js';
-import {withTimeout, TimeoutError} from './helpers/index.js';
+import {TimeoutError, withTimeout} from '../utils/index.js';
+import type {AllowedHttpMethod} from './types.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {
@@ -54,8 +55,6 @@ const WDA_ROUTES = {
     GET: 'isLocked',
   },
 } as const;
-
-export type AllowedHttpMethod = 'GET' | 'POST' | 'DELETE';
 
 /**
  * Proxies a command to WebDriverAgent

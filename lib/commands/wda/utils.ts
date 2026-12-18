@@ -1,24 +1,9 @@
-import path from 'node:path';
-
-import type {WebDriverAgent} from 'appium-webdriveragent';
-
 import type {XCUITestDriver} from '../../driver.js';
 
 declare module '../../driver.js' {
   interface XCUITestDriver {
     getWdaLocalhostRoot(...args: Parameters<typeof getWdaLocalhostRoot>): ReturnType<typeof getWdaLocalhostRoot>;
   }
-}
-
-/**
- * Returns the WebDriverAgent derived data root from Xcode build settings.
- */
-export async function getDerivedDataPath(wda: WebDriverAgent): Promise<string | undefined> {
-  const buildSettings = await wda.retrieveBuildSettings({
-    scheme: 'WebDriverAgentRunner',
-  });
-  const buildDir = buildSettings?.BUILD_DIR;
-  return buildDir ? path.dirname(path.dirname(path.normalize(buildDir))) : undefined;
 }
 
 /**

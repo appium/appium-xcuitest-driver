@@ -5,8 +5,16 @@ import {errors} from 'appium/driver.js';
 import {node, util} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
 
-import type {XCUITestDriver} from './driver.js';
 import {memoize} from './utils/index.js';
+
+/** The part of the driver that the session claim handler uses. */
+export interface SessionClaimDriver {
+  readonly sessionId: string | null;
+  readonly opts: {readonly udid?: string};
+  readonly log: AppiumLogger;
+  readonly eventEmitter: {emit(eventName: string, ...args: any[]): boolean};
+  deleteSession(): Promise<void>;
+}
 
 export type SessionUdidIpcMessage = {
   udid: string;
@@ -33,7 +41,7 @@ export class SessionClaimHandler {
   constructor(private readonly getIpc: IpcProvider) {}
 
   /** Subscribe the current session to udid claim messages from other sessions. */
-  async registerActiveSession(driver: XCUITestDriver): Promise<void> {
+  async registerActiveSession(driver: SessionClaimDriver): Promise<void> {
     const ipc = await this.getIpc();
     const udid = driver.opts.udid;
     const sessionId = driver.sessionId;
@@ -54,7 +62,7 @@ export class SessionClaimHandler {
   }
 
   /** Unsubscribe the current session from udid claim messages. */
-  unregisterActiveSession(driver: XCUITestDriver): void {
+  unregisterActiveSession(driver: SessionClaimDriver): void {
     const sessionId = driver.sessionId;
     if (!sessionId) {
       return;
@@ -65,7 +73,7 @@ export class SessionClaimHandler {
   }
 
   /** Publish this session's udid so any existing session on the same device can terminate. */
-  async claimSessionUdid(driver: XCUITestDriver): Promise<void> {
+  async claimSessionUdid(driver: SessionClaimDriver): Promise<void> {
     await this.requestRelease(driver);
     const udid = driver.opts.udid;
     if (udid) {
@@ -74,7 +82,7 @@ export class SessionClaimHandler {
   }
 
   /** Tracks a session teardown, so that a new session on the same device does not start before it is complete. */
-  async trackTeardown(driver: XCUITestDriver, teardown: () => Promise<void>): Promise<void> {
+  async trackTeardown(driver: SessionClaimDriver, teardown: () => Promise<void>): Promise<void> {
     const udid = driver.opts.udid?.toLowerCase();
     if (!udid) {
       return await teardown();
@@ -101,7 +109,7 @@ export class SessionClaimHandler {
     }
   }
 
-  private async waitForPendingTeardowns(driver: XCUITestDriver, udid: string): Promise<void> {
+  private async waitForPendingTeardowns(driver: SessionClaimDriver, udid: string): Promise<void> {
     const pending = this.pendingTeardownsByUdid.get(udid.toLowerCase());
     if (!pending?.size) {
       return;
@@ -129,7 +137,7 @@ export class SessionClaimHandler {
     }
   }
 
-  private async requestRelease(driver: XCUITestDriver): Promise<void> {
+  private async requestRelease(driver: SessionClaimDriver): Promise<void> {
     const ipc = await this.getIpc();
     if (!ipc) {
       driver.log.debug('Driver-instance IPC is unavailable. Skipping publication of the session udid.');
@@ -212,7 +220,7 @@ export class SessionClaimHandler {
   }
 
   private async dispatchSessionUdidMessage(
-    driver: XCUITestDriver,
+    driver: SessionClaimDriver,
     udid: string,
     sessionId: string,
     message: IpcMessage<SessionUdidIpcMessage>,
@@ -226,7 +234,7 @@ export class SessionClaimHandler {
   }
 
   private async handleSessionUdidMessage(
-    driver: XCUITestDriver,
+    driver: SessionClaimDriver,
     udid: string,
     message: IpcMessage<SessionUdidIpcMessage>,
   ): Promise<void> {
@@ -251,7 +259,7 @@ export class SessionClaimHandler {
     await this.terminateSessionOnRequest(driver, udid);
   }
 
-  private async publishSessionUdidContended(driver: XCUITestDriver, udid: string): Promise<void> {
+  private async publishSessionUdidContended(driver: SessionClaimDriver, udid: string): Promise<void> {
     const ipc = await this.getIpc();
     const sessionId = driver.sessionId ?? undefined;
     if (!ipc || !udid || !sessionId) {
@@ -264,7 +272,7 @@ export class SessionClaimHandler {
     });
   }
 
-  private async terminateSessionOnRequest(driver: XCUITestDriver, udid: string): Promise<void> {
+  private async terminateSessionOnRequest(driver: SessionClaimDriver, udid: string): Promise<void> {
     const sessionId = driver.sessionId ?? undefined;
     const publisherId = sessionId ? this.getPublisherId(driver) : undefined;
     const {log} = driver;
@@ -309,7 +317,7 @@ export class SessionClaimHandler {
     }
   }
 
-  private getPublisherId(driver: XCUITestDriver): string {
+  private getPublisherId(driver: SessionClaimDriver): string {
     return node.getObjectId(driver);
   }
 

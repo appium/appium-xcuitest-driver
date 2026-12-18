@@ -27,7 +27,11 @@ export async function checkAppPresent(app: string): Promise<void> {
 }
 
 /** Normalizes command timeout capability into a validated milliseconds map. */
-export function normalizeCommandTimeouts(value: string | Record<string, number>): Record<string, number> {
+export function normalizeCommandTimeouts(value: string | number | Record<string, number>): Record<string, number> {
+  // Clients may send the single timeout as a JSON number instead of a string
+  if (typeof value === 'number') {
+    value = String(value);
+  }
   // The value is normalized already
   if (typeof value !== 'string') {
     return value;

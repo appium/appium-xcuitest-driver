@@ -103,6 +103,12 @@ Only XPath 1.0 is supported. WebDriverAgent 13.2.0+ adds [XPath 2–style string
 functions](./xpath-extensions.md) (`matches`, `ends-with`, `lower-case`, `upper-case`, `replace`,
 `tokenize`, `string-join`) for richer string matching in locators.
 
+!!! warning "Deprecated"
+
+    Legacy UIA class names (for example `UIAButton`) in xpath locators are deprecated. Their automatic
+    replacement with `XCUIElementType...` class names will be removed in the next major driver version,
+    and such locators will then fail. Use native `XCUIElementType...` class names instead.
+
 !!! info "When to Use"
 
     Use this strategy for elements that can _only_ be identified when using conditions

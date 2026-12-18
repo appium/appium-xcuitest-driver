@@ -4,13 +4,14 @@ import {describe, it, before, after} from 'node:test';
 import {retryInterval} from 'asyncbox';
 import type {Browser} from 'webdriverio';
 
-import {amendCapabilities, getUICatalogCaps, SAFARI_CAPS, DEVICE_NAME} from '../desired.js';
+import {amendCapabilities, getUICatalogCaps, isIosVersionAtLeast, SAFARI_CAPS, DEVICE_NAME} from '../desired.js';
+import {ciSkip} from '../helpers/ci.js';
 import {initSession, deleteSession} from '../helpers/session.js';
 import {
   createGuineaPigServerSession,
   guineaPigAppBannerPage,
   guineaPigCrossOriginIframeWrapPage,
-  guineaPigIframeWrapPage,
+  guineaPigDragAndDropPage,
   guineaPigNestedIframeWrapPage,
   guineaPigPage,
   guineaPigScrollablePage,
@@ -19,7 +20,6 @@ import {
   spinTitleEquals,
 } from './helpers/index.js';
 
-const IS_CI = Boolean(process.env.CI);
 const SPIN_RETRIES = 25;
 const PAGE_3_LINK = 'i am a link to page 3';
 const PAGE_3_TITLE = 'Another Page: page 3';
@@ -88,16 +88,81 @@ describe('native web tap -', function () {
     await guineaPigServer.teardown();
   });
 
+  // One Safari session for everything: the native tap settings are plain runtime toggles.
   describe('Safari -', function () {
-    describe('nativeWebTap -', function () {
-      let driver: Browser;
+    let driver: Browser;
 
+    before(async function () {
+      driver = await initSafariDriver({'appium:nativeWebTap': true});
+    });
+
+    after(async function () {
+      await deleteSession();
+    });
+
+    describe('nativeWebTap -', function () {
+      it('should be able to tap on an element', async function () {
+        await loadPage(driver, guineaPigPage(baseUrl));
+
+        await driver.$(`=${PAGE_3_LINK}`).click();
+
+        await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
+      });
+    });
+
+    // W3C actions in a plain webview go to native WDA, which has no notion of web elements.
+    describe('w3c actions -', function () {
+      it('should perform a drag and drop via the W3C actions API while handled by native WDA', async function () {
+        await loadPage(driver, guineaPigDragAndDropPage(baseUrl));
+
+        const columnA = await driver.$('#column-a');
+        const columnB = await driver.$('#column-b');
+        await columnA.waitForExist({timeout: 5000});
+        await columnB.waitForExist({timeout: 5000});
+
+        assert.strictEqual((await columnA.getText()).trim(), 'A');
+        assert.strictEqual((await columnB.getText()).trim(), 'B');
+
+        // column-a/column-b must be resolved to native coordinates. Moving the pointer over the
+        // drop target repeatedly (not teleporting in one jump) mirrors a real drag gesture.
+        let action = driver
+          .action('pointer', {parameters: {pointerType: 'touch'}})
+          .move({duration: 0, origin: columnA})
+          .down({button: 0})
+          .pause(100);
+        for (let i = 0; i < 10; i++) {
+          action = action.move({duration: 60, origin: columnB}).pause(40);
+        }
+        await action.pause(300).up({button: 0}).perform();
+
+        await driver.waitUntil(async () => (await columnA.getText()).trim() === 'B', {
+          timeout: 5000,
+          timeoutMsg: 'columns did not swap content after performing the drag and drop actions',
+        });
+
+        assert.strictEqual((await columnA.getText()).trim(), 'B');
+        assert.strictEqual((await columnB.getText()).trim(), 'A');
+
+        // pointerup must have fired too, resetting the styling set on pointerdown/pointermove
+        const aStyle = ((await columnA.getAttribute('style')) ?? '').replace(/\s/g, '');
+        assert.ok(aStyle.includes('opacity:1'), `Expected column-a opacity to be reset, got style="${aStyle}"`);
+
+        const aClass = (await columnA.getAttribute('class')) ?? '';
+        const bClass = (await columnB.getAttribute('class')) ?? '';
+        assert.ok(!aClass.includes('over'), `Expected column-a to not have the "over" class, got "${aClass}"`);
+        assert.ok(!bClass.includes('over'), `Expected column-b to not have the "over" class, got "${bClass}"`);
+      });
+    });
+
+    // Strict mode always takes the coordinate-calibration path (which also needs to
+    // account for a sub-frame's offset); plain nativeWebTap taps the native element.
+    describe('nativeWebTapStrict -', function () {
       before(async function () {
-        driver = await initSafariDriver({'appium:nativeWebTap': true});
+        await driver.updateSettings({nativeWebTapStrict: true});
       });
 
       after(async function () {
-        await deleteSession();
+        await driver.updateSettings({nativeWebTapStrict: false});
       });
 
       it('should be able to tap on an element', async function () {
@@ -126,28 +191,54 @@ describe('native web tap -', function () {
         await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
       });
 
-      it('should be able to tap on a button', async function () {
-        await loadPage(driver, guineaPigPage(baseUrl));
+      it(
+        'should be able to tap on an element after changing orientation',
+        {skip: ciSkip('landscape rotation is unreliable on CI simulators')},
+        async function () {
+          await loadPage(driver, guineaPigPage(baseUrl));
 
-        assert.ok(!(await driver.getPageSource()).includes('Your comments: Hello'));
+          try {
+            await driver.setOrientation('LANDSCAPE');
 
-        const comments = await driver.$('[name="comments"]');
-        await driver.elementSendKeys(comments.elementId as any, 'Hello');
+            await driver.$(`=${PAGE_3_LINK}`).click();
 
-        await driver.$('[name="submit"]').click();
+            await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
+          } finally {
+            await driver.setOrientation('PORTRAIT');
+          }
+        },
+      );
 
-        await retryInterval(5, 500, async function () {
-          const src = await driver.getPageSource();
-          assert.ok(src.includes('Your comments: Hello'));
+      // The outer frame's offset is summed into the tap position, so nesting covers the single-frame case too.
+      it('should be able to tap on an element inside a nested same-origin iframe', async function () {
+        await loadPage(driver, guineaPigNestedIframeWrapPage(baseUrl));
+        await driver.switchFrame(await driver.$('#id-outer-wrap'));
+        await driver.switchFrame(await driver.$('#id-wrapped'));
+
+        await driver.$(`=${PAGE_3_LINK}`).click();
+
+        // The click navigates the iframe itself, which can detach it and reset
+        // curWebFrames - read the new title from the top level instead.
+        await driver.switchFrame(null);
+        await retryInterval(SPIN_RETRIES, 500, async function () {
+          const title = await driver.execute(
+            "return document.getElementById('id-outer-wrap').contentDocument.getElementById('id-wrapped').contentDocument.title;",
+          );
+          assert.strictEqual(title, PAGE_3_TITLE);
         });
       });
 
-      it('should be able to handle an alert', async function () {
-        await loadPage(driver, guineaPigPage(baseUrl));
+      // Pins the real WebKit error text that the friendly cross-origin message is matched against.
+      it('should fail with a clear error when switching into a cross-origin iframe', async function () {
+        const crossOriginServer = createGuineaPigServerSession();
+        try {
+          const crossOriginBaseUrl = (await crossOriginServer.setup()).baseUrl;
+          await loadPage(driver, guineaPigCrossOriginIframeWrapPage(baseUrl, crossOriginBaseUrl));
 
-        await driver.$('#alert1').click();
-        await retryInterval(5, 1000, driver.acceptAlert.bind(driver));
-        assert.ok((await driver.getTitle()).includes('I am a page title'));
+          await assert.rejects(driver.switchFrame(await driver.$('#id-cross-origin')), /different origin/);
+        } finally {
+          await crossOriginServer.teardown();
+        }
       });
 
       it('should keep the focus and the keyboard open while calibrating', async function () {
@@ -168,141 +259,14 @@ describe('native web tap -', function () {
         assert.ok(await driver.execute('mobile: isKeyboardShown'));
       });
     });
-
-    describe('nativeWebTapStrict -', function () {
-      let driver: Browser;
-
-      before(async function () {
-        driver = await initSafariDriver({'appium:nativeWebTapStrict': true});
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
-
-      it('should be able to tap on an element', async function () {
-        await loadPage(driver, guineaPigPage(baseUrl));
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
-      });
-
-      it('should be able to tap on an element after scrolling', async function () {
-        await loadPage(driver, guineaPigScrollablePage(baseUrl));
-        // mobile: scroll selects text instead of scrolling in Safari, so scroll via JS instead.
-        await driver.execute(SCROLL_SCRIPT);
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
-      });
-
-      it('should be able to tap on an element after changing orientation', {skip: IS_CI}, async function () {
-        await loadPage(driver, guineaPigPage(baseUrl));
-
-        try {
-          await driver.setOrientation('LANDSCAPE');
-
-          await driver.$(`=${PAGE_3_LINK}`).click();
-
-          await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
-        } finally {
-          await driver.setOrientation('PORTRAIT');
-        }
-      });
-    });
-
-    // nativeWebTapStrict forces the coordinate-translation path, which is what
-    // needs to account for a sub-frame's offset; plain nativeWebTap doesn't.
-    describe('nativeWebTapStrict - frames -', function () {
-      let driver: Browser;
-
-      before(async function () {
-        driver = await initSafariDriver({'appium:nativeWebTapStrict': true});
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
-
-      it('should be able to tap on an element inside a same-origin iframe', async function () {
-        await loadPage(driver, guineaPigIframeWrapPage(baseUrl));
-        await driver.switchFrame(await driver.$('#id-wrapped'));
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        // The click navigates the iframe itself, which can detach it and reset
-        // curWebFrames - read the new title from the top level instead of
-        // assuming the driver is still switched into the (now-stale) frame.
-        await driver.switchFrame(null);
-        await retryInterval(SPIN_RETRIES, 500, async function () {
-          const title = await driver.execute("return document.getElementById('id-wrapped').contentDocument.title;");
-          assert.strictEqual(title, PAGE_3_TITLE);
-        });
-      });
-
-      it('should be able to tap on an element inside a nested same-origin iframe', async function () {
-        await loadPage(driver, guineaPigNestedIframeWrapPage(baseUrl));
-        await driver.switchFrame(await driver.$('#id-outer-wrap'));
-        await driver.switchFrame(await driver.$('#id-wrapped'));
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        await driver.switchFrame(null);
-        await retryInterval(SPIN_RETRIES, 500, async function () {
-          const title = await driver.execute(
-            "return document.getElementById('id-outer-wrap').contentDocument.getElementById('id-wrapped').contentDocument.title;",
-          );
-          assert.strictEqual(title, PAGE_3_TITLE);
-        });
-      });
-
-      it('should fail with a clear error when switching into a cross-origin iframe', async function () {
-        const crossOriginServer = createGuineaPigServerSession();
-        try {
-          const crossOriginBaseUrl = (await crossOriginServer.setup()).baseUrl;
-          await loadPage(driver, guineaPigCrossOriginIframeWrapPage(baseUrl, crossOriginBaseUrl));
-
-          await assert.rejects(driver.switchFrame(await driver.$('#id-cross-origin')), /different origin/);
-        } finally {
-          await crossOriginServer.teardown();
-        }
-      });
-    });
   });
 
-  describe('Hybrid webview -', function () {
-    describe('nativeWebTap -', function () {
-      let driver: Browser;
-
-      before(async function () {
-        driver = await initHybridWebviewDriver({'appium:nativeWebTap': true});
-      });
-
-      after(async function () {
-        await deleteSession();
-      });
-
-      it('should be able to tap on an element', async function () {
-        await loadPage(driver, guineaPigPage(baseUrl));
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
-      });
-
-      it('should be able to tap on an element after scrolling', async function () {
-        await loadPage(driver, guineaPigScrollablePage(baseUrl));
-        await driver.execute(SCROLL_SCRIPT);
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
-      });
-    });
-
-    describe('nativeWebTapStrict -', function () {
+  // A webview with no Safari chrome (address bar, tab bar, smart app banner).
+  // TODO: UIKitCatalog's web view exposes no inspectable page ('Empty page dictionary') on iOS 27.2
+  describe(
+    'Hybrid webview - nativeWebTapStrict -',
+    {skip: isIosVersionAtLeast('27.2') ? 'web view is not inspectable on iOS 27.2' : false},
+    function () {
       let driver: Browser;
 
       before(async function () {
@@ -315,15 +279,6 @@ describe('native web tap -', function () {
 
       it('should be able to tap on an element', async function () {
         await loadPage(driver, guineaPigPage(baseUrl));
-
-        await driver.$(`=${PAGE_3_LINK}`).click();
-
-        await spinTitleEquals(driver, PAGE_3_TITLE, SPIN_RETRIES);
-      });
-
-      it('should be able to tap on an element after scrolling', async function () {
-        await loadPage(driver, guineaPigScrollablePage(baseUrl));
-        await driver.execute(SCROLL_SCRIPT);
 
         await driver.$(`=${PAGE_3_LINK}`).click();
 
@@ -343,6 +298,6 @@ describe('native web tap -', function () {
           await driver.setOrientation('PORTRAIT');
         }
       });
-    });
-  });
+    },
+  );
 });

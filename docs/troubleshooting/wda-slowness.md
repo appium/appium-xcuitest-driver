@@ -121,6 +121,9 @@ the slowness are commonly the following:
 
 ### Solutions
 
+- Enable [`excludeNonModalElements`](../reference/settings.md#excludenonmodalelements)
+  when a sheet or alert covers a large view hierarchy to reduce the number of
+  elements included in the page source.
 - Reduce the size of the app hierarchy using the [`snapshotMaxDepth`](../reference/settings.md#snapshotmaxdepth)
   and/or [`snapshotMaxChildren`](../reference/settings.md#snapshotmaxchildren) settings. The former setting limits how
   deep into the hierarchy WDA will traverse; if the destination element is nested deeper than this
@@ -165,6 +168,8 @@ converter, which flags locators it could only convert approximately and skips th
 convert.
 If using XPath locators is the only option, then the following suggestions may help:
 
+- Enable [`excludeNonModalElements`](../reference/settings.md#excludenonmodalelements)
+  when searching within a modal to reduce the number of elements processed by XPath.
 - Reduce the size of the app hierarchy using the [`snapshotMaxDepth`](../reference/settings.md#snapshotmaxdepth)
   and/or [`snapshotMaxChildren`](../reference/settings.md#snapshotmaxchildren) settings
 - Retrieve the page source without the `visible` and/or `accessible` attributes, using the [`mobile: source`](../reference/execute-methods.md#mobile-source)

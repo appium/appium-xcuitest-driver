@@ -6,22 +6,24 @@ import xcode from 'appium-xcode';
 import {WebDriverProxy} from 'appium/driver.js';
 import sinon from 'sinon';
 
-import * as helpersIndexModule from '../../lib/commands/helpers/index.js';
+import * as appModule from '../../lib/commands/helpers/app.js';
+import * as validationModule from '../../lib/commands/helpers/validation.js';
+import type {XCUITestDriverOpts} from '../../lib/desired-caps.js';
+import * as realDeviceDriverOpsModule from '../../lib/device/real-device-driver-ops.js';
 import {RealDevice} from '../../lib/device/real-device-management.js';
-import * as realDeviceManagementModule from '../../lib/device/real-device-management.js';
 import * as simulatorManagementModule from '../../lib/device/simulator-management.js';
 import * as wdaHostOpsModule from '../../lib/device/wda-host-ops.js';
-import type {XCUITestDriverOpts} from '../../lib/driver.js';
+import * as utilsIndexModule from '../../lib/utils/index.js';
 import {mergeDeep} from '../../lib/utils/index.js';
 import {UNIT_LONG_TIMEOUT_MS} from './helpers.js';
 
-// driver.js consumes checkAppPresent/getAndCheckXcodeVersion/installAUT through this barrel, so
-// it (not the individual modules) is what must be mocked: once a re-exporting module has been
-// evaluated, its bindings to a dependency are fixed and don't observe a later mock.module() call
-// for that dependency, only a mock.module() call for the barrel's own specifier is picked up.
-const HELPERS_INDEX_PATH = '../../lib/commands/helpers/index.js';
+// driver.js consumes getAndCheckXcodeVersion through the utils barrel, so the barrel (not xcode.js) is what must
+// be mocked: once a re-exporting module has been evaluated, its bindings to a dependency are fixed and don't
+// observe a later mock.module() call for that dependency.
+const VALIDATION_PATH = '../../lib/commands/helpers/validation.js';
+const UTILS_INDEX_PATH = '../../lib/utils/index.js';
 const APP_PATH = '../../lib/commands/helpers/app.js';
-const REAL_DEVICE_MANAGEMENT_PATH = '../../lib/device/real-device-management.js';
+const REAL_DEVICE_DRIVER_OPS_PATH = '../../lib/device/real-device-driver-ops.js';
 const SIMULATOR_MANAGEMENT_PATH = '../../lib/device/simulator-management.js';
 
 let importCounter = 0;
@@ -53,12 +55,22 @@ let currentInstallToRealDevice: (...args: any[]) => any = defaultInstallToRealDe
 let currentInstallToSimulator: (...args: any[]) => any = defaultInstallToSimulator;
 let currentInstallAUT: (...args: any[]) => any = defaultInstallAUT;
 
-mock.module(HELPERS_INDEX_PATH, {
+mock.module(VALIDATION_PATH, {
   namedExports: {
-    ...helpersIndexModule,
+    ...validationModule,
     checkAppPresent: (...args: any[]) => currentCheckAppPresent(...args),
-    getAndCheckXcodeVersion: (...args: any[]) => currentGetAndCheckXcodeVersion(...args),
+  },
+});
+mock.module(APP_PATH, {
+  namedExports: {
+    ...appModule,
     installAUT: (...args: any[]) => currentInstallAUT(...args),
+  },
+});
+mock.module(UTILS_INDEX_PATH, {
+  namedExports: {
+    ...utilsIndexModule,
+    getAndCheckXcodeVersion: (...args: any[]) => currentGetAndCheckXcodeVersion(...args),
   },
 });
 mock.module('../../lib/device/wda-host-ops.js', {
@@ -68,9 +80,9 @@ mock.module('../../lib/device/wda-host-ops.js', {
     assertWdaHostPlatformSupported: (...args: any[]) => currentAssertWdaHostPlatformSupported(...args),
   },
 });
-mock.module(REAL_DEVICE_MANAGEMENT_PATH, {
+mock.module(REAL_DEVICE_DRIVER_OPS_PATH, {
   namedExports: {
-    ...realDeviceManagementModule,
+    ...realDeviceDriverOpsModule,
     installToRealDevice: (...args: any[]) => currentInstallToRealDevice(...args),
   },
 });
@@ -83,8 +95,8 @@ mock.module(SIMULATOR_MANAGEMENT_PATH, {
 
 const {XCUITestDriver} = await importFresh('../../lib/driver.js');
 
-// app.js is imported directly (not through the mocked barrel) so its real installAUT runs, with
-// only its real-device-management.js/simulator-management.js dependencies mocked above.
+// A fresh app.js copy (the mock applies to the plain specifier only) so its real installAUT runs, with
+// only its real-device-driver-ops.js/simulator-management.js dependencies mocked above.
 const {installAUT: installAUTWithRealDeviceMocks} = await importFresh(APP_PATH);
 
 async function withPlatformAsync(platform: NodeJS.Platform, fn: () => Promise<void>): Promise<void> {
@@ -241,6 +253,13 @@ describe('XCUITestDriver', function () {
         assert.strictEqual(wdProxyCommandSpy.called, false);
         assert.ok(status.wda);
       });
+
+      it('should answer getStatus through executeCommand without entering the base command queue', async function () {
+        const baseExecuteCommand = sandbox.stub(Object.getPrototypeOf(XCUITestDriver.prototype), 'executeCommand');
+        const status = await driver.executeCommand('getStatus');
+        assert.strictEqual(baseExecuteCommand.called, false);
+        assert.strictEqual(status.ready, true);
+      });
     });
 
     describe('createSession', function () {
@@ -378,7 +397,7 @@ describe('XCUITestDriver', function () {
         const spy = sandbox.stub(device, 'setAutoFillPasswords').resolves({device, realDevice});
         await driver.createSession(
           mergeDeep({}, structuredClone(caps), {
-            alwaysMatch: {'appium:setAutoFillPasswords': true},
+            alwaysMatch: {'appium:autoFillPasswords': true},
           }) as any,
         );
         assert.strictEqual(spy.notCalled, true);
@@ -693,6 +712,47 @@ describe('XCUITestDriver', function () {
         }),
         true,
       );
+    });
+  });
+
+  describe('deleteSession simulator cleanup', function () {
+    let driver: InstanceType<typeof XCUITestDriver>;
+    let simulator: {udid: string; shutdown: sinon.SinonStub; delete: sinon.SinonStub};
+    let runReset: sinon.SinonStub;
+
+    beforeEach(function () {
+      driver = new XCUITestDriver({} as any);
+      simulator = {udid: 'SIM-UDID', shutdown: sandbox.stub().resolves(), delete: sandbox.stub().resolves()};
+      (driver as any)._device = simulator;
+      sandbox.stub(driver, 'isSimulator').returns(true);
+      sandbox.stub(driver, 'stop').resolves();
+      runReset = sandbox.stub(driver as any, 'runReset').resolves();
+    });
+
+    it('should shut down, then delete the simulator created for the session', async function () {
+      driver.lifecycleData = {createSim: true};
+      await driver.deleteSession();
+      assert.strictEqual(simulator.delete.calledOnce, true);
+      assert.strictEqual(simulator.shutdown.calledBefore(simulator.delete), true);
+    });
+
+    it('should leave a pre-existing simulator alone', async function () {
+      driver.lifecycleData = {createSim: false};
+      await driver.deleteSession();
+      assert.strictEqual(simulator.delete.called, false);
+      assert.strictEqual(simulator.shutdown.called, false);
+    });
+
+    it('should reset the simulator and enforce its shutdown if resetOnSessionStartOnly is false', async function () {
+      driver.opts.resetOnSessionStartOnly = false;
+      await driver.deleteSession();
+      assert.deepStrictEqual(runReset.args, [[true]]);
+    });
+
+    it('should not reset the simulator on session end by default', async function () {
+      driver.opts.resetOnSessionStartOnly = true;
+      await driver.deleteSession();
+      assert.strictEqual(runReset.called, false);
     });
   });
 });

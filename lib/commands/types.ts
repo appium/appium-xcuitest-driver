@@ -2,7 +2,7 @@ import type {EventEmitter} from 'node:events';
 
 import type {AnyCase, Element, HTTPHeaders, Rect, Size, StringRecord} from '@appium/types';
 
-import type {XCUITestDriverOpts} from '../driver.js';
+import type {XCUITestDriverOpts} from '../desired-caps.js';
 import type {Page} from '../types.js';
 import type {AuthorizationStatus, BatteryState, ThermalState} from './enum.js';
 
@@ -766,3 +766,6 @@ export interface AudioRecorderOptions {
   audioChannels: number;
   audioRate: number;
 }
+
+/** HTTP methods that can be proxied to WebDriverAgent. */
+export type AllowedHttpMethod = 'GET' | 'POST' | 'DELETE';

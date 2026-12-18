@@ -5,7 +5,7 @@ import {retryInterval} from 'asyncbox';
 import type {XCUITestDriver} from '../driver.js';
 import type {CalibrationCacheEntry, CalibrationData, CalibrationSample, ViewportState} from '../types.js';
 import {isEmpty, toErrorMessage, withoutImplicitWait} from '../utils/index.js';
-import {requireWebContext} from './helpers/index.js';
+import {requireWebContext} from './helpers/guards.js';
 import type {AtomsElement} from './types.js';
 
 declare module '../driver.js' {

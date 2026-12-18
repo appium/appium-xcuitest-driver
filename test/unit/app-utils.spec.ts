@@ -1,22 +1,15 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {describe, it, before} from 'node:test';
+import {describe, it} from 'node:test';
 
 import {fs, tempDir, zip} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {onDownloadApp, unzipStream, unzipFile} from '../../lib/commands/helpers/app.js';
 import {XCUITestDriver} from '../../lib/driver.js';
-import {getUIKitCatalogPath} from '../setup.js';
+import {FIXTURE_APP_PATH} from '../setup.js';
 
 describe('app-utils', function () {
-  let uiCatalogAppPath: string;
-
-  before(async function () {
-    // Download the UIKitCatalog app dynamically
-    uiCatalogAppPath = await getUIKitCatalogPath();
-  });
-
   describe('unzipStream', function () {
     it('should unzip from stream', async function () {
       const tmpDir = await tempDir.openDir();
@@ -25,7 +18,7 @@ describe('app-utils', function () {
       try {
         const tmpSrc = path.join(tmpDir, 'temp.zip');
         await zip.toArchive(tmpSrc, {
-          cwd: uiCatalogAppPath,
+          cwd: FIXTURE_APP_PATH,
         });
         srcStream = fs.createReadStream(tmpSrc);
         ({rootDir: appRoot} = await unzipStream(srcStream));
@@ -43,7 +36,7 @@ describe('app-utils', function () {
       let srcStream;
       try {
         const tmpSrc = path.join(tmpDir, 'Info.plist');
-        await fs.copyFile(path.join(uiCatalogAppPath, 'Info.plist'), tmpSrc);
+        await fs.copyFile(path.join(FIXTURE_APP_PATH, 'Info.plist'), tmpSrc);
         srcStream = fs.createReadStream(tmpSrc);
         await assert.rejects(unzipStream(srcStream));
       } finally {
@@ -59,7 +52,7 @@ describe('app-utils', function () {
       try {
         const tmpSrc = path.join(tmpDir, 'temp.zip');
         await zip.toArchive(tmpSrc, {
-          cwd: uiCatalogAppPath,
+          cwd: FIXTURE_APP_PATH,
         });
         ({rootDir: appRoot} = await unzipFile(tmpSrc));
         assert.strictEqual(await fs.exists(path.resolve(appRoot, 'Info.plist')), true);
@@ -75,7 +68,7 @@ describe('app-utils', function () {
       const tmpDir = await tempDir.openDir();
       try {
         const tmpSrc = path.join(tmpDir, 'Info.plist');
-        await fs.copyFile(path.join(uiCatalogAppPath, 'Info.plist'), tmpSrc);
+        await fs.copyFile(path.join(FIXTURE_APP_PATH, 'Info.plist'), tmpSrc);
         await assert.rejects(unzipFile(tmpSrc));
       } finally {
         await fs.rimraf(tmpDir);
@@ -89,9 +82,9 @@ describe('app-utils', function () {
       const tmpDir = await tempDir.openDir();
       let resultPath: string | undefined;
       try {
-        const payloadDir = path.join(tmpDir, 'stage', 'Payload', 'UIKitCatalog.app');
+        const payloadDir = path.join(tmpDir, 'stage', 'Payload', 'FixtureApp.app');
         await fs.mkdirp(payloadDir);
-        await fs.copyFile(path.join(uiCatalogAppPath, 'Info.plist'), path.join(payloadDir, 'Info.plist'));
+        await fs.copyFile(path.join(FIXTURE_APP_PATH, 'Info.plist'), path.join(payloadDir, 'Info.plist'));
         const archiveRoot = path.join(tmpDir, 'archive', 'sub');
         await fs.mkdirp(archiveRoot);
         await zip.toArchive(path.join(archiveRoot, 'Foo.ipa'), {cwd: path.join(tmpDir, 'stage')});
