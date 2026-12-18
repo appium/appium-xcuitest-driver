@@ -56,8 +56,6 @@ nav:
       - Element Management:
           - reference/locator-strategies.md
           - reference/xpath-extensions.md
-          - reference/ios-predicate.md
-          - reference/ios-class-chain.md
           - reference/element-attributes.md
   - Guides:
       - Environment Configuration:
@@ -76,6 +74,8 @@ nav:
           - guides/mjpeg.md
           - guides/media-stream.md
       - Driver Actions:
+          - guides/ios-predicate.md
+          - guides/ios-class-chain.md
           - guides/audio-capture.md
           - guides/file-transfer.md
           - guides/install-certificate.md
@@ -118,7 +118,7 @@ plugins:
       'reference/commands/appium-xcuitest-driver.md': 'reference/commands.md'
       'element-attributes.md': 'reference/element-attributes.md'
       'execute-methods.md': 'reference/execute-methods.md'
-      'ios-predicate.md': 'reference/ios-predicate.md'
+      'ios-predicate.md': 'guides/ios-predicate.md'
       'locator-strategies.md': 'reference/locator-strategies.md'
       'security-flags.md': 'reference/security-flags.md'
       'server-args.md': 'reference/server-args.md'
@@ -136,3 +136,5 @@ plugins:
       'guides/wda-slowness.md': 'troubleshooting/wda-slowness.md'
       'guides/remotexpc-apple-tv-pairing.md': 'guides/tvos.md'
       'guides/touch-id.md': 'guides/biometric-auth.md'
+      'reference/ios-predicate.md': 'guides/ios-predicate.md'
+      'reference/ios-class-chain.md': 'guides/ios-class-chain.md'
