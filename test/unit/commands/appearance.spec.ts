@@ -107,6 +107,15 @@ describe('appearance commands', function () {
       assert.strictEqual(proxyStub.calledOnceWithExactly('/wda/device/info', 'GET'), true);
     });
 
+    it('should return unknown from simctl without consulting WDA', async function () {
+      asSimulator();
+      simulatorGetStub.resolves('unknown');
+      assert.deepStrictEqual(await driver.mobileGetAppearance(), {style: 'unknown'});
+      assert.strictEqual(proxyStub.notCalled, true);
+    });
+
+    // A defensive branch only: the simulator library maps every raw value to
+    // 'light', 'dark' or 'unknown', so it does not return an empty style today
     it('should fall back to WDA device info if simctl returns no style', async function () {
       asSimulator();
       simulatorGetStub.resolves('');

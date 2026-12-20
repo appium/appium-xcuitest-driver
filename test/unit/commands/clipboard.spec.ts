@@ -148,6 +148,57 @@ describe('clipboard commands', function () {
         });
       }
 
+      for (const contentType of [undefined, 'plaintext', 'url']) {
+        it(`should reject invalid UTF-8 ${contentType ?? 'default'} content before the service starts`, async function () {
+          // '/w==' is valid base64 for the single byte 0xFF
+          await assert.rejects(driver.setClipboard('/w==', contentType, 'xpc'), errors.InvalidArgumentError);
+          assert.strictEqual(requireTunnelService.notCalled, true);
+          assert.strictEqual(pasteboardService.setText.notCalled, true);
+          assert.strictEqual(pasteboardService.setUrl.notCalled, true);
+        });
+      }
+
+      it('should pass image bytes that are not valid UTF-8 unchanged', async function () {
+        await driver.setClipboard('/w==', 'image', 'xpc');
+        assert.strictEqual(pasteboardService.setImage.calledOnce, true);
+        assert.deepStrictEqual(pasteboardService.setImage.firstCall.args[0], Buffer.from([0xff]));
+      });
+
+      it('should match the content type in any letter case', async function () {
+        await driver.setClipboard(TEXT_B64, 'Image', 'xpc');
+        await driver.setClipboard(URL_B64, 'URL', 'xpc');
+        assert.strictEqual(pasteboardService.setImage.calledOnce, true);
+        assert.strictEqual(pasteboardService.setUrl.calledOnceWithExactly(URL_STRING), true);
+        assert.strictEqual(pasteboardService.setText.notCalled, true);
+      });
+
+      for (const contentType of ['img', 'text', 5]) {
+        it(`should reject the content type ${JSON.stringify(contentType)} before the service starts`, async function () {
+          await assert.rejects(driver.setClipboard(TEXT_B64, contentType as any, 'xpc'), /Unsupported pasteboard/);
+          assert.strictEqual(requireTunnelService.notCalled, true);
+        });
+      }
+
+      it('should pass a multi-MB plaintext payload', async function () {
+        const text = 'h\u00e9llo '.repeat(1024 * 1024);
+        await driver.setClipboard(Buffer.from(text, 'utf8').toString('base64'), 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(text), true);
+      });
+
+      it('should reject multi-MB plaintext that ends in an invalid UTF-8 byte', async function () {
+        const data = Buffer.concat([Buffer.alloc(8 * 1024 * 1024, 0x61), Buffer.from([0xff])]);
+        await assert.rejects(
+          driver.setClipboard(data.toString('base64'), 'plaintext', 'xpc'),
+          errors.InvalidArgumentError,
+        );
+        assert.strictEqual(requireTunnelService.notCalled, true);
+      });
+
+      it('should treat a null content type as plaintext', async function () {
+        await driver.setClipboard(TEXT_B64, null as any, 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
+      });
+
       it('should pass a multi-MB image payload', async function () {
         const image = Buffer.alloc(8 * 1024 * 1024, 0xab);
         await driver.setClipboard(image.toString('base64'), 'image', 'xpc');
@@ -227,6 +278,17 @@ describe('clipboard commands', function () {
       it('should return the image encoded into base64', async function () {
         assert.strictEqual(await driver.getClipboard('image', 'xpc'), TEXT_B64);
         assert.strictEqual(pasteboardService.getText.notCalled, true);
+      });
+
+      it('should match the content type in any letter case', async function () {
+        assert.strictEqual(await driver.getClipboard('Image', 'xpc'), TEXT_B64);
+        assert.strictEqual(pasteboardService.getImage.calledOnce, true);
+        assert.strictEqual(pasteboardService.getText.notCalled, true);
+      });
+
+      it('should reject an unsupported content type before the service starts', async function () {
+        await assert.rejects(driver.getClipboard('img', 'xpc'), errors.InvalidArgumentError);
+        assert.strictEqual(requireTunnelService.notCalled, true);
       });
 
       it('should return an empty string if the pasteboard is empty', async function () {
