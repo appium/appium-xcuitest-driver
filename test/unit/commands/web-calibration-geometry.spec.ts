@@ -182,13 +182,14 @@ describe('native web tap atom requests', () => {
       const result = driver.nativeWebTap('target');
       await new Promise((resolve) => setImmediate(resolve));
       try {
-        assert.equal(execute.callCount, 1, 'the transport must not receive overlapping atom requests');
+        // the staleness check, then the pending size request
+        assert.equal(execute.callCount, 2, 'the transport must not receive overlapping atom requests');
         assert.equal(tap.callCount, 0);
       } finally {
         resolveSize({width: 100, height: 80});
         await result;
       }
-      assert.equal(execute.callCount, 2);
+      assert.equal(execute.callCount, 3);
       assert.ok(tap.calledOnceWithExactly(70, 70));
     } finally {
       sandbox.restore();

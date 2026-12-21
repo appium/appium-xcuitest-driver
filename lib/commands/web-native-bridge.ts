@@ -1,5 +1,4 @@
 import type {Element, Position, Rect, Size} from '@appium/types';
-import {errors, isErrorType} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
@@ -293,6 +292,8 @@ export async function nativeWebTap(this: XCUITestDriver, el: Element | string): 
   if (!this.settings.getSettings().nativeWebTapStrict && (await tapWebElementNatively.bind(this)(atomsElement))) {
     return;
   }
+  // the atoms reject a stale element: find that out before a costly calibration
+  await this.executeAtom('execute_script', ['return true;', [atomsElement]]);
   this.log.warn('Unable to do simple native web tap. Attempting to convert coordinates');
 
   // Calibrate first, as calibration can change the viewport; re-measure if it moves again.
@@ -634,11 +635,7 @@ async function tapWebElementNatively(this: XCUITestDriver, atomsElement: AtomsEl
     await this.mobileTap(rect.x + rect.width / 2, rect.y + rect.height / 2);
     return true;
   } catch (err) {
-    // the page rejected the element itself, so coordinates would not help either
-    if (!marker && isErrorType(err, errors.StaleElementReferenceError)) {
-      throw err;
-    }
-    // any other failure should fall through and trigger the more elaborate
+    // any failure should fall through and trigger the more elaborate
     // method of clicking
     this.log.warn(`Error attempting to click: ${toErrorMessage(err)}`);
     return false;

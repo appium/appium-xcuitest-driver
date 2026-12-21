@@ -338,16 +338,19 @@ describe('web commands', function () {
       return {d, executeAtom, mobileTap};
     }
 
-    it('should fail at once if the page rejects the element as stale', async function () {
-      const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
-      d.settings = {getSettings: () => ({nativeWebTapStrict: false})} as any;
-      executeAtom.rejects(new errors.StaleElementReferenceError());
+    for (const nativeWebTapStrict of [false, true]) {
+      it(`should not calibrate for a stale element (strict: ${nativeWebTapStrict})`, async function () {
+        const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
+        d.settings = {getSettings: () => ({nativeWebTapStrict})} as any;
+        executeAtom.rejects(new errors.StaleElementReferenceError());
 
-      await assert.rejects(nativeWebTap.call(d, 'el'), errors.StaleElementReferenceError);
+        await assert.rejects(nativeWebTap.call(d, 'el'), errors.StaleElementReferenceError);
 
-      assert.strictEqual(executeAtom.callCount, 1);
-      sinon.assert.notCalled(mobileTap);
-    });
+        // the viewport is what a calibration lookup reads first
+        sinon.assert.notCalled((d._remote as any).execute);
+        sinon.assert.notCalled(mobileTap);
+      });
+    }
 
     it('should tap with the cached calibration if the viewport stays the same', async function () {
       const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
@@ -355,7 +358,7 @@ describe('web commands', function () {
 
       await nativeWebTap.call(d, 'el');
 
-      assert.strictEqual(executeAtom.callCount, 2);
+      assert.strictEqual(executeAtom.callCount, 3);
       sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 10);
     });
 
@@ -375,7 +378,7 @@ describe('web commands', function () {
 
       await nativeWebTap.call(d, 'el');
 
-      assert.strictEqual(executeAtom.callCount, 4);
+      assert.strictEqual(executeAtom.callCount, 5);
       sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 20);
     });
 
@@ -393,7 +396,7 @@ describe('web commands', function () {
 
       await assert.rejects(nativeWebTap.call(d, 'el'), /viewport kept changing.*Wait for the page to settle/);
 
-      assert.strictEqual(executeAtom.callCount, 6);
+      assert.strictEqual(executeAtom.callCount, 7);
       sinon.assert.notCalled(mobileTap);
     });
   });
