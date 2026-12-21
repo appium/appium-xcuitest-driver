@@ -1,4 +1,5 @@
 import type {Element, Position, Rect, Size} from '@appium/types';
+import {errors, isErrorType} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
@@ -293,7 +294,14 @@ export async function nativeWebTap(this: XCUITestDriver, el: Element | string): 
     return;
   }
   // the atoms reject a stale element: find that out before a costly calibration
-  await this.executeAtom('execute_script', ['return true;', [atomsElement]]);
+  try {
+    await this.executeAtom('execute_script', ['return true;', [atomsElement]]);
+  } catch (err) {
+    if (isErrorType(err, errors.StaleElementReferenceError)) {
+      throw err;
+    }
+    this.log.debug(`Could not check the element before calibrating: ${toErrorMessage(err)}`);
+  }
   this.log.warn('Unable to do simple native web tap. Attempting to convert coordinates');
 
   // Calibrate first, as calibration can change the viewport; re-measure if it moves again.

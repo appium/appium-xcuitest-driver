@@ -206,10 +206,11 @@ describe('native web tap atom requests', () => {
       sandbox.stub(driver, 'findNativeElementOrElements').resolves({ELEMENT: 'webview'} as any);
       sandbox.stub(driver, 'proxyCommand').resolves(WEBVIEW_RECT);
       sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
-      const execute = sandbox.stub(driver, 'executeAtom').rejects(new Error('transport failed'));
+      const execute = sandbox.stub(driver, 'executeAtom');
+      execute.withArgs('get_size').rejects(new Error('transport failed'));
       const tap = sandbox.stub(driver, 'mobileTap').resolves();
       await assert.rejects(driver.nativeWebTap('target'), /transport failed/);
-      assert.equal(execute.callCount, 1);
+      assert.equal(execute.withArgs('get_top_left_coordinates').callCount, 0);
       assert.equal(tap.callCount, 0);
     } finally {
       sandbox.restore();

@@ -359,6 +359,16 @@ describe('web commands', function () {
       });
     }
 
+    it('should still calibrate if the staleness check fails for another reason', async function () {
+      const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
+      d._webviewCalibrationCache = entryFor(STATE_A, DATA_A);
+      executeAtom.onFirstCall().rejects(new Error('transport error'));
+
+      await nativeWebTap.call(d, 'el');
+
+      sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 10);
+    });
+
     it('should tap with the cached calibration if the viewport stays the same', async function () {
       const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
       d._webviewCalibrationCache = entryFor(STATE_A, DATA_A);
