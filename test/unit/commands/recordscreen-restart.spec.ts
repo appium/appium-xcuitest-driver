@@ -6,18 +6,19 @@ import sinon from 'sinon';
 import {ScreenRecorder} from '../../../lib/commands/recordscreen.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
-describe('startRecordingScreen with forceRestart', function () {
+describe('startRecordingScreen with a previous recording', function () {
   let sandbox: sinon.SinonSandbox;
   let driver: XCUITestDriver;
   let previous: ScreenRecorder;
   let interruptStub: sinon.SinonStub;
   let cleanupStub: sinon.SinonStub;
+  let proxyStub: sinon.SinonStub;
 
   beforeEach(function () {
     sandbox = sinon.createSandbox();
     driver = new XCUITestDriver({} as any);
     driver._device = {udid: '00008120-0000000000000000'} as any;
-    sandbox.stub(driver, 'proxyCommand').resolves({});
+    proxyStub = sandbox.stub(driver, 'proxyCommand').resolves({});
     sandbox.stub(ScreenRecorder.prototype, 'start').resolves();
     previous = new ScreenRecorder('00008120-0000000000000000', driver.log, '/tmp/appium_prev.mp4', {
       remotePort: 9100,
@@ -30,6 +31,30 @@ describe('startRecordingScreen with forceRestart', function () {
 
   afterEach(function () {
     sandbox.restore();
+  });
+
+  for (const forceRestart of [false, true]) {
+    for (const [key, value] of Object.entries({timeLimit: -1, videoQuality: 'unknown', videoFps: 'invalid'})) {
+      it(`keeps the previous recording for invalid ${key} with forceRestart=${forceRestart}`, async function () {
+        const stop = sandbox.stub(driver, 'stopRecordingScreen').resolves('');
+        await assert.rejects(driver.startRecordingScreen({forceRestart, [key]: value}), new RegExp(key));
+
+        sinon.assert.notCalled(stop);
+        sinon.assert.notCalled(interruptStub);
+        sinon.assert.notCalled(cleanupStub);
+        sinon.assert.notCalled(proxyStub);
+        assert.strictEqual(driver._recentScreenRecorder, previous);
+      });
+    }
+  }
+
+  it('only updates changed settings on a valid restart', async function () {
+    proxyStub.onFirstCall().resolves({mjpegServerScreenshotQuality: 25, mjpegServerFramerate: 15});
+    await driver.startRecordingScreen({forceRestart: true, videoQuality: 'high', videoFps: '15'});
+
+    sinon.assert.calledWithExactly(proxyStub, '/appium/settings', 'POST', {
+      settings: {mjpegServerScreenshotQuality: 75, mjpegServerFramerate: undefined},
+    });
   });
 
   it('should terminate the running recording before deleting its file', async function () {

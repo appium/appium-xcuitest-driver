@@ -400,7 +400,37 @@ export async function startRecordingScreen(
     hardwareAcceleration,
   } = options;
 
+  // Reject invalid options before stopping or discarding the previous recording.
   assertSafeUserFilters(options);
+  const timeoutSeconds = parseFloat(String(timeLimit));
+  if (isNaN(timeoutSeconds) || timeoutSeconds > MAX_RECORDING_TIME_SEC || timeoutSeconds <= 0) {
+    throw this.log.errorWithException(
+      `The timeLimit value must be in range [1, ${MAX_RECORDING_TIME_SEC}] seconds. ` +
+        `The value of '${timeLimit}' has been passed instead.`,
+    );
+  }
+
+  let quality: number | undefined;
+  if (videoQuality) {
+    quality =
+      typeof videoQuality === 'number' && Number.isInteger(videoQuality)
+        ? videoQuality
+        : QUALITY_MAPPING[String(videoQuality).toLowerCase()];
+    if (!quality) {
+      throw new Error(
+        `videoQuality value should be one of ${JSON.stringify(
+          Object.keys(QUALITY_MAPPING),
+        )} or a number in range 1..100. ` + `'${videoQuality}' is given instead`,
+      );
+    }
+  }
+  let fps: number | undefined;
+  if (videoFps) {
+    fps = parseInt(String(videoFps), 10);
+    if (isNaN(fps)) {
+      throw new Error(`videoFps value should be a valid number in range 1..60. ` + `'${videoFps}' is given instead`);
+    }
+  }
 
   let result = '';
   if (!forceRestart) {
@@ -434,40 +464,12 @@ export async function startRecordingScreen(
     this._recentScreenRecorder = null;
   }
 
-  const timeoutSeconds = parseFloat(String(timeLimit));
-  if (isNaN(timeoutSeconds) || timeoutSeconds > MAX_RECORDING_TIME_SEC || timeoutSeconds <= 0) {
-    throw this.log.errorWithException(
-      `The timeLimit value must be in range [1, ${MAX_RECORDING_TIME_SEC}] seconds. ` +
-        `The value of '${timeLimit}' has been passed instead.`,
-    );
-  }
-
   let {mjpegServerScreenshotQuality, mjpegServerFramerate} = (await this.proxyCommand(
     '/appium/settings',
     'GET',
   )) as WDASettings;
-  if (videoQuality) {
-    const quality = Number.isInteger(videoQuality) ? videoQuality : QUALITY_MAPPING[String(videoQuality).toLowerCase()];
-    if (!quality) {
-      throw new Error(
-        `videoQuality value should be one of ${JSON.stringify(
-          Object.keys(QUALITY_MAPPING),
-        )} or a number in range 1..100. ` + `'${videoQuality}' is given instead`,
-      );
-    }
-    mjpegServerScreenshotQuality = mjpegServerScreenshotQuality !== quality ? (quality as number) : undefined;
-  } else {
-    mjpegServerScreenshotQuality = undefined;
-  }
-  if (videoFps) {
-    const fps = parseInt(String(videoFps), 10);
-    if (isNaN(fps)) {
-      throw new Error(`videoFps value should be a valid number in range 1..60. ` + `'${videoFps}' is given instead`);
-    }
-    mjpegServerFramerate = mjpegServerFramerate !== fps ? fps : undefined;
-  } else {
-    mjpegServerFramerate = undefined;
-  }
+  mjpegServerScreenshotQuality = mjpegServerScreenshotQuality !== quality ? quality : undefined;
+  mjpegServerFramerate = mjpegServerFramerate !== fps ? fps : undefined;
   if (util.hasValue(mjpegServerScreenshotQuality) || util.hasValue(mjpegServerFramerate)) {
     await this.proxyCommand('/appium/settings', 'POST', {
       settings: {
