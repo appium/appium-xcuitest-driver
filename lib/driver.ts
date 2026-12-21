@@ -18,7 +18,6 @@ import {WebDriverAgent, type WebDriverAgentArgs} from 'appium-webdriveragent';
 import type {XcodeVersion} from 'appium-xcode';
 import {BaseDriver, DeviceSettings, errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
-import {LRUCache} from 'lru-cache';
 
 import {AppInfosCache} from './app-infos-cache.js';
 import {bidiEventMap} from './bidi-event-map.js';
@@ -132,6 +131,7 @@ import {
 import {AtomsBackend} from './web-execution/atoms-backend.js';
 import {AutomationSessionBackend} from './web-execution/automation-session-backend.js';
 import type {WebExecutionBackend} from './web-execution/types.js';
+import {WebElementsCache} from './web-execution/web-elements-cache.js';
 // Bare imports keep the `declare module` augmentations in the emitted `.d.ts` import graph
 import './commands/active-app-info.js';
 import './commands/alert.js';
@@ -308,7 +308,7 @@ export class XCUITestDriver
   _webviewCalibrationCache: CalibrationCacheEntry | null;
   _syslogWebsocketListener: ((logRecord: {message: string}) => void) | null = null;
   _perfRecorders: PerfRecorder[];
-  webElementsCache: LRUCache<any, any>;
+  webElementsCache: WebElementsCache;
 
   _conditionInducer: IConditionInducer | null = null; // Condition inducer facade that abstracts implementation details
   _waitingAtoms: WaitingAtoms;
@@ -369,9 +369,7 @@ export class XCUITestDriver
     this.curWebFrames = [];
     this._perfRecorders = [];
     this.desiredCapConstraints = desiredCapConstraints;
-    this.webElementsCache = new LRUCache({
-      max: WEB_ELEMENTS_CACHE_SIZE,
-    });
+    this.webElementsCache = new WebElementsCache(WEB_ELEMENTS_CACHE_SIZE);
     this._webviewCalibrationCache = null;
     this._waitingAtoms = {
       count: 0,
@@ -1246,9 +1244,7 @@ export class XCUITestDriver
     // unset: webviewAtomWaitTimeout limits scripts
     this.setScriptTimeout(null);
 
-    this.webElementsCache = new LRUCache({
-      max: WEB_ELEMENTS_CACHE_SIZE,
-    });
+    this.webElementsCache = new WebElementsCache(WEB_ELEMENTS_CACHE_SIZE);
 
     this._waitingAtoms = {
       count: 0,

@@ -273,21 +273,25 @@ export function cacheWebElement(this: XCUITestDriver, el: Element | string): Ele
  * @returns Response with cached element wrappers
  */
 export function cacheWebElements(this: XCUITestDriver, response: unknown): unknown {
-  const toCached = (v: unknown): unknown => (Array.isArray(v) || isPlainObject(v) ? this.cacheWebElements(v) : v);
+  const responseIds = new Set<string>();
+  const toCached = (v: unknown): unknown => {
+    if (Array.isArray(v)) {
+      return v.map(toCached);
+    }
+    if (!isPlainObject(v)) {
+      return v;
+    }
+    const element = this.cacheWebElement(v as unknown as Element) as Element;
+    if ((element as unknown) !== v) {
+      responseIds.add(util.unwrapElement(element));
+    }
+    return Object.fromEntries(Object.entries({...v, ...element}).map(([key, value]) => [key, toCached(value)]));
+  };
 
-  if (Array.isArray(response)) {
-    return response.map(toCached);
-  } else if (isPlainObject(response)) {
-    const result = {...response, ...(this.cacheWebElement(response as unknown as Element) as Element)};
-    return Object.entries(result).reduce(
-      (acc, [key, value]) => {
-        acc[key] = toCached(value);
-        return acc;
-      },
-      {} as Record<string, unknown>,
-    );
-  }
-  return response;
+  const result = toCached(response);
+  // Only now: an id of this response might occur late in it
+  this.webElementsCache.trim(responseIds);
+  return result;
 }
 
 /**
