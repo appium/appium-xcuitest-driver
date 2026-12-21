@@ -16,35 +16,27 @@ describe('web elements cache', function () {
     driver = new XCUITestDriver({} as any);
   });
 
-  it('should keep every id of a response larger than the limit', function () {
-    const result = driver.cacheWebElements(elements(0, 600)) as any[];
+  it('should cache only the first elements of a response exceeding the limit', function () {
+    const result = driver.cacheWebElements(elements(0, 1500)) as any[];
 
-    assert.ok(result.every(isUsable));
-    assert.equal(driver.webElementsCache.size, 600);
+    assert.equal(result.length, 1500);
+    assert.ok(result.slice(0, 1024).every(isUsable));
+    assert.ok(!result.slice(1024).some(isUsable));
   });
 
-  it('should keep every id of a large nested response', function () {
-    const result = driver.cacheWebElements({a: elements(0, 300), b: [{c: elements(300, 300)}]}) as any;
+  it('should apply the limit to a whole nested response', function () {
+    const result = driver.cacheWebElements({a: elements(0, 600), b: [{c: elements(600, 600)}]}) as any;
 
-    assert.ok([...result.a, ...result.b[0].c].every(isUsable));
+    assert.ok([...result.a, ...result.b[0].c.slice(0, 424)].every(isUsable));
+    assert.ok(!result.b[0].c.slice(424).some(isUsable));
   });
 
-  it('should keep a previously cached id which occurs late in a large response', function () {
-    driver.cacheWebElements(elements(599, 1));
+  it('should evict the last elements of a response first', function () {
+    const first = driver.cacheWebElements(elements(0, 1024)) as any[];
 
-    const result = driver.cacheWebElements(elements(0, 600)) as any[];
+    const second = driver.cacheWebElements(elements(1024, 1)) as any[];
 
-    assert.ok(result.every(isUsable));
-  });
-
-  it('should trim to the limit on the next response, least recently used first', function () {
-    const first = driver.cacheWebElements(elements(0, 600)) as any[];
-    driver.getAtomsElement(first[0]);
-
-    const second = driver.cacheWebElements(elements(600, 1)) as any[];
-
-    assert.equal(driver.webElementsCache.size, 500);
-    assert.ok([first[0], first[599], second[0]].every(isUsable));
-    assert.equal(isUsable(first[1]), false);
+    assert.ok([first[0], first[1022], second[0]].every(isUsable));
+    assert.equal(isUsable(first[1023]), false);
   });
 });

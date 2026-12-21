@@ -18,6 +18,7 @@ import {WebDriverAgent, type WebDriverAgentArgs} from 'appium-webdriveragent';
 import type {XcodeVersion} from 'appium-xcode';
 import {BaseDriver, DeviceSettings, errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
+import {LRUCache} from 'lru-cache';
 
 import {AppInfosCache} from './app-infos-cache.js';
 import {bidiEventMap} from './bidi-event-map.js';
@@ -131,7 +132,6 @@ import {
 import {AtomsBackend} from './web-execution/atoms-backend.js';
 import {AutomationSessionBackend} from './web-execution/automation-session-backend.js';
 import type {WebExecutionBackend} from './web-execution/types.js';
-import {WebElementsCache} from './web-execution/web-elements-cache.js';
 // Bare imports keep the `declare module` augmentations in the emitted `.d.ts` import graph
 import './commands/active-app-info.js';
 import './commands/alert.js';
@@ -215,7 +215,7 @@ const DEFAULT_SETTINGS = {
 };
 // This lock assures, that each driver session does not
 // affect shared resources of the other parallel sessions
-const WEB_ELEMENTS_CACHE_SIZE = 500;
+const WEB_ELEMENTS_CACHE_SIZE = 1024;
 const SUPPORTED_ORIENATIONS = ['LANDSCAPE', 'PORTRAIT'];
 
 /* eslint-disable no-useless-escape */
@@ -308,7 +308,7 @@ export class XCUITestDriver
   _webviewCalibrationCache: CalibrationCacheEntry | null;
   _syslogWebsocketListener: ((logRecord: {message: string}) => void) | null = null;
   _perfRecorders: PerfRecorder[];
-  webElementsCache: WebElementsCache;
+  webElementsCache: LRUCache<any, any>;
 
   _conditionInducer: IConditionInducer | null = null; // Condition inducer facade that abstracts implementation details
   _waitingAtoms: WaitingAtoms;
@@ -369,7 +369,9 @@ export class XCUITestDriver
     this.curWebFrames = [];
     this._perfRecorders = [];
     this.desiredCapConstraints = desiredCapConstraints;
-    this.webElementsCache = new WebElementsCache(WEB_ELEMENTS_CACHE_SIZE);
+    this.webElementsCache = new LRUCache({
+      max: WEB_ELEMENTS_CACHE_SIZE,
+    });
     this._webviewCalibrationCache = null;
     this._waitingAtoms = {
       count: 0,
@@ -1244,7 +1246,9 @@ export class XCUITestDriver
     // unset: webviewAtomWaitTimeout limits scripts
     this.setScriptTimeout(null);
 
-    this.webElementsCache = new WebElementsCache(WEB_ELEMENTS_CACHE_SIZE);
+    this.webElementsCache = new LRUCache({
+      max: WEB_ELEMENTS_CACHE_SIZE,
+    });
 
     this._waitingAtoms = {
       count: 0,
@@ -1588,7 +1592,6 @@ Object.assign(XCUITestDriver.prototype, {
   setCookie: webCommands.setCookie,
   deleteCookie: webCommands.deleteCookie,
   deleteCookies: webCommands.deleteCookies,
-  cacheWebElement: webCommands.cacheWebElement,
   cacheWebElements: webCommands.cacheWebElements,
   executeAtom: webCommands.executeAtom,
   getAtomsElement: webCommands.getAtomsElement,

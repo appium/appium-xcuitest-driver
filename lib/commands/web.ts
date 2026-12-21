@@ -33,7 +33,6 @@ declare module '../driver.js' {
     setCookie(...args: Parameters<typeof setCookie>): ReturnType<typeof setCookie>;
     deleteCookie(...args: Parameters<typeof deleteCookie>): ReturnType<typeof deleteCookie>;
     deleteCookies(...args: Parameters<typeof deleteCookies>): ReturnType<typeof deleteCookies>;
-    cacheWebElement(...args: Parameters<typeof cacheWebElement>): ReturnType<typeof cacheWebElement>;
     cacheWebElements(...args: Parameters<typeof cacheWebElements>): ReturnType<typeof cacheWebElements>;
     executeAtom<T = any>(...args: Parameters<typeof executeAtom<T>>): ReturnType<typeof executeAtom<T>>;
     getAtomsElement<S extends string = string>(
@@ -242,28 +241,8 @@ export async function deleteCookies(this: XCUITestDriver): Promise<void> {
 }
 
 /**
- * Caches a web element for later use.
- *
- * @param el - Element to cache
- * @returns The cached element wrapper
- */
-export function cacheWebElement(this: XCUITestDriver, el: Element | string): Element | string {
-  if (!isPlainObject(el)) {
-    return el;
-  }
-  const elId = util.unwrapElement(el);
-  if (!isValidElementIdentifier(elId)) {
-    return el;
-  }
-  // In newer debugger releases element identifiers look like `:wdc:1628151649325`
-  // We assume it is safe to use these to identify cached elements
-  const cacheId = elId.includes(':') ? elId : util.uuidV4();
-  this.webElementsCache.set(cacheId, elId);
-  return util.wrapElement(cacheId);
-}
-
-/**
- * Recursively caches all web elements in a response object.
+ * Recursively caches all web elements in a response object. If there are more of them than
+ * the cache can hold, only the first ones are cached.
  *
  * The concrete shape of the result mirrors `response`, except that any embedded
  * atoms element gets replaced with its cached W3C element wrapper; callers should
@@ -273,7 +252,7 @@ export function cacheWebElement(this: XCUITestDriver, el: Element | string): Ele
  * @returns Response with cached element wrappers
  */
 export function cacheWebElements(this: XCUITestDriver, response: unknown): unknown {
-  const responseIds = new Set<string>();
+  const found = new Map<string, string>();
   const toCached = (v: unknown): unknown => {
     if (Array.isArray(v)) {
       return v.map(toCached);
@@ -281,16 +260,30 @@ export function cacheWebElements(this: XCUITestDriver, response: unknown): unkno
     if (!isPlainObject(v)) {
       return v;
     }
-    const element = this.cacheWebElement(v as unknown as Element) as Element;
-    if ((element as unknown) !== v) {
-      responseIds.add(util.unwrapElement(element));
+    let result: Record<string, unknown> = v;
+    const elId = util.unwrapElement(v as unknown as Element);
+    if (isValidElementIdentifier(elId)) {
+      // In newer debugger releases element identifiers look like `:wdc:1628151649325`
+      // We assume it is safe to use these to identify cached elements
+      const cacheId = elId.includes(':') ? elId : util.uuidV4();
+      found.set(cacheId, elId);
+      result = {...v, ...util.wrapElement(cacheId)};
     }
-    return Object.fromEntries(Object.entries({...v, ...element}).map(([key, value]) => [key, toCached(value)]));
+    return Object.fromEntries(Object.entries(result).map(([key, value]) => [key, toCached(value)]));
   };
 
   const result = toCached(response);
-  // Only now: an id of this response might occur late in it
-  this.webElementsCache.trim(responseIds);
+  const entries = [...found].slice(0, this.webElementsCache.max);
+  if (entries.length < found.size) {
+    this.log.warn(
+      `Found ${found.size} elements, but only the first ${entries.length} of them can be cached. ` +
+        `The other ids are not usable. Consider a narrower selector`,
+    );
+  }
+  // Reverse order, so the last matches are evicted first
+  for (const [cacheId, elId] of entries.reverse()) {
+    this.webElementsCache.set(cacheId, elId);
+  }
   return result;
 }
 
