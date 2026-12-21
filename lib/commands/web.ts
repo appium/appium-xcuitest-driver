@@ -330,7 +330,7 @@ export function getAtomsElement<S extends string = string>(
   if (!this.webElementsCache?.has(elId)) {
     throw new errors.StaleElementReferenceError();
   }
-  return {ELEMENT: this.webElementsCache.get(elId)} as AtomsElement<S>;
+  return util.wrapElement(this.webElementsCache.get(elId)) as AtomsElement<S>;
 }
 
 /**

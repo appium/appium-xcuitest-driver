@@ -210,7 +210,7 @@ export interface ContainerObject {
   containerType: string | null;
 }
 
-export type AtomsElement<S extends string = string> = Omit<Element<S>, 'element-6066-11e4-a52e-4f735466cecf'>;
+export type AtomsElement<S extends string = string> = Element<S>;
 
 export interface Context {
   /**

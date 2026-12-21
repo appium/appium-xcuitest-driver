@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 import {runInNewContext} from 'node:vm';
 
+import {util} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {viewportSignature} from '../../../lib/commands/web-native-bridge.js';
@@ -174,7 +175,7 @@ describe('native web tap atom requests', () => {
       seedIdentityCalibration(driver, sandbox);
       sandbox.stub(driver, 'findNativeElementOrElements').resolves({ELEMENT: 'webview'} as any);
       sandbox.stub(driver, 'proxyCommand').resolves(WEBVIEW_RECT);
-      sandbox.stub(driver, 'getAtomsElement').returns({ELEMENT: 'target'});
+      sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
       const execute = sandbox.stub(driver, 'executeAtom');
       execute.withArgs('get_size').returns(size);
       execute.withArgs('get_top_left_coordinates').resolves({x: 20, y: 30});
@@ -203,7 +204,7 @@ describe('native web tap atom requests', () => {
       seedIdentityCalibration(driver, sandbox);
       sandbox.stub(driver, 'findNativeElementOrElements').resolves({ELEMENT: 'webview'} as any);
       sandbox.stub(driver, 'proxyCommand').resolves(WEBVIEW_RECT);
-      sandbox.stub(driver, 'getAtomsElement').returns({ELEMENT: 'target'});
+      sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
       const execute = sandbox.stub(driver, 'executeAtom').rejects(new Error('transport failed'));
       const tap = sandbox.stub(driver, 'mobileTap').resolves();
       await assert.rejects(driver.nativeWebTap('target'), /transport failed/);
@@ -221,7 +222,7 @@ describe('native web tap atom requests', () => {
     const sandbox = sinon.createSandbox();
     try {
       seedIdentityCalibration(driver, sandbox);
-      sandbox.stub(driver, 'getAtomsElement').returns({ELEMENT: 'target'});
+      sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
       const execute = sandbox.stub(driver, 'executeAtom');
       execute.withArgs('execute_script').resolves({hadAttribute: false, original: null});
       execute.withArgs('get_size').resolves({width: 100, height: 80});
