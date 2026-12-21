@@ -298,7 +298,7 @@ export function getAtomsElement<S extends string = string>(
   this: XCUITestDriver,
   elOrId: S | Element<S>,
 ): AtomsElement<S> {
-  return {ELEMENT: util.unwrapElement(elOrId)} as AtomsElement<S>;
+  return util.wrapElement(util.unwrapElement(elOrId)) as AtomsElement<S>;
 }
 
 /**

@@ -3,6 +3,7 @@ import {performance} from 'node:perf_hooks';
 import {describe, it, afterEach, beforeEach} from 'node:test';
 
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import {ConditionUnmetError} from 'asyncbox';
 import sinon from 'sinon';
 
@@ -91,6 +92,12 @@ describe('web commands', function () {
       assert.strictEqual(driver.cacheWebElements(response), response);
       assert.strictEqual(driver.cacheWebElement(response[0] as any), response[0]);
       assert.strictEqual(driver.webElementsCache.size, 0);
+    });
+  });
+
+  describe('getAtomsElement', function () {
+    it('should return the standard element wrapper', function () {
+      assert.deepStrictEqual(driver.getAtomsElement(':wdc:1'), util.wrapElement(':wdc:1'));
     });
   });
 
@@ -323,7 +330,7 @@ describe('web commands', function () {
       const reads = [...viewportReads];
       d.curContext = null as any;
       d.settings = {getSettings: () => ({nativeWebTapStrict: true})} as any;
-      sinon.stub(d, 'getAtomsElement').returns({ELEMENT: 'el'} as any);
+      sinon.stub(d, 'getAtomsElement').returns(util.wrapElement('el'));
       sinon.stub(d, 'waitForAtom').callsFake(async (p: any) => await p);
       d._remote = {
         // the last read repeats forever
