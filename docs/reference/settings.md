@@ -520,6 +520,25 @@ XML format.
 
 This property can also be set using the [`appium:useJSONSource`](./capabilities.md) capability.
 
+## verifyClearText
+
+| Type | Default |
+| -- | -- |
+| `boolean` | `false` |
+
+On iOS, verify that a text field is empty or shows its placeholder after the final deletion
+attempt. Enable this if `clear()` sometimes leaves trailing text that gets combined with the
+next input. WebDriverAgent polls for up to 500 ms and takes one last snapshot on timeout.
+If text remains, the command fails with an `invalid element state` error.
+
+Leave this disabled for fields that always retain a prefix or a formatted value such as
+`$0.00`. By default, successful delivery of the final deletion keys is enough. This setting
+is independent of [useClearTextShortcut](#usecleartextshortcut). If you manage WebDriverAgent
+yourself, use version 17.6.0 or later.
+
+Set `"appium:settings[verifyClearText]": true` at session creation or call
+`await driver.updateSettings({verifyClearText: true})` during a session.
+
 ## waitForIdleTimeout
 
 | Type | Default |
