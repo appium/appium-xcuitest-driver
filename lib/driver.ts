@@ -1592,6 +1592,7 @@ Object.assign(XCUITestDriver.prototype, {
   setCookie: webCommands.setCookie,
   deleteCookie: webCommands.deleteCookie,
   deleteCookies: webCommands.deleteCookies,
+  cacheWebElement: webCommands.cacheWebElement,
   cacheWebElements: webCommands.cacheWebElements,
   executeAtom: webCommands.executeAtom,
   getAtomsElement: webCommands.getAtomsElement,

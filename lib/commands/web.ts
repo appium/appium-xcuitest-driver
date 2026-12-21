@@ -33,6 +33,7 @@ declare module '../driver.js' {
     setCookie(...args: Parameters<typeof setCookie>): ReturnType<typeof setCookie>;
     deleteCookie(...args: Parameters<typeof deleteCookie>): ReturnType<typeof deleteCookie>;
     deleteCookies(...args: Parameters<typeof deleteCookies>): ReturnType<typeof deleteCookies>;
+    cacheWebElement(...args: Parameters<typeof cacheWebElement>): ReturnType<typeof cacheWebElement>;
     cacheWebElements(...args: Parameters<typeof cacheWebElements>): ReturnType<typeof cacheWebElements>;
     executeAtom<T = any>(...args: Parameters<typeof executeAtom<T>>): ReturnType<typeof executeAtom<T>>;
     getAtomsElement<S extends string = string>(
@@ -241,6 +242,21 @@ export async function deleteCookies(this: XCUITestDriver): Promise<void> {
 }
 
 /**
+ * Caches a web element for later use.
+ *
+ * @param el - Element to cache
+ * @returns The cached element wrapper
+ */
+export function cacheWebElement(this: XCUITestDriver, el: Element | string): Element | string {
+  const entry = toCacheEntry(el);
+  if (!entry) {
+    return el;
+  }
+  this.webElementsCache.set(...entry);
+  return util.wrapElement(entry[0]);
+}
+
+/**
  * Recursively caches all web elements in a response object. If there are more of them than
  * the cache can hold, only the first ones are cached.
  *
@@ -261,13 +277,10 @@ export function cacheWebElements(this: XCUITestDriver, response: unknown): unkno
       return v;
     }
     let result: Record<string, unknown> = v;
-    const elId = util.unwrapElement(v as unknown as Element);
-    if (isValidElementIdentifier(elId)) {
-      // In newer debugger releases element identifiers look like `:wdc:1628151649325`
-      // We assume it is safe to use these to identify cached elements
-      const cacheId = elId.includes(':') ? elId : util.uuidV4();
-      found.set(cacheId, elId);
-      result = {...v, ...util.wrapElement(cacheId)};
+    const entry = toCacheEntry(v);
+    if (entry) {
+      found.set(...entry);
+      result = {...v, ...util.wrapElement(entry[0])};
     }
     return Object.fromEntries(Object.entries(result).map(([key, value]) => [key, toCached(value)]));
   };
@@ -677,4 +690,18 @@ function isValidElementIdentifier(id: unknown): boolean {
     return false;
   }
   return true;
+}
+
+/** Returns the cache id and element id of a web element, or `null` if the value is not one. */
+function toCacheEntry(el: unknown): [cacheId: string, elId: string] | null {
+  if (!isPlainObject(el)) {
+    return null;
+  }
+  const elId = util.unwrapElement(el as unknown as Element);
+  if (!isValidElementIdentifier(elId)) {
+    return null;
+  }
+  // In newer debugger releases element identifiers look like `:wdc:1628151649325`
+  // We assume it is safe to use these to identify cached elements
+  return [elId.includes(':') ? elId : util.uuidV4(), elId];
 }
