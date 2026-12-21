@@ -39,4 +39,18 @@ describe('web elements cache', function () {
     assert.ok([first[0], first[1022], second[0]].every(isUsable));
     assert.equal(isUsable(first[1023]), false);
   });
+
+  it('should not evict anything for a response without elements', function () {
+    const first = driver.cacheWebElements(elements(0, 1024)) as any[];
+
+    driver.cacheWebElements(true);
+    driver.cacheWebElements([]);
+
+    assert.ok(first.every(isUsable));
+  });
+
+  it('should leave a non-string id returned by a user script untouched', function () {
+    assert.deepEqual(driver.cacheWebElements({ELEMENT: 5}), {ELEMENT: 5});
+    assert.equal(driver.webElementsCache.size, 0);
+  });
 });

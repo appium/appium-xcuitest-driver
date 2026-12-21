@@ -248,12 +248,12 @@ export async function deleteCookies(this: XCUITestDriver): Promise<void> {
  * @returns The cached element wrapper
  */
 export function cacheWebElement(this: XCUITestDriver, el: Element | string): Element | string {
-  const entry = toCacheEntry(el);
-  if (!entry) {
+  const elId = getWebElementId(el);
+  if (!elId) {
     return el;
   }
-  this.webElementsCache.set(...entry);
-  return util.wrapElement(entry[0]);
+  this.webElementsCache.set(elId, elId);
+  return util.wrapElement(elId);
 }
 
 /**
@@ -268,7 +268,7 @@ export function cacheWebElement(this: XCUITestDriver, el: Element | string): Ele
  * @returns Response with cached element wrappers
  */
 export function cacheWebElements(this: XCUITestDriver, response: unknown): unknown {
-  const found = new Map<string, string>();
+  const found = new Set<string>();
   const toCached = (v: unknown): unknown => {
     if (Array.isArray(v)) {
       return v.map(toCached);
@@ -277,10 +277,10 @@ export function cacheWebElements(this: XCUITestDriver, response: unknown): unkno
       return v;
     }
     let result: Record<string, unknown> = v;
-    const entry = toCacheEntry(v);
-    if (entry) {
-      found.set(...entry);
-      result = {...v, ...util.wrapElement(entry[0])};
+    const elId = getWebElementId(v);
+    if (elId) {
+      found.add(elId);
+      result = {...v, ...util.wrapElement(elId)};
     }
     return Object.fromEntries(Object.entries(result).map(([key, value]) => [key, toCached(value)]));
   };
@@ -294,8 +294,8 @@ export function cacheWebElements(this: XCUITestDriver, response: unknown): unkno
     );
   }
   // Reverse order, so the last matches are evicted first
-  for (const [cacheId, elId] of entries.reverse()) {
-    this.webElementsCache.set(cacheId, elId);
+  for (const elId of entries.reverse()) {
+    this.webElementsCache.set(elId, elId);
   }
   return result;
 }
@@ -679,29 +679,12 @@ async function alertMonitorLoop(this: XCUITestDriver, abortController: AbortCont
  * @param id - Value to validate
  * @returns True if the value is a valid element identifier
  */
-function isValidElementIdentifier(id: unknown): boolean {
-  if (typeof id !== 'string' && typeof id !== 'number') {
-    return false;
-  }
-  if (typeof id === 'string' && isEmpty(id)) {
-    return false;
-  }
-  if (typeof id === 'number' && isNaN(id)) {
-    return false;
-  }
-  return true;
-}
-
-/** Returns the cache id and element id of a web element, or `null` if the value is not one. */
-function toCacheEntry(el: unknown): [cacheId: string, elId: string] | null {
+/** Returns the id of a web element, or `null` if the value is not one. */
+function getWebElementId(el: unknown): string | null {
   if (!isPlainObject(el)) {
     return null;
   }
-  const elId = util.unwrapElement(el as unknown as Element);
-  if (!isValidElementIdentifier(elId)) {
-    return null;
-  }
-  // In newer debugger releases element identifiers look like `:wdc:1628151649325`
-  // We assume it is safe to use these to identify cached elements
-  return [elId.includes(':') ? elId : util.uuidV4(), elId];
+  // Atoms ids look like `:wdc:1628151649325`; other values only come from user scripts
+  const elId: unknown = util.unwrapElement(el as unknown as Element);
+  return typeof elId === 'string' && elId ? elId : null;
 }
