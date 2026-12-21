@@ -25,7 +25,6 @@ export interface AtomsDriver {
   readonly remote: RemoteDebugger;
   readonly settings: {getSettings(): StringRecord};
   readonly scriptTimeoutMs: number | null;
-  readonly webElementsCache: {has(key: string): boolean};
   readonly curContext: string | null;
   curWebFrames: string[];
   executeAtom<T = any>(
@@ -36,7 +35,6 @@ export interface AtomsDriver {
   ): Promise<T>;
   getAtomsElement<S extends string = string>(elOrId: S | Element<S>): AtomsElement<S>;
   convertElementsForAtoms(args?: readonly unknown[]): unknown[];
-  cacheWebElements(response: unknown): unknown;
   waitForAtom<T = unknown>(promise: Promise<T>): Promise<T>;
   setValueWithWebAtom(atomsElement: AtomsElement<string>, value: string | string[] | number): Promise<void>;
   findWebElementOrElements(
@@ -90,7 +88,7 @@ const IN_VIEW_CENTER_POINT_SCRIPT = `
 
 /**
  * Routes web-execution commands through the driver's existing Selenium-atoms machinery
- * (`executeAtom`, `getAtomsElement`, `convertElementsForAtoms`, `cacheWebElements`, the remote
+ * (`executeAtom`, `getAtomsElement`, `convertElementsForAtoms`, the remote
  * debugger's own `Page`/`Runtime`-domain calls, etc.). This is today's atoms-based behavior,
  * made explicit and swappable - none of the underlying atoms logic itself moves or changes.
  *
@@ -288,7 +286,7 @@ export class AtomsBackend implements WebExecutionBackend {
   }
 
   async getActiveElement(): Promise<Element | null> {
-    return this.driver.cacheWebElements(await this.driver.executeAtom('active_element', [])) as Element | null;
+    return (await this.driver.executeAtom('active_element', [])) as Element | null;
   }
 
   async getWindowHandle(): Promise<string> {
@@ -399,8 +397,7 @@ export class AtomsBackend implements WebExecutionBackend {
 
   async executeScript<T = unknown>(script: string, args: unknown[] = []): Promise<T> {
     const atomsArgs = this.driver.convertElementsForAtoms(args);
-    const result = await this.driver.executeAtom('execute_script', [script, atomsArgs], false, {isUserScript: true});
-    return this.driver.cacheWebElements(result) as T;
+    return (await this.driver.executeAtom('execute_script', [script, atomsArgs], false, {isUserScript: true})) as T;
   }
 
   async executeAsyncScript<T = unknown>(script: string, args: unknown[] = []): Promise<T> {
@@ -410,7 +407,7 @@ export class AtomsBackend implements WebExecutionBackend {
       [script, convertedArgs, getScriptTimeoutMs(this.driver.scriptTimeoutMs, this.driver.opts.webviewAtomWaitTimeout)],
       this.driver.curWebFrames,
     );
-    return this.driver.cacheWebElements(await this.driver.waitForAtom(promise)) as T;
+    return (await this.driver.waitForAtom(promise)) as T;
   }
 
   async screenshot(coordinateSystem?: 'Viewport' | 'Page'): Promise<string> {
@@ -468,7 +465,7 @@ export class AtomsBackend implements WebExecutionBackend {
    * into a `'viewport'`-relative native screen coordinate, so the result can be driven through
    * WDA's `/actions` endpoint via {@linkcode performActionsViaWDA}.
    *
-   * An origin shaped like an element but not tracked in `webElementsCache` is a native element,
+   * An origin shaped like an element without a web element id is a native element,
    * not a web one - {@linkcode hasWebElementId} tells the two apart, since WDA understands native
    * elements just fine, such an origin is left untouched for `performActionsViaWDA` to pass through.
    *
@@ -479,7 +476,7 @@ export class AtomsBackend implements WebExecutionBackend {
     const resolvedActions = structuredClone(actions);
     for (const sequence of resolvedActions) {
       for (const action of ((sequence as any).actions ?? []) as any[]) {
-        if (!hasWebElementId(this.driver.webElementsCache, action?.origin)) {
+        if (!hasWebElementId(action?.origin)) {
           continue;
         }
         const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x, action.y);

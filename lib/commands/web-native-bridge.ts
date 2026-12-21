@@ -1,4 +1,5 @@
 import type {Element, Position, Rect, Size} from '@appium/types';
+import {errors, isErrorType} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
@@ -633,7 +634,11 @@ async function tapWebElementNatively(this: XCUITestDriver, atomsElement: AtomsEl
     await this.mobileTap(rect.x + rect.width / 2, rect.y + rect.height / 2);
     return true;
   } catch (err) {
-    // any failure should fall through and trigger the more elaborate
+    // the page rejected the element itself, so coordinates would not help either
+    if (!marker && isErrorType(err, errors.StaleElementReferenceError)) {
+      throw err;
+    }
+    // any other failure should fall through and trigger the more elaborate
     // method of clicking
     this.log.warn(`Error attempting to click: ${toErrorMessage(err)}`);
     return false;

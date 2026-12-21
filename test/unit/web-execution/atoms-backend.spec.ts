@@ -317,12 +317,9 @@ describe('AtomsBackend', function () {
     assert.strictEqual(executeAtomStub.called, false);
   });
 
-  it('getActiveElement caches the result of the active_element atom', async function () {
+  it('getActiveElement returns the result of the active_element atom', async function () {
     executeAtomStub.withArgs('active_element').resolves({ELEMENT: 'active-1'});
-    const cacheWebElementsStub = sandbox.stub(driver, 'cacheWebElements').returns('cached');
-    const result = await backend.getActiveElement();
-    assert.strictEqual(result, 'cached');
-    assert.strictEqual(cacheWebElementsStub.calledOnceWithExactly({ELEMENT: 'active-1'}), true);
+    assert.deepStrictEqual(await backend.getActiveElement(), {ELEMENT: 'active-1'});
   });
 
   it('getWindowHandle returns the driver curContext', async function () {
@@ -412,12 +409,11 @@ describe('AtomsBackend', function () {
   });
 
   describe('script execution', function () {
-    it('executeScript converts args for atoms and caches the result', async function () {
+    it('executeScript converts args for atoms and returns the result', async function () {
       const convertStub = sandbox.stub(driver, 'convertElementsForAtoms').returns(['converted']);
-      const cacheStub = sandbox.stub(driver, 'cacheWebElements').returns('cached');
       executeAtomStub.resolves('raw');
       const result = await backend.executeScript('return 1;', ['arg']);
-      assert.strictEqual(result, 'cached');
+      assert.strictEqual(result, 'raw');
       assert.strictEqual(convertStub.calledOnceWithExactly(['arg']), true);
       assert.strictEqual(
         executeAtomStub.calledOnceWithExactly('execute_script', ['return 1;', ['converted']], false, {
@@ -425,7 +421,6 @@ describe('AtomsBackend', function () {
         }),
         true,
       );
-      assert.strictEqual(cacheStub.calledOnceWithExactly('raw'), true);
     });
 
     it('executeAsyncScript gives the session script timeout to the page atom', async function () {
@@ -452,14 +447,13 @@ describe('AtomsBackend', function () {
       assert.strictEqual(remoteStub.executeAtomAsync.lastCall.args[1][2], 120000);
     });
 
-    it('executeAsyncScript delegates to remote.executeAtomAsync and caches the result (the budget by default)', async function () {
+    it('executeAsyncScript delegates to remote.executeAtomAsync and returns its result (the budget by default)', async function () {
       const convertStub = sandbox.stub(driver, 'convertElementsForAtoms').returns(['converted']);
-      const cacheStub = sandbox.stub(driver, 'cacheWebElements').returns('cached');
       const waitForAtomStub = sandbox.stub(driver, 'waitForAtom').resolves('raw');
       const theAtomPromise = Promise.resolve('unused');
       remoteStub.executeAtomAsync.returns(theAtomPromise);
       const result = await backend.executeAsyncScript('return 1;', ['arg']);
-      assert.strictEqual(result, 'cached');
+      assert.strictEqual(result, 'raw');
       assert.strictEqual(
         remoteStub.executeAtomAsync.calledOnceWithExactly(
           'execute_async_script',
@@ -470,7 +464,6 @@ describe('AtomsBackend', function () {
       );
       assert.strictEqual(convertStub.calledOnceWithExactly(['arg']), true);
       assert.strictEqual(waitForAtomStub.calledOnceWithExactly(theAtomPromise), true);
-      assert.strictEqual(cacheStub.calledOnceWithExactly('raw'), true);
     });
   });
 
@@ -499,7 +492,6 @@ describe('AtomsBackend', function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // the element's in-view center point (already clipped to the viewport by the script)
     executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
-    driver.webElementsCache.set(':wdc:123', ':wdc:123');
     seedIdentityCalibration();
 
     const actions = [
@@ -525,7 +517,6 @@ describe('AtomsBackend', function () {
     sandbox.stub(driver, 'proxyCommand').resolves();
     // the in-view center point script returns null when the element's clipped rectangle is empty
     executeAtomStub.withArgs('execute_script').resolves(null);
-    driver.webElementsCache.set(':wdc:123', ':wdc:123');
     const actions = [
       {
         type: 'pointer',
@@ -539,8 +530,6 @@ describe('AtomsBackend', function () {
 
   it('performActions resolves each web-element origin independently - a lookup that scrolled could invalidate an earlier one', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
-    driver.webElementsCache.set(':wdc:source', ':wdc:source');
-    driver.webElementsCache.set(':wdc:target', ':wdc:target');
     seedIdentityCalibration();
     // distinct, already-in-view centers for each element - if resolving the second element's
     // coordinates scrolled the page (as get_top_left_coordinates/get_size would), the first

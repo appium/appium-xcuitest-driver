@@ -33,8 +33,6 @@ declare module '../driver.js' {
     setCookie(...args: Parameters<typeof setCookie>): ReturnType<typeof setCookie>;
     deleteCookie(...args: Parameters<typeof deleteCookie>): ReturnType<typeof deleteCookie>;
     deleteCookies(...args: Parameters<typeof deleteCookies>): ReturnType<typeof deleteCookies>;
-    cacheWebElement(...args: Parameters<typeof cacheWebElement>): ReturnType<typeof cacheWebElement>;
-    cacheWebElements(...args: Parameters<typeof cacheWebElements>): ReturnType<typeof cacheWebElements>;
     executeAtom<T = any>(...args: Parameters<typeof executeAtom<T>>): ReturnType<typeof executeAtom<T>>;
     getAtomsElement<S extends string = string>(
       ...args: Parameters<typeof getAtomsElement<S>>
@@ -242,65 +240,6 @@ export async function deleteCookies(this: XCUITestDriver): Promise<void> {
 }
 
 /**
- * Caches a web element for later use.
- *
- * @param el - Element to cache
- * @returns The cached element wrapper
- */
-export function cacheWebElement(this: XCUITestDriver, el: Element | string): Element | string {
-  const elId = getWebElementId(el);
-  if (!elId) {
-    return el;
-  }
-  this.webElementsCache.set(elId, elId);
-  return util.wrapElement(elId);
-}
-
-/**
- * Recursively caches all web elements in a response object. If there are more of them than
- * the cache can hold, only the first ones are cached.
- *
- * The concrete shape of the result mirrors `response`, except that any embedded
- * atoms element gets replaced with its cached W3C element wrapper; callers should
- * assert the concrete shape they expect back.
- *
- * @param response - Response object that may contain web elements
- * @returns Response with cached element wrappers
- */
-export function cacheWebElements(this: XCUITestDriver, response: unknown): unknown {
-  const found = new Set<string>();
-  const toCached = (v: unknown): unknown => {
-    if (Array.isArray(v)) {
-      return v.map(toCached);
-    }
-    if (!isPlainObject(v)) {
-      return v;
-    }
-    let result: Record<string, unknown> = v;
-    const elId = getWebElementId(v);
-    if (elId) {
-      found.add(elId);
-      result = {...v, ...util.wrapElement(elId)};
-    }
-    return Object.fromEntries(Object.entries(result).map(([key, value]) => [key, toCached(value)]));
-  };
-
-  const result = toCached(response);
-  const entries = [...found].slice(0, this.webElementsCache.max);
-  if (entries.length < found.size) {
-    this.log.warn(
-      `Found ${found.size} elements, but only the first ${entries.length} of them can be cached. ` +
-        `The other ids are not usable. Consider a narrower selector`,
-    );
-  }
-  // Reverse order, so the last matches are evicted first
-  for (const elId of entries.reverse()) {
-    this.webElementsCache.set(elId, elId);
-  }
-  return result;
-}
-
-/**
  * Executes a Selenium atom script in the current web context.
  *
  * @template T - Expected result type; defaults to `any` for callers that don't need it
@@ -325,22 +264,17 @@ export async function executeAtom<T = any>(
 }
 
 /**
- * Gets the atoms-compatible element representation.
+ * Gets the atoms-compatible element representation. The atoms reject stale and unknown ids.
  *
  * @template S - Element identifier type
  * @param elOrId - Element or element ID
  * @returns Atoms-compatible element object
- * @throws {errors.StaleElementReferenceError} If the element is not in the cache
  */
 export function getAtomsElement<S extends string = string>(
   this: XCUITestDriver,
   elOrId: S | Element<S>,
 ): AtomsElement<S> {
-  const elId = util.unwrapElement(elOrId);
-  if (!this.webElementsCache?.has(elId)) {
-    throw new errors.StaleElementReferenceError();
-  }
-  return {ELEMENT: this.webElementsCache.get(elId)} as AtomsElement<S>;
+  return {ELEMENT: util.unwrapElement(elOrId)} as AtomsElement<S>;
 }
 
 /**
@@ -352,14 +286,7 @@ export function getAtomsElement<S extends string = string>(
 export function convertElementsForAtoms(this: XCUITestDriver, args: readonly unknown[] = []): unknown[] {
   return args.map((arg) => {
     if (hasElementId(arg)) {
-      try {
-        return this.getAtomsElement(arg);
-      } catch (err) {
-        if (!isErrorType(err, errors.StaleElementReferenceError)) {
-          throw err;
-        }
-      }
-      return arg;
+      return this.getAtomsElement(arg);
     }
     return Array.isArray(arg) ? this.convertElementsForAtoms(arg) : arg;
   });
@@ -436,12 +363,12 @@ export async function findWebElementOrElements(
   }
 
   if (many) {
-    return this.cacheWebElements(element) as Element[];
+    return element as unknown as Element[];
   }
   if (isEmpty(element)) {
     throw new errors.NoSuchElementError();
   }
-  return this.cacheWebElements(element) as Element;
+  return element as unknown as Element;
 }
 
 /**
@@ -671,20 +598,4 @@ async function alertMonitorLoop(this: XCUITestDriver, abortController: AbortCont
       break;
     }
   }
-}
-
-/**
- * Validates if a value is a valid element identifier.
- *
- * @param id - Value to validate
- * @returns True if the value is a valid element identifier
- */
-/** Returns the id of a web element, or `null` if the value is not one. */
-function getWebElementId(el: unknown): string | null {
-  if (!isPlainObject(el)) {
-    return null;
-  }
-  // Atoms ids look like `:wdc:1628151649325`; other values only come from user scripts
-  const elId: unknown = util.unwrapElement(el as unknown as Element);
-  return typeof elId === 'string' && elId ? elId : null;
 }

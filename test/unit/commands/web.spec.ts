@@ -328,6 +328,17 @@ describe('web commands', function () {
       return {d, executeAtom, mobileTap};
     }
 
+    it('should fail at once if the page rejects the element as stale', async function () {
+      const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
+      d.settings = {getSettings: () => ({nativeWebTapStrict: false})} as any;
+      executeAtom.rejects(new errors.StaleElementReferenceError());
+
+      await assert.rejects(nativeWebTap.call(d, 'el'), errors.StaleElementReferenceError);
+
+      assert.strictEqual(executeAtom.callCount, 1);
+      sinon.assert.notCalled(mobileTap);
+    });
+
     it('should tap with the cached calibration if the viewport stays the same', async function () {
       const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
       d._webviewCalibrationCache = entryFor(STATE_A, DATA_A);
