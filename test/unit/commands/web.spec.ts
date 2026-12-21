@@ -84,6 +84,16 @@ describe('web commands', function () {
     });
   });
 
+  describe('deprecated web element cache', function () {
+    it('should return its input unchanged and cache nothing', function () {
+      const response = [{ELEMENT: ':wdc:1'}];
+
+      assert.strictEqual(driver.cacheWebElements(response), response);
+      assert.strictEqual(driver.cacheWebElement(response[0] as any), response[0]);
+      assert.strictEqual(driver.webElementsCache.size, 0);
+    });
+  });
+
   describe('executeAtom', function () {
     const run = async (
       atom: any,

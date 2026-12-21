@@ -33,6 +33,10 @@ declare module '../driver.js' {
     setCookie(...args: Parameters<typeof setCookie>): ReturnType<typeof setCookie>;
     deleteCookie(...args: Parameters<typeof deleteCookie>): ReturnType<typeof deleteCookie>;
     deleteCookies(...args: Parameters<typeof deleteCookies>): ReturnType<typeof deleteCookies>;
+    /** @deprecated Does nothing, will be removed */
+    cacheWebElement(...args: Parameters<typeof cacheWebElement>): ReturnType<typeof cacheWebElement>;
+    /** @deprecated Does nothing, will be removed */
+    cacheWebElements(...args: Parameters<typeof cacheWebElements>): ReturnType<typeof cacheWebElements>;
     executeAtom<T = any>(...args: Parameters<typeof executeAtom<T>>): ReturnType<typeof executeAtom<T>>;
     getAtomsElement<S extends string = string>(
       ...args: Parameters<typeof getAtomsElement<S>>
@@ -237,6 +241,26 @@ export async function deleteCookies(this: XCUITestDriver): Promise<void> {
   requireWebContext(this);
 
   await this._webExecutionBackend.deleteAllCookies();
+}
+
+/**
+ * @deprecated Does nothing, will be removed: web elements are not cached by the driver.
+ *
+ * @param el - Element
+ * @returns The same element
+ */
+export function cacheWebElement(this: XCUITestDriver, el: Element | string): Element | string {
+  return el;
+}
+
+/**
+ * @deprecated Does nothing, will be removed: web elements are not cached by the driver.
+ *
+ * @param response - Response object that may contain web elements
+ * @returns The same response
+ */
+export function cacheWebElements(this: XCUITestDriver, response: unknown): unknown {
+  return response;
 }
 
 /**

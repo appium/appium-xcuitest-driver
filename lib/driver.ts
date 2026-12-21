@@ -18,6 +18,7 @@ import {WebDriverAgent, type WebDriverAgentArgs} from 'appium-webdriveragent';
 import type {XcodeVersion} from 'appium-xcode';
 import {BaseDriver, DeviceSettings, errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
+import {LRUCache} from 'lru-cache';
 
 import {AppInfosCache} from './app-infos-cache.js';
 import {bidiEventMap} from './bidi-event-map.js';
@@ -306,6 +307,8 @@ export class XCUITestDriver
   _webviewCalibrationCache: CalibrationCacheEntry | null;
   _syslogWebsocketListener: ((logRecord: {message: string}) => void) | null = null;
   _perfRecorders: PerfRecorder[];
+  /** @deprecated Always empty, will be removed */
+  webElementsCache: LRUCache<any, any> = new LRUCache({max: 1});
 
   _conditionInducer: IConditionInducer | null = null; // Condition inducer facade that abstracts implementation details
   _waitingAtoms: WaitingAtoms;
@@ -1582,6 +1585,8 @@ Object.assign(XCUITestDriver.prototype, {
   setCookie: webCommands.setCookie,
   deleteCookie: webCommands.deleteCookie,
   deleteCookies: webCommands.deleteCookies,
+  cacheWebElement: webCommands.cacheWebElement,
+  cacheWebElements: webCommands.cacheWebElements,
   executeAtom: webCommands.executeAtom,
   getAtomsElement: webCommands.getAtomsElement,
   convertElementsForAtoms: webCommands.convertElementsForAtoms,
