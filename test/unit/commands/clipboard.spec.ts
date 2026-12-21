@@ -229,6 +229,93 @@ describe('clipboard commands', function () {
         assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
       });
 
+      it('should ignore whitespace around and inside the base64 content', async function () {
+        await driver.setClipboard(' \taGVs\r\nbG8=\n', 'plaintext', 'xpc');
+        assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(TEXT), true);
+      });
+
+      for (const [content, contentType] of [
+        ['\u65e5\u672c\u8a9e', 'plaintext'],
+        ['\u041f\u0440\u0438\u0432\u0435\u0442', 'plaintext'],
+        ['\u041f\u0440\u0438\u0432\u0435\u0442', 'url'],
+        ['----', 'image'],
+        ['aGVs-bG8=', 'plaintext'],
+        ['aGVs_bG8=', 'plaintext'],
+      ] as const) {
+        it(`should reject '${content}' as ${contentType} without clearing the clipboard`, async function () {
+          // Any write replaces the seeded content, like a real pasteboard
+          let clipboard = TEXT;
+          pasteboardService.getText.callsFake(async () => clipboard);
+          for (const setter of [pasteboardService.setText, pasteboardService.setUrl, pasteboardService.setImage]) {
+            setter.callsFake(async (value: unknown) => {
+              clipboard = typeof value === 'string' ? value : '';
+            });
+          }
+          await assert.rejects(
+            driver.setClipboard(content, contentType, 'xpc'),
+            (e: Error) =>
+              e instanceof errors.InvalidArgumentError && /Cannot decode the pasteboard content/.test(e.message),
+          );
+          assert.strictEqual(requireTunnelService.notCalled, true);
+          assert.strictEqual(startPasteboardService.notCalled, true);
+          assert.strictEqual(pasteboardService.setText.notCalled, true);
+          assert.strictEqual(pasteboardService.setUrl.notCalled, true);
+          assert.strictEqual(pasteboardService.setImage.notCalled, true);
+          // The seeded clipboard content is still there
+          assert.strictEqual(await driver.getClipboard('plaintext', 'xpc'), TEXT_B64);
+        });
+      }
+
+      for (const content of [' ', '\n', ' \r\n\t']) {
+        it(`should still clear the text for whitespace-only content ${JSON.stringify(content)}`, async function () {
+          await driver.setClipboard(content, 'plaintext', 'xpc');
+          assert.strictEqual(pasteboardService.setText.calledOnceWithExactly(''), true);
+        });
+      }
+
+      it('should ignore line breaks in multi-MB base64 content', async function () {
+        const image = Buffer.alloc(8 * 1024 * 1024, 0xab);
+        const wrapped = image.toString('base64').replace(/.{76}/g, '$&\r\n');
+        await driver.setClipboard(wrapped, 'image', 'xpc');
+        assert.strictEqual(image.equals(pasteboardService.setImage.firstCall.args[0]), true);
+      });
+
+      it('should pass a multi-MB url', async function () {
+        const url = `https://appium.io/?q=${'a'.repeat(8 * 1024 * 1024)}`;
+        await driver.setClipboard(Buffer.from(url).toString('base64'), 'url', 'xpc');
+        assert.strictEqual(pasteboardService.setUrl.calledOnceWithExactly(url), true);
+      });
+
+      it('should reject a multi-MB url that does not parse before the service starts', async function () {
+        const url = `appium.io/${'a'.repeat(8 * 1024 * 1024)}`;
+        await assert.rejects(
+          driver.setClipboard(Buffer.from(url).toString('base64'), 'url', 'xpc'),
+          errors.InvalidArgumentError,
+        );
+        assert.strictEqual(requireTunnelService.notCalled, true);
+      });
+
+      it('should reject a url that does not parse before the service starts', async function () {
+        await assert.rejects(
+          driver.setClipboard(Buffer.from('appium.io').toString('base64'), 'url', 'xpc'),
+          /not a valid URL/,
+        );
+        assert.strictEqual(requireTunnelService.notCalled, true);
+        assert.strictEqual(pasteboardService.setUrl.notCalled, true);
+      });
+
+      it('should still pass an empty url through', async function () {
+        await driver.setClipboard('', 'url', 'xpc');
+        assert.strictEqual(pasteboardService.setUrl.calledOnceWithExactly(''), true);
+      });
+
+      it('should reject a content type whose string conversion throws before the service starts', async function () {
+        const contentType = {toString: 1} as any;
+        await assert.rejects(driver.setClipboard(TEXT_B64, contentType, 'xpc'), errors.InvalidArgumentError);
+        assert.strictEqual(requireTunnelService.notCalled, true);
+        assert.strictEqual(pasteboardService.setText.notCalled, true);
+      });
+
       it('should close the pasteboard service if setting fails', async function () {
         pasteboardService.setText.rejects(new Error('boom'));
         await assert.rejects(driver.setClipboard(TEXT_B64, 'plaintext', 'xpc'), /boom/);
@@ -288,6 +375,12 @@ describe('clipboard commands', function () {
 
       it('should reject an unsupported content type before the service starts', async function () {
         await assert.rejects(driver.getClipboard('img', 'xpc'), errors.InvalidArgumentError);
+        assert.strictEqual(requireTunnelService.notCalled, true);
+      });
+
+      it('should reject a content type whose string conversion throws before the service starts', async function () {
+        const contentType = {toString: 1} as any;
+        await assert.rejects(driver.getClipboard(contentType, 'xpc'), errors.InvalidArgumentError);
         assert.strictEqual(requireTunnelService.notCalled, true);
       });
 
