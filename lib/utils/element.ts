@@ -1,8 +1,6 @@
 import type {Element} from '@appium/types';
+import {isWebElementId} from 'appium-remote-debugger';
 import {util} from 'appium/support.js';
-
-/** How atoms start every web element id. Could become an `appium-remote-debugger` export. */
-const WEB_ELEMENT_ID_PREFIX = ':wdc:';
 
 /**
  * Checks whether a value looks like an atoms/W3C element wrapper (type guard).
@@ -31,6 +29,5 @@ export function hasWebElementId(element: unknown): element is Element {
   if (!hasElementId(element)) {
     return false;
   }
-  const id: unknown = util.unwrapElement(element);
-  return typeof id === 'string' && id.startsWith(WEB_ELEMENT_ID_PREFIX);
+  return isWebElementId(util.unwrapElement(element));
 }

@@ -552,8 +552,8 @@ describe('AtomsBackend', function () {
         type: 'pointer',
         id: 'finger1',
         actions: [
-          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:source'}, x: 0, y: 0},
-          {type: 'pointerMove', duration: 60, origin: {ELEMENT: ':wdc:target'}, x: 0, y: 0},
+          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
+          {type: 'pointerMove', duration: 60, origin: {ELEMENT: ':wdc:2'}, x: 0, y: 0},
         ],
       },
     ] as any;
