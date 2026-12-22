@@ -1,4 +1,5 @@
 import type {Element} from '@appium/types';
+import {isWebElementId} from 'appium-remote-debugger';
 import {util} from 'appium/support.js';
 
 /**
@@ -19,13 +20,14 @@ export function hasElementId(element: unknown): element is Element {
  * Checks whether a value is a *web* element specifically, as opposed to a native one (type guard).
  *
  * A native element is wrapped exactly the same way a web element is - {@linkcode hasElementId}
- * can't tell the two apart by shape alone - so this also confirms the id is tracked in
- * `webElementsCache`, which is populated only by the atoms/web-execution machinery.
+ * can't tell the two apart by shape alone - so this also checks the format of the id.
  *
- * @param webElementsCache - The driver's `webElementsCache`
  * @param element - Value to check
- * @returns True if the value is a web element tracked in `webElementsCache`
+ * @returns True if the value is a web element
  */
-export function hasWebElementId(webElementsCache: {has(key: string): boolean}, element: unknown): element is Element {
-  return hasElementId(element) && webElementsCache.has(util.unwrapElement(element));
+export function hasWebElementId(element: unknown): element is Element {
+  if (!hasElementId(element)) {
+    return false;
+  }
+  return isWebElementId(util.unwrapElement(element));
 }

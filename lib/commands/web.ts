@@ -33,7 +33,9 @@ declare module '../driver.js' {
     setCookie(...args: Parameters<typeof setCookie>): ReturnType<typeof setCookie>;
     deleteCookie(...args: Parameters<typeof deleteCookie>): ReturnType<typeof deleteCookie>;
     deleteCookies(...args: Parameters<typeof deleteCookies>): ReturnType<typeof deleteCookies>;
+    /** @deprecated Does nothing, will be removed */
     cacheWebElement(...args: Parameters<typeof cacheWebElement>): ReturnType<typeof cacheWebElement>;
+    /** @deprecated Does nothing, will be removed */
     cacheWebElements(...args: Parameters<typeof cacheWebElements>): ReturnType<typeof cacheWebElements>;
     executeAtom<T = any>(...args: Parameters<typeof executeAtom<T>>): ReturnType<typeof executeAtom<T>>;
     getAtomsElement<S extends string = string>(
@@ -242,51 +244,22 @@ export async function deleteCookies(this: XCUITestDriver): Promise<void> {
 }
 
 /**
- * Caches a web element for later use.
+ * @deprecated Does nothing, will be removed: web elements are not cached by the driver.
  *
- * @param el - Element to cache
- * @returns The cached element wrapper
+ * @param el - Element
+ * @returns The same element
  */
 export function cacheWebElement(this: XCUITestDriver, el: Element | string): Element | string {
-  if (!isPlainObject(el)) {
-    return el;
-  }
-  const elId = util.unwrapElement(el);
-  if (!isValidElementIdentifier(elId)) {
-    return el;
-  }
-  // In newer debugger releases element identifiers look like `:wdc:1628151649325`
-  // We assume it is safe to use these to identify cached elements
-  const cacheId = elId.includes(':') ? elId : util.uuidV4();
-  this.webElementsCache.set(cacheId, elId);
-  return util.wrapElement(cacheId);
+  return el;
 }
 
 /**
- * Recursively caches all web elements in a response object.
- *
- * The concrete shape of the result mirrors `response`, except that any embedded
- * atoms element gets replaced with its cached W3C element wrapper; callers should
- * assert the concrete shape they expect back.
+ * @deprecated Does nothing, will be removed: web elements are not cached by the driver.
  *
  * @param response - Response object that may contain web elements
- * @returns Response with cached element wrappers
+ * @returns The same response
  */
 export function cacheWebElements(this: XCUITestDriver, response: unknown): unknown {
-  const toCached = (v: unknown): unknown => (Array.isArray(v) || isPlainObject(v) ? this.cacheWebElements(v) : v);
-
-  if (Array.isArray(response)) {
-    return response.map(toCached);
-  } else if (isPlainObject(response)) {
-    const result = {...response, ...(this.cacheWebElement(response as unknown as Element) as Element)};
-    return Object.entries(result).reduce(
-      (acc, [key, value]) => {
-        acc[key] = toCached(value);
-        return acc;
-      },
-      {} as Record<string, unknown>,
-    );
-  }
   return response;
 }
 
@@ -315,22 +288,17 @@ export async function executeAtom<T = any>(
 }
 
 /**
- * Gets the atoms-compatible element representation.
+ * Gets the atoms-compatible element representation. The atoms reject stale and unknown ids.
  *
  * @template S - Element identifier type
  * @param elOrId - Element or element ID
  * @returns Atoms-compatible element object
- * @throws {errors.StaleElementReferenceError} If the element is not in the cache
  */
 export function getAtomsElement<S extends string = string>(
   this: XCUITestDriver,
   elOrId: S | Element<S>,
 ): AtomsElement<S> {
-  const elId = util.unwrapElement(elOrId);
-  if (!this.webElementsCache?.has(elId)) {
-    throw new errors.StaleElementReferenceError();
-  }
-  return {ELEMENT: this.webElementsCache.get(elId)} as AtomsElement<S>;
+  return util.wrapElement(util.unwrapElement(elOrId)) as AtomsElement<S>;
 }
 
 /**
@@ -342,14 +310,7 @@ export function getAtomsElement<S extends string = string>(
 export function convertElementsForAtoms(this: XCUITestDriver, args: readonly unknown[] = []): unknown[] {
   return args.map((arg) => {
     if (hasElementId(arg)) {
-      try {
-        return this.getAtomsElement(arg);
-      } catch (err) {
-        if (!isErrorType(err, errors.StaleElementReferenceError)) {
-          throw err;
-        }
-      }
-      return arg;
+      return this.getAtomsElement(arg);
     }
     return Array.isArray(arg) ? this.convertElementsForAtoms(arg) : arg;
   });
@@ -426,12 +387,12 @@ export async function findWebElementOrElements(
   }
 
   if (many) {
-    return this.cacheWebElements(element) as Element[];
+    return element as unknown as Element[];
   }
   if (isEmpty(element)) {
     throw new errors.NoSuchElementError();
   }
-  return this.cacheWebElements(element) as Element;
+  return element as unknown as Element;
 }
 
 /**
@@ -661,23 +622,4 @@ async function alertMonitorLoop(this: XCUITestDriver, abortController: AbortCont
       break;
     }
   }
-}
-
-/**
- * Validates if a value is a valid element identifier.
- *
- * @param id - Value to validate
- * @returns True if the value is a valid element identifier
- */
-function isValidElementIdentifier(id: unknown): boolean {
-  if (typeof id !== 'string' && typeof id !== 'number') {
-    return false;
-  }
-  if (typeof id === 'string' && isEmpty(id)) {
-    return false;
-  }
-  if (typeof id === 'number' && isNaN(id)) {
-    return false;
-  }
-  return true;
 }

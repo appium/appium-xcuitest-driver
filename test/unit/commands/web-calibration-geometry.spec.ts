@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {describe, it} from 'node:test';
 import {runInNewContext} from 'node:vm';
 
+import {util} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {viewportSignature} from '../../../lib/commands/web-native-bridge.js';
@@ -174,7 +175,7 @@ describe('native web tap atom requests', () => {
       seedIdentityCalibration(driver, sandbox);
       sandbox.stub(driver, 'findNativeElementOrElements').resolves({ELEMENT: 'webview'} as any);
       sandbox.stub(driver, 'proxyCommand').resolves(WEBVIEW_RECT);
-      sandbox.stub(driver, 'getAtomsElement').returns({ELEMENT: 'target'});
+      sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
       const execute = sandbox.stub(driver, 'executeAtom');
       execute.withArgs('get_size').returns(size);
       execute.withArgs('get_top_left_coordinates').resolves({x: 20, y: 30});
@@ -182,13 +183,14 @@ describe('native web tap atom requests', () => {
       const result = driver.nativeWebTap('target');
       await new Promise((resolve) => setImmediate(resolve));
       try {
-        assert.equal(execute.callCount, 1, 'the transport must not receive overlapping atom requests');
+        // the staleness check, then the pending size request
+        assert.equal(execute.callCount, 2, 'the transport must not receive overlapping atom requests');
         assert.equal(tap.callCount, 0);
       } finally {
         resolveSize({width: 100, height: 80});
         await result;
       }
-      assert.equal(execute.callCount, 2);
+      assert.equal(execute.callCount, 3);
       assert.ok(tap.calledOnceWithExactly(70, 70));
     } finally {
       sandbox.restore();
@@ -203,11 +205,12 @@ describe('native web tap atom requests', () => {
       seedIdentityCalibration(driver, sandbox);
       sandbox.stub(driver, 'findNativeElementOrElements').resolves({ELEMENT: 'webview'} as any);
       sandbox.stub(driver, 'proxyCommand').resolves(WEBVIEW_RECT);
-      sandbox.stub(driver, 'getAtomsElement').returns({ELEMENT: 'target'});
-      const execute = sandbox.stub(driver, 'executeAtom').rejects(new Error('transport failed'));
+      sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
+      const execute = sandbox.stub(driver, 'executeAtom');
+      execute.withArgs('get_size').rejects(new Error('transport failed'));
       const tap = sandbox.stub(driver, 'mobileTap').resolves();
       await assert.rejects(driver.nativeWebTap('target'), /transport failed/);
-      assert.equal(execute.callCount, 1);
+      assert.equal(execute.withArgs('get_top_left_coordinates').callCount, 0);
       assert.equal(tap.callCount, 0);
     } finally {
       sandbox.restore();
@@ -221,7 +224,7 @@ describe('native web tap atom requests', () => {
     const sandbox = sinon.createSandbox();
     try {
       seedIdentityCalibration(driver, sandbox);
-      sandbox.stub(driver, 'getAtomsElement').returns({ELEMENT: 'target'});
+      sandbox.stub(driver, 'getAtomsElement').returns(util.wrapElement('target'));
       const execute = sandbox.stub(driver, 'executeAtom');
       execute.withArgs('execute_script').resolves({hadAttribute: false, original: null});
       execute.withArgs('get_size').resolves({width: 100, height: 80});

@@ -3,6 +3,7 @@ import {performance} from 'node:perf_hooks';
 import {describe, it, afterEach, beforeEach} from 'node:test';
 
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import {ConditionUnmetError} from 'asyncbox';
 import sinon from 'sinon';
 
@@ -81,6 +82,22 @@ describe('web commands', function () {
         waitStub.rejects(new Error('boom'));
         await assert.rejects(driver.findWebElementOrElements('id', 'foo', true), /boom/);
       });
+    });
+  });
+
+  describe('deprecated web element cache', function () {
+    it('should return its input unchanged and cache nothing', function () {
+      const response = [{ELEMENT: ':wdc:1'}];
+
+      assert.strictEqual(driver.cacheWebElements(response), response);
+      assert.strictEqual(driver.cacheWebElement(response[0] as any), response[0]);
+      assert.strictEqual(driver.webElementsCache.size, 0);
+    });
+  });
+
+  describe('getAtomsElement', function () {
+    it('should return the standard element wrapper', function () {
+      assert.deepStrictEqual(driver.getAtomsElement(':wdc:1'), util.wrapElement(':wdc:1'));
     });
   });
 
@@ -313,7 +330,7 @@ describe('web commands', function () {
       const reads = [...viewportReads];
       d.curContext = null as any;
       d.settings = {getSettings: () => ({nativeWebTapStrict: true})} as any;
-      sinon.stub(d, 'getAtomsElement').returns({ELEMENT: 'el'} as any);
+      sinon.stub(d, 'getAtomsElement').returns(util.wrapElement('el'));
       sinon.stub(d, 'waitForAtom').callsFake(async (p: any) => await p);
       d._remote = {
         // the last read repeats forever
@@ -328,13 +345,37 @@ describe('web commands', function () {
       return {d, executeAtom, mobileTap};
     }
 
+    for (const nativeWebTapStrict of [false, true]) {
+      it(`should not calibrate for a stale element (strict: ${nativeWebTapStrict})`, async function () {
+        const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
+        d.settings = {getSettings: () => ({nativeWebTapStrict})} as any;
+        executeAtom.rejects(new errors.StaleElementReferenceError());
+
+        await assert.rejects(nativeWebTap.call(d, 'el'), errors.StaleElementReferenceError);
+
+        // the viewport is what a calibration lookup reads first
+        sinon.assert.notCalled((d._remote as any).execute);
+        sinon.assert.notCalled(mobileTap);
+      });
+    }
+
+    it('should still calibrate if the staleness check fails for another reason', async function () {
+      const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
+      d._webviewCalibrationCache = entryFor(STATE_A, DATA_A);
+      executeAtom.onFirstCall().rejects(new Error('transport error'));
+
+      await nativeWebTap.call(d, 'el');
+
+      sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 10);
+    });
+
     it('should tap with the cached calibration if the viewport stays the same', async function () {
       const {d, executeAtom, mobileTap} = createDriver([STATE_A]);
       d._webviewCalibrationCache = entryFor(STATE_A, DATA_A);
 
       await nativeWebTap.call(d, 'el');
 
-      assert.strictEqual(executeAtom.callCount, 2);
+      assert.strictEqual(executeAtom.callCount, 3);
       sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 10);
     });
 
@@ -354,7 +395,7 @@ describe('web commands', function () {
 
       await nativeWebTap.call(d, 'el');
 
-      assert.strictEqual(executeAtom.callCount, 4);
+      assert.strictEqual(executeAtom.callCount, 5);
       sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 20);
     });
 
@@ -372,7 +413,7 @@ describe('web commands', function () {
 
       await assert.rejects(nativeWebTap.call(d, 'el'), /viewport kept changing.*Wait for the page to settle/);
 
-      assert.strictEqual(executeAtom.callCount, 6);
+      assert.strictEqual(executeAtom.callCount, 7);
       sinon.assert.notCalled(mobileTap);
     });
   });
