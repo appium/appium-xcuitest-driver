@@ -179,8 +179,6 @@ Supported values are:
 - `throw`: fails the lookup with an `invalid argument` error that names the number of matches
   and this setting.
 
-Other values are rejected with an `invalid argument` error.
-
 ## enforceCustomSnapshots
 
 | Type | Default |
