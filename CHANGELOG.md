@@ -1,3 +1,9 @@
+## [13.12.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.2...v13.12.0) (2026-12-23)
+
+### Features
+
+* support the verifyClearText setting on iOS ([#3208](https://github.com/appium/appium-xcuitest-driver/issues/3208)) ([17f0944](https://github.com/appium/appium-xcuitest-driver/commit/17f09444f622fbb774991163474b2f8eb9d42ceb))
+
 ## [13.11.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.1...v13.11.2) (2026-12-22)
 
 ### Bug Fixes
