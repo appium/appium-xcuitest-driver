@@ -1,3 +1,9 @@
+## [13.13.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.12.0...v13.13.0) (2026-12-23)
+
+### Features
+
+* document the elementsCacheOverflowPolicy setting ([#3214](https://github.com/appium/appium-xcuitest-driver/issues/3214)) ([d99d7f1](https://github.com/appium/appium-xcuitest-driver/commit/d99d7f1b02f64b9050ce82134f52f657890067f7))
+
 ## [13.12.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.2...v13.12.0) (2026-12-23)
 
 ### Features
