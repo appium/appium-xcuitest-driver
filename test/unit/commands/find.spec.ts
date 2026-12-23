@@ -207,6 +207,20 @@ describe('general commands', function () {
     });
   });
 
+  describe('doNativeFind when the lookup is rejected', function () {
+    it('should report an invalid argument instead of no elements', async function () {
+      proxySpy.rejects(new errors.InvalidArgumentError('Found 1025 elements'));
+      await assert.rejects(driver.doNativeFind('id', 'foo', true), errors.InvalidArgumentError);
+      await assert.rejects(driver.doNativeFind('id', 'foo', false), errors.InvalidArgumentError);
+    });
+
+    it('should treat other rejections as no elements found', async function () {
+      proxySpy.rejects(new errors.NoSuchElementError());
+      assert.deepStrictEqual(await driver.doNativeFind('id', 'foo', true), []);
+      await assert.rejects(driver.doNativeFind('id', 'foo', false), errors.NoSuchElementError);
+    });
+  });
+
   describe('doNativeFind when the implicit wait fails', function () {
     let waitStub: sinon.SinonStub;
 

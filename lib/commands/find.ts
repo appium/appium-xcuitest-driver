@@ -207,7 +207,11 @@ export async function doNativeFind(
   const performLookup = async () => {
     try {
       els = (await this.proxyCommand(endpoint, method, body)) as Element[] | Element;
-    } catch {
+    } catch (err: any) {
+      // E.g. a find with more matches than the elements cache holds, if the policy is to throw
+      if (err instanceof errors.InvalidArgumentError) {
+        throw err;
+      }
       els = [] as Element[];
     }
     return !isEmpty(els as Element[]);
