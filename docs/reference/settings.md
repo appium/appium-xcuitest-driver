@@ -520,6 +520,20 @@ XML format.
 
 This property can also be set using the [`appium:useJSONSource`](./capabilities.md) capability.
 
+## verifyClearText
+
+| Type | Default |
+| -- | -- |
+| `boolean` | `false` |
+
+Whether to verify that a text field is empty or shows its placeholder after fully clearing it.
+
+Enable this if the action of clearing text fields sometimes leaves trailing text that gets
+combined with the next input. WebDriverAgent polls for up to 500 ms and takes one last
+snapshot on timeout. If text remains, the command fails with an `invalid element state` error.
+
+Leave this disabled for fields that always retain a prefix or a formatted value such as `$0.00`.
+
 ## waitForIdleTimeout
 
 | Type | Default |

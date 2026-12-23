@@ -18,6 +18,17 @@ describe('XCUITestDriver - basics -', function () {
     await deleteSession();
   });
 
+  it('should allow opting into clear text verification on iOS', async function () {
+    assert.strictEqual((await driver.getSettings()).verifyClearText, false);
+    try {
+      await driver.updateSettings({verifyClearText: true});
+      assert.strictEqual((await driver.getSettings()).verifyClearText, true);
+    } finally {
+      await driver.updateSettings({verifyClearText: false});
+    }
+    assert.strictEqual((await driver.getSettings()).verifyClearText, false);
+  });
+
   it('should get a page source with a full element tree', async function () {
     const src = await driver.getPageSource();
     assert.strictEqual(typeof src, 'string');
