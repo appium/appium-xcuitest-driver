@@ -166,6 +166,19 @@ list. The following values are supported: `type`, `name`, `label`, `text`, `rect
 This setting only has an effect if the [`shouldUseCompactResponses`](#shouldusecompactresponses)
 setting is set to `false`.
 
+## elementsCacheOverflowPolicy
+
+| Type | Default |
+| -- | -- |
+| string | `'truncate'` |
+
+The behavior of an element find request if it returns more matches than the size of the elements cache (`1024`).
+Supported values are:
+
+- `truncate`: logs a warning to the WebDriverAgent log and returns only the first 1024 matches.
+- `throw`: fails the lookup with an `invalid argument` error that names the number of matches
+  and this setting.
+
 ## enforceCustomSnapshots
 
 | Type | Default |
