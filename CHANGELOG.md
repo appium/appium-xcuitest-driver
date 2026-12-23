@@ -1,3 +1,9 @@
+## [13.11.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.1...v13.11.2) (2026-12-22)
+
+### Bug Fixes
+
+* stop caching web elements in the driver ([#3211](https://github.com/appium/appium-xcuitest-driver/issues/3211)) ([c6b7a7f](https://github.com/appium/appium-xcuitest-driver/commit/c6b7a7f0f3a1411903aabf8a3f15ebeb71ff0481))
+
 ## [13.11.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.11.0...v13.11.1) (2026-12-16)
 
 ### Bug Fixes

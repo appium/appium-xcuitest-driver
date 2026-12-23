@@ -478,7 +478,6 @@ describe('performActions', function () {
   it('rejects an action sequence that references a web element when proxying to WDA', async function () {
     sandbox.stub(driver, 'isWebContext').returns(false);
     sandbox.stub(driver, 'proxyCommand');
-    driver.webElementsCache.set(':wdc:123', ':wdc:123');
     const actions = [
       {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:123'}}]},
     ] as any;
@@ -489,7 +488,7 @@ describe('performActions', function () {
   it('allows a native element origin through to WDA - it is shaped just like a web element, but is not one', async function () {
     sandbox.stub(driver, 'isWebContext').returns(false);
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
-    // never cached via the web-execution machinery, so this is a native element, not a web one
+    // not a web element id, so this is a native element
     const actions = [
       {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: 'native-element-id'}}]},
     ] as any;

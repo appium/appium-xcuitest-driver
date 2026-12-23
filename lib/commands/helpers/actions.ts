@@ -6,7 +6,6 @@ import {hasWebElementId, isPlainObject} from '../../utils/index.js';
 /** The part of the driver that proxies W3C actions to WDA. */
 export interface ActionsDriver {
   readonly log: {debug(...args: any[]): void};
-  readonly webElementsCache: {has(key: string): boolean};
   proxyCommand<TReq = any, TRes = unknown>(url: string, method: 'GET' | 'POST' | 'DELETE', body?: TReq): Promise<TRes>;
 }
 
@@ -26,7 +25,7 @@ export interface ActionsDriver {
  * @throws {errors.InvalidArgumentError} If actions still contain web elements
  */
 export async function performActionsViaWDA(driver: ActionsDriver, actions: ActionSequence[]): Promise<void> {
-  assertNoWebElements(driver, actions);
+  assertNoWebElements(actions);
   // This is mandatory, since WDA only supports TOUCH pointer type
   // and Selenium API uses MOUSE as the default one
   const preprocessedActions = actions
@@ -58,15 +57,13 @@ export async function performActionsViaWDA(driver: ActionsDriver, actions: Actio
  * A native-context action legitimately can reference a native element as its origin (WDA
  * understands those just fine) - it is wrapped exactly the same way a web element is, so
  * {@linkcode hasWebElementId} is used to confirm an element-shaped origin is actually a *web*
- * element (tracked in `webElementsCache`) before rejecting it.
+ * element before rejecting it.
  *
- * @param driver - The driver instance, used to distinguish web elements from native ones
  * @param actionSeq - Action sequence to check
  * @throws {errors.InvalidArgumentError} If web elements are found in the action sequence
  */
-function assertNoWebElements(driver: ActionsDriver, actionSeq: ActionSequence[]): void {
-  const isOriginWebElement = (gesture: any) =>
-    isPlainObject(gesture) && hasWebElementId(driver.webElementsCache, gesture.origin);
+function assertNoWebElements(actionSeq: ActionSequence[]): void {
+  const isOriginWebElement = (gesture: any) => isPlainObject(gesture) && hasWebElementId(gesture.origin);
   const hasWebElements = actionSeq.some((action) => (action?.actions || []).some(isOriginWebElement));
   if (hasWebElements) {
     throw new errors.InvalidArgumentError(

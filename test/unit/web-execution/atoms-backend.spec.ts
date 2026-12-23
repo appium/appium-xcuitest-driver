@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import sinon from 'sinon';
 
 import {viewportSignature} from '../../../lib/commands/web-native-bridge.js';
@@ -22,7 +23,7 @@ describe('AtomsBackend', function () {
     driver.curContext = 'fake web context';
     backend = new AtomsBackend(driver);
     executeAtomStub = sandbox.stub(driver, 'executeAtom');
-    getAtomsElementStub = sandbox.stub(driver, 'getAtomsElement').callsFake((id: any) => ({ELEMENT: id}));
+    getAtomsElementStub = sandbox.stub(driver, 'getAtomsElement').callsFake((id: any) => util.wrapElement(id));
     remoteStub = {
       navToUrl: sandbox.stub(),
       execute: sandbox.stub(),
@@ -85,7 +86,7 @@ describe('AtomsBackend', function () {
         executeAtomStub.resolves('the-result');
         const result = await (backend as any)[backendMethod]('el-1');
         assert.strictEqual(getAtomsElementStub.calledOnceWithExactly('el-1'), true);
-        assert.strictEqual(executeAtomStub.calledOnceWithExactly(atomName, [{ELEMENT: 'el-1'}]), true);
+        assert.strictEqual(executeAtomStub.calledOnceWithExactly(atomName, [util.wrapElement('el-1')]), true);
         if (backendMethod !== 'clear' && backendMethod !== 'submit') {
           assert.strictEqual(result, 'the-result');
         }
@@ -100,7 +101,7 @@ describe('AtomsBackend', function () {
     assert.strictEqual(
       executeAtomStub.calledOnceWithExactly('execute_script', [
         'return arguments[0].tagName.toLowerCase()',
-        [{ELEMENT: 'el-1'}],
+        [util.wrapElement('el-1')],
       ]),
       true,
     );
@@ -109,11 +110,17 @@ describe('AtomsBackend', function () {
   it('getAttribute and getProperty both call the get_attribute_value atom', async function () {
     executeAtomStub.resolves('value');
     assert.strictEqual(await backend.getAttribute('el-1', 'href'), 'value');
-    assert.strictEqual(executeAtomStub.calledWithExactly('get_attribute_value', [{ELEMENT: 'el-1'}, 'href']), true);
+    assert.strictEqual(
+      executeAtomStub.calledWithExactly('get_attribute_value', [util.wrapElement('el-1'), 'href']),
+      true,
+    );
 
     executeAtomStub.resetHistory();
     assert.strictEqual(await backend.getProperty('el-1', 'checked'), 'value');
-    assert.strictEqual(executeAtomStub.calledWithExactly('get_attribute_value', [{ELEMENT: 'el-1'}, 'checked']), true);
+    assert.strictEqual(
+      executeAtomStub.calledWithExactly('get_attribute_value', [util.wrapElement('el-1'), 'checked']),
+      true,
+    );
   });
 
   it('getCssValue calls the get_value_of_css_property atom', async function () {
@@ -121,7 +128,7 @@ describe('AtomsBackend', function () {
     const result = await backend.getCssValue('el-1', 'color');
     assert.strictEqual(result, 'red');
     assert.strictEqual(
-      executeAtomStub.calledOnceWithExactly('get_value_of_css_property', [{ELEMENT: 'el-1'}, 'color']),
+      executeAtomStub.calledOnceWithExactly('get_value_of_css_property', [util.wrapElement('el-1'), 'color']),
       true,
     );
   });
@@ -168,7 +175,7 @@ describe('AtomsBackend', function () {
     it('runs the click atom by default', async function () {
       executeAtomStub.resolves();
       await backend.click('el-1');
-      assert.strictEqual(executeAtomStub.calledOnceWithExactly('click', [{ELEMENT: 'el-1'}]), true);
+      assert.strictEqual(executeAtomStub.calledOnceWithExactly('click', [util.wrapElement('el-1')]), true);
     });
 
     it('swallows an UnexpectedAlertOpenError from the click atom', async function () {
@@ -192,15 +199,15 @@ describe('AtomsBackend', function () {
     it('sends the whole value at once by default', async function () {
       driver.opts.sendKeyStrategy = undefined;
       await backend.sendKeys('el-1', 'hello');
-      assert.strictEqual(setValueWithWebAtomStub.calledOnceWithExactly({ELEMENT: 'el-1'}, 'hello'), true);
+      assert.strictEqual(setValueWithWebAtomStub.calledOnceWithExactly(util.wrapElement('el-1'), 'hello'), true);
     });
 
     it('sends one character at a time with the oneByOne strategy', async function () {
       driver.opts.sendKeyStrategy = 'oneByOne';
       await backend.sendKeys('el-1', 'ab');
       assert.strictEqual(setValueWithWebAtomStub.callCount, 2);
-      assert.deepStrictEqual(setValueWithWebAtomStub.getCall(0).args, [{ELEMENT: 'el-1'}, 'a']);
-      assert.deepStrictEqual(setValueWithWebAtomStub.getCall(1).args, [{ELEMENT: 'el-1'}, 'b']);
+      assert.deepStrictEqual(setValueWithWebAtomStub.getCall(0).args, [util.wrapElement('el-1'), 'a']);
+      assert.deepStrictEqual(setValueWithWebAtomStub.getCall(1).args, [util.wrapElement('el-1'), 'b']);
     });
   });
 
@@ -317,12 +324,9 @@ describe('AtomsBackend', function () {
     assert.strictEqual(executeAtomStub.called, false);
   });
 
-  it('getActiveElement caches the result of the active_element atom', async function () {
+  it('getActiveElement returns the result of the active_element atom', async function () {
     executeAtomStub.withArgs('active_element').resolves({ELEMENT: 'active-1'});
-    const cacheWebElementsStub = sandbox.stub(driver, 'cacheWebElements').returns('cached');
-    const result = await backend.getActiveElement();
-    assert.strictEqual(result, 'cached');
-    assert.strictEqual(cacheWebElementsStub.calledOnceWithExactly({ELEMENT: 'active-1'}), true);
+    assert.deepStrictEqual(await backend.getActiveElement(), {ELEMENT: 'active-1'});
   });
 
   it('getWindowHandle returns the driver curContext', async function () {
@@ -412,12 +416,11 @@ describe('AtomsBackend', function () {
   });
 
   describe('script execution', function () {
-    it('executeScript converts args for atoms and caches the result', async function () {
+    it('executeScript converts args for atoms and returns the result', async function () {
       const convertStub = sandbox.stub(driver, 'convertElementsForAtoms').returns(['converted']);
-      const cacheStub = sandbox.stub(driver, 'cacheWebElements').returns('cached');
       executeAtomStub.resolves('raw');
       const result = await backend.executeScript('return 1;', ['arg']);
-      assert.strictEqual(result, 'cached');
+      assert.strictEqual(result, 'raw');
       assert.strictEqual(convertStub.calledOnceWithExactly(['arg']), true);
       assert.strictEqual(
         executeAtomStub.calledOnceWithExactly('execute_script', ['return 1;', ['converted']], false, {
@@ -425,7 +428,6 @@ describe('AtomsBackend', function () {
         }),
         true,
       );
-      assert.strictEqual(cacheStub.calledOnceWithExactly('raw'), true);
     });
 
     it('executeAsyncScript gives the session script timeout to the page atom', async function () {
@@ -452,14 +454,13 @@ describe('AtomsBackend', function () {
       assert.strictEqual(remoteStub.executeAtomAsync.lastCall.args[1][2], 120000);
     });
 
-    it('executeAsyncScript delegates to remote.executeAtomAsync and caches the result (the budget by default)', async function () {
+    it('executeAsyncScript delegates to remote.executeAtomAsync and returns its result (the budget by default)', async function () {
       const convertStub = sandbox.stub(driver, 'convertElementsForAtoms').returns(['converted']);
-      const cacheStub = sandbox.stub(driver, 'cacheWebElements').returns('cached');
       const waitForAtomStub = sandbox.stub(driver, 'waitForAtom').resolves('raw');
       const theAtomPromise = Promise.resolve('unused');
       remoteStub.executeAtomAsync.returns(theAtomPromise);
       const result = await backend.executeAsyncScript('return 1;', ['arg']);
-      assert.strictEqual(result, 'cached');
+      assert.strictEqual(result, 'raw');
       assert.strictEqual(
         remoteStub.executeAtomAsync.calledOnceWithExactly(
           'execute_async_script',
@@ -470,7 +471,6 @@ describe('AtomsBackend', function () {
       );
       assert.strictEqual(convertStub.calledOnceWithExactly(['arg']), true);
       assert.strictEqual(waitForAtomStub.calledOnceWithExactly(theAtomPromise), true);
-      assert.strictEqual(cacheStub.calledOnceWithExactly('raw'), true);
     });
   });
 
@@ -499,7 +499,6 @@ describe('AtomsBackend', function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // the element's in-view center point (already clipped to the viewport by the script)
     executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
-    driver.webElementsCache.set(':wdc:123', ':wdc:123');
     seedIdentityCalibration();
 
     const actions = [
@@ -525,7 +524,6 @@ describe('AtomsBackend', function () {
     sandbox.stub(driver, 'proxyCommand').resolves();
     // the in-view center point script returns null when the element's clipped rectangle is empty
     executeAtomStub.withArgs('execute_script').resolves(null);
-    driver.webElementsCache.set(':wdc:123', ':wdc:123');
     const actions = [
       {
         type: 'pointer',
@@ -539,8 +537,6 @@ describe('AtomsBackend', function () {
 
   it('performActions resolves each web-element origin independently - a lookup that scrolled could invalidate an earlier one', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
-    driver.webElementsCache.set(':wdc:source', ':wdc:source');
-    driver.webElementsCache.set(':wdc:target', ':wdc:target');
     seedIdentityCalibration();
     // distinct, already-in-view centers for each element - if resolving the second element's
     // coordinates scrolled the page (as get_top_left_coordinates/get_size would), the first
@@ -556,8 +552,8 @@ describe('AtomsBackend', function () {
         type: 'pointer',
         id: 'finger1',
         actions: [
-          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:source'}, x: 0, y: 0},
-          {type: 'pointerMove', duration: 60, origin: {ELEMENT: ':wdc:target'}, x: 0, y: 0},
+          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
+          {type: 'pointerMove', duration: 60, origin: {ELEMENT: ':wdc:2'}, x: 0, y: 0},
         ],
       },
     ] as any;
