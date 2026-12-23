@@ -166,6 +166,23 @@ list. The following values are supported: `type`, `name`, `label`, `text`, `rect
 This setting only has an effect if the [`shouldUseCompactResponses`](#shouldusecompactresponses)
 setting is set to `false`.
 
+## elementsCacheOverflowPolicy
+
+| Type | Default |
+| -- | -- |
+| `'truncate'` \| `'throw'` | `'truncate'` |
+
+WebDriverAgent remembers up to 1024 elements per session. This setting defines what a multiple
+element lookup does if it has more matches than that:
+
+- `truncate`: logs a warning to the WebDriverAgent log and returns only the first 1024 matches.
+- `throw`: fails the lookup with an `invalid argument` error that names the number of matches
+  and this setting.
+
+Other values are rejected with an `invalid argument` error. Without the limit, the ids of the
+first matches would be evicted before the response is sent and using them would fail with
+`stale element reference`.
+
 ## enforceCustomSnapshots
 
 | Type | Default |
