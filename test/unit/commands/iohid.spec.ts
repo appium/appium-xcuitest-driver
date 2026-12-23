@@ -7,6 +7,7 @@ import sinon from 'sinon';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
 const REAL_DEVICE_UDID = '00008110-001A2C3E0E68801E';
+const SIMULATOR_UDID = 'B8D3C1A2-5E4F-4A6B-9C7D-0E1F2A3B4C5D';
 // kHIDPage_Consumer and kHIDUsage_Csmr_VolumeIncrement
 const CONSUMER_PAGE = 0x0c;
 const VOLUME_UP_USAGE = 0xe9;
@@ -116,11 +117,10 @@ describe('iohid commands', function () {
     let hidIndigoService: {pressButton: sinon.SinonStub; close: sinon.SinonStub};
     let startHidIndigoService: sinon.SinonStub;
     let requireTunnelService: sinon.SinonStub;
-    let isRealDeviceStub: sinon.SinonStub;
 
     beforeEach(function () {
-      isRealDeviceStub = sandbox.stub(driver, 'isRealDevice').returns(true);
-      driver._device = {udid: REAL_DEVICE_UDID} as any;
+      // isRealDevice() recognizes a real device by its devicectl property
+      driver._device = {udid: REAL_DEVICE_UDID, devicectl: {}} as any;
       hidIndigoService = {
         pressButton: sandbox.stub().resolves(),
         close: sandbox.stub().resolves(),
@@ -136,7 +136,7 @@ describe('iohid commands', function () {
     });
 
     it('should reject on a simulator without opening the HID Indigo service', async function () {
-      isRealDeviceStub.returns(false);
+      driver._device = {udid: SIMULATOR_UDID} as any;
 
       await assert.rejects(driver.execute('mobile: performIndigoHidEvent', {name: 'home'}), /real device/);
       sinon.assert.notCalled(requireTunnelService);
