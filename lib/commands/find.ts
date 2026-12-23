@@ -1,5 +1,5 @@
 import type {Element, AppiumLogger} from '@appium/types';
-import {errors} from 'appium/driver.js';
+import {errors, isErrorType} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 
 import {cssToNativeLocator, WDA_CLASS_CHAIN_STRATEGY} from '../css/index.js';
@@ -209,7 +209,7 @@ export async function doNativeFind(
       els = (await this.proxyCommand(endpoint, method, body)) as Element[] | Element;
     } catch (err: any) {
       // E.g. a find with more matches than the elements cache holds, if the policy is to throw
-      if (err instanceof errors.InvalidArgumentError) {
+      if (isErrorType(err, errors.InvalidArgumentError)) {
         throw err;
       }
       els = [] as Element[];
