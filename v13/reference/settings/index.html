@@ -1713,6 +1713,41 @@
 
 <!-- Table of contents item -->
 <li class="md-nav__item">
+  <a href="#elementscacheoverflowpolicy" class="md-nav__link">
+    <span class="md-ellipsis"> elementsCacheOverflowPolicy </span>
+  </a>
+
+  <!-- Table of contents list -->
+  
+</li>
+      
+        <!--
+  Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+-->
+
+<!-- modified from https://raw.githubusercontent.com/squidfunk/mkdocs-material/master/src/templates/partials/toc-item.html
+     for the purpose of not showing all heading objects in the TOC -->
+
+<!-- Table of contents item -->
+<li class="md-nav__item">
   <a href="#enforcecustomsnapshots" class="md-nav__link">
     <span class="md-ellipsis"> enforceCustomSnapshots </span>
   </a>
@@ -4797,6 +4832,41 @@
 
 <!-- Table of contents item -->
 <li class="md-nav__item">
+  <a href="#elementscacheoverflowpolicy" class="md-nav__link">
+    <span class="md-ellipsis"> elementsCacheOverflowPolicy </span>
+  </a>
+
+  <!-- Table of contents list -->
+  
+</li>
+      
+        <!--
+  Copyright (c) 2016-2024 Martin Donath <martin.donath@squidfunk.com>
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to
+  deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+  sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in
+  all copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+  IN THE SOFTWARE.
+-->
+
+<!-- modified from https://raw.githubusercontent.com/squidfunk/mkdocs-material/master/src/templates/partials/toc-item.html
+     for the purpose of not showing all heading objects in the TOC -->
+
+<!-- Table of contents item -->
+<li class="md-nav__item">
   <a href="#enforcecustomsnapshots" class="md-nav__link">
     <span class="md-ellipsis"> enforceCustomSnapshots </span>
   </a>
@@ -6254,6 +6324,28 @@ list. The following values are supported: <code>type</code>, <code>name</code>, 
 <code>displayed</code>, <code>selected</code>, <code>attribute/&lt;attribute_name&gt;</code>.</p>
 <p>This setting only has an effect if the <a href="#shouldusecompactresponses"><code>shouldUseCompactResponses</code></a>
 setting is set to <code>false</code>.</p>
+<h2 id="elementscacheoverflowpolicy">elementsCacheOverflowPolicy<a class="headerlink" href="#elementscacheoverflowpolicy" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>string</td>
+<td><code>'truncate'</code></td>
+</tr>
+</tbody>
+</table>
+<p>The behavior of an element find request if it returns more matches than the size of the elements cache (<code>1024</code>).
+Supported values are:</p>
+<ul>
+<li><code>truncate</code>: logs a warning to the WebDriverAgent log and returns only the first 1024 matches.</li>
+<li><code>throw</code>: fails the lookup with an <code>invalid argument</code> error that names the number of matches
+  and this setting.</li>
+</ul>
 <h2 id="enforcecustomsnapshots">enforceCustomSnapshots<a class="headerlink" href="#enforcecustomsnapshots" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -6993,7 +7085,7 @@ for input rules, reset and reload semantics, User-Agent interactions, device sup
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 23, 2026 05:33:09 UTC"><span class="timeago" datetime="2026-12-23T05:33:09+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 23, 2026 05:33:09 UTC">2026-12-23</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 23, 2026 15:14:25 UTC"><span class="timeago" datetime="2026-12-23T15:14:25+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 23, 2026 15:14:25 UTC">2026-12-23</span>
   </span>
 
     
