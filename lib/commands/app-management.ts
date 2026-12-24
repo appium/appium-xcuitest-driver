@@ -34,6 +34,12 @@ declare module '../driver.js' {
 }
 
 /**
+ * iOS uses this file to identify a data container, and may discard a container
+ * that has lost it, even while the app is running.
+ */
+const CONTAINER_METADATA_FILE = '.com.apple.mobile_container_manager.metadata.plist';
+
+/**
  * Installs the given application to the device under test.
  *
  * Please ensure the app is built for a correct architecture and is signed with a proper developer signature (for real devices) prior to calling this.
@@ -338,7 +344,7 @@ export async function mobileClearApp(this: XCUITestDriver, bundleId: string): Pr
   }
 
   await this.mobileTerminateApp(bundleId);
-  const items = await fs.readdir(dataRoot);
+  const items = (await fs.readdir(dataRoot)).filter((item) => item !== CONTAINER_METADATA_FILE);
   if (!items.length) {
     return false;
   }
