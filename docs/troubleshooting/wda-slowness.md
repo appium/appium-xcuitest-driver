@@ -234,9 +234,11 @@ actions on them.
 - The current app hierarchy is too large (e.g. has hundreds of elements). This is a known
   XCTest limitation.
 - The app is not idling/has active animations
+- XCTest collects a spindump because the app did not become idle in time
 
 ### Solutions
 
+- Enable [`disableSpindumps`](../reference/settings.md#disablespindumps) to skip the spindump
 - Reduce various timeouts, same as for the [Slow Application Startup pattern](#solutions)
 - Adjust the source code of the application under test to reduce the amount of accessible elements
   on a single screen

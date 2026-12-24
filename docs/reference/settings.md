@@ -139,6 +139,19 @@ on tvOS. Set the value back to `auto` after handling the dialog. See
 [System Dialog Troubleshooting](../troubleshooting/index.md#interact-with-dialogs-managed-by-comapplespringboard)
 for examples and alternatives.
 
+## disableSpindumps
+
+| Type | Default |
+| -- | -- |
+| `boolean` | `false` |
+
+Whether to stop XCTest from collecting a spindump (a system-wide diagnostic report) when the
+application under test does not become idle in time (for example, within
+[`animationCoolOffTimeout`](#animationcoolofftimeout) after a gesture). If XCTest collects a
+spindump, the command does not return until it finishes.
+
+Enabling this setting does not change the idle checks themselves.
+
 ## dismissAlertButtonSelector
 
 | Type | Default |
