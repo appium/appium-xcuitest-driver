@@ -1,3 +1,9 @@
+## [13.13.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.0...v13.13.1) (2026-12-24)
+
+### Bug Fixes
+
+* keep the container metadata file in mobile: clearApp ([#3215](https://github.com/appium/appium-xcuitest-driver/issues/3215)) ([26525df](https://github.com/appium/appium-xcuitest-driver/commit/26525dff82792cde92d591abc850460a3b55de5e))
+
 ## [13.13.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.12.0...v13.13.0) (2026-12-23)
 
 ### Features
