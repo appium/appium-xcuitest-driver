@@ -238,8 +238,10 @@ actions on them.
 
 ### Solutions
 
-- Enable [`disableSpindumps`](../reference/settings.md#disablespindumps) to skip the spindump
-- Reduce various timeouts, same as for the [Slow Application Startup pattern](#solutions)
+- Enable [`disableSpindumps`](../reference/settings.md#disablespindumps) to skip the spindump. The
+  idle wait before it still applies.
+- Reduce various timeouts, same as for the [Slow Application Startup pattern](#solutions). This does
+  not help with spindumps, as shorter idle timeouts can make them more frequent.
 - Adjust the source code of the application under test to reduce the amount of accessible elements
   on a single screen
 - Adjust the source code of the application under test to avoid running long operations or
