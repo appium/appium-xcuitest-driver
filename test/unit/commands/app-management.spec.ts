@@ -321,6 +321,7 @@ describe('app management commands', function () {
     });
 
     describe('mobileClearApp', function () {
+      const metadataFile = '.com.apple.mobile_container_manager.metadata.plist';
       let dataRoot: string;
       let getAppContainer: sinon.SinonStub;
 
@@ -369,6 +370,23 @@ describe('app management commands', function () {
         assert.strictEqual(await driver.execute('mobile: clearApp', {bundleId: 'com.example.App'}), true);
         assert.deepStrictEqual(proxy.args, [['/wda/apps/terminate', 'POST', {bundleId: 'com.example.App'}]]);
         assert.deepStrictEqual(await readdir(dataRoot), []);
+      });
+
+      it('should keep the container metadata file', async function () {
+        await writeFile(path.join(dataRoot, metadataFile), '');
+        await mkdir(path.join(dataRoot, 'Documents'));
+        useSimulator({getAppContainer});
+
+        assert.strictEqual(await driver.execute('mobile: clearApp', {bundleId: 'com.example.App'}), true);
+        assert.deepStrictEqual(await readdir(dataRoot), [metadataFile]);
+      });
+
+      it('should return false if the data container only has the metadata file', async function () {
+        await writeFile(path.join(dataRoot, metadataFile), '');
+        useSimulator({getAppContainer});
+
+        assert.strictEqual(await driver.execute('mobile: clearApp', {bundleId: 'com.example.App'}), false);
+        assert.deepStrictEqual(await readdir(dataRoot), [metadataFile]);
       });
     });
 
