@@ -146,19 +146,20 @@ for examples and alternatives.
 | `boolean` | `false` |
 
 Whether to stop XCTest from collecting a spindump (a system-wide diagnostic report) when the
-application under test does not become idle in time (for example, within
-[`animationCoolOffTimeout`](#animationcoolofftimeout) after a gesture). If XCTest collects a
-spindump, the command does not return until it finishes. Requires WebDriverAgent 17.7.0+.
+application under test is still busy after the idle wait, for example after
+[`animationCoolOffTimeout`](#animationcoolofftimeout) runs out. Collecting a spindump can take a
+long time, and the command does not return until it is done. Requires WebDriverAgent 17.7.0+.
 
 The idle checks themselves still apply. The setting is reset to `false` at the start of each
 session.
 
-This relies on `XCTDisableSpindump`, an XCTest user default that Apple does not document. It was
-tested with Xcode 27.2 on iOS 26.4 and 26.6.2, and may not work with other versions.
+This setting relies on `XCTDisableSpindump`, an XCTest user default that Apple does not document.
+It was tested with Xcode 27.2 on iOS 26.4 and 26.6.2, and may not work with other versions.
 
-WebDriverAgent clears any value set for this user default in its own domain on startup and at the
-start of each session. If spindumps were disabled for the whole simulator using `simctl`, `false`
-does not turn them back on, and the setting is reported as `true`.
+WebDriverAgent manages this user default itself. Any value set for the WebDriverAgent app in
+another way is cleared on startup and at the start of each session. If spindumps were disabled for
+the whole simulator using `simctl`, setting `disableSpindumps` to `false` does not turn them back
+on, and the setting is still reported as `true`.
 
 ## dismissAlertButtonSelector
 

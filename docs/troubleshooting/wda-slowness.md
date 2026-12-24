@@ -234,14 +234,16 @@ actions on them.
 - The current app hierarchy is too large (e.g. has hundreds of elements). This is a known
   XCTest limitation.
 - The app is not idling/has active animations
-- XCTest collects a spindump because the app did not become idle in time
+- The app is still busy after the idle wait. By default, XCTest may then collect a diagnostic
+  report called a spindump, which blocks WebDriverAgent until it is complete.
 
 ### Solutions
 
-- Enable [`disableSpindumps`](../reference/settings.md#disablespindumps) to skip the spindump. The
-  idle wait before it still applies.
-- Reduce various timeouts, same as for the [Slow Application Startup pattern](#solutions). This does
-  not help with spindumps, as shorter idle timeouts can make them more frequent.
+- Enable [`disableSpindumps`](../reference/settings.md#disablespindumps) to avoid long hangs caused
+  by spindumps. The idle wait still applies.
+    - To keep spindumps enabled, try increasing [`animationCoolOffTimeout`](../reference/settings.md#animationcoolofftimeout)
+      instead, which gives the app more time to become idle.
+- For other causes, reduce various timeouts, same as for the [Slow Application Startup pattern](#solutions)
 - Adjust the source code of the application under test to reduce the amount of accessible elements
   on a single screen
 - Adjust the source code of the application under test to avoid running long operations or
