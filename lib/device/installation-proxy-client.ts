@@ -17,11 +17,13 @@ interface ProgressResponse {
 
 type InstallationProxyProgressOperation = 'install' | 'upgrade' | 'uninstall';
 
+export type ListApplicationType = 'User' | 'System' | 'Any';
+
 /**
  * Options for listing applications
  */
 interface ListApplicationOptions {
-  applicationType?: 'User' | 'System';
+  applicationType?: ListApplicationType;
   returnAttributes?: string[];
 }
 

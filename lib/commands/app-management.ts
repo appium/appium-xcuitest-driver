@@ -4,7 +4,7 @@ import type {Simulator} from 'appium-ios-simulator';
 import {errors} from 'appium/driver.js';
 import {fs, util} from 'appium/support.js';
 
-import {InstallationProxyClient} from '../device/installation-proxy-client.js';
+import {InstallationProxyClient, type ListApplicationType} from '../device/installation-proxy-client.js';
 import type {XCUITestDriver} from '../driver.js';
 import type {AppInfoMapping} from '../types.js';
 import {SUPPORTED_EXTENSIONS} from './constants.js';
@@ -295,7 +295,7 @@ export async function queryAppState(this: XCUITestDriver, bundleId: string): Pro
  * List applications installed on the real device under test
  *
  * Read [Pushing/Pulling files](https://appium.io/docs/en/writing-running-appium/ios/ios-xctest-file-movement/) for more details.
- * @param applicationType - The type of applications to list (default: 'User').
+ * @param applicationType - Use 'User' (default), 'System', or 'Any' for both types.
  * @param returnAttributes - Array of attribute names to return for each app (e.g., ["CFBundleIdentifier", "CFBundleName"]).
  *   If not provided, all available attributes are returned.
  * @returns An object mapping bundle identifiers to app properties (e.g., CFBundleName, CFBundleVersion, etc.).
@@ -304,7 +304,7 @@ export async function queryAppState(this: XCUITestDriver, bundleId: string): Pro
  */
 export async function mobileListApps(
   this: XCUITestDriver,
-  applicationType: 'User' | 'System' = 'User',
+  applicationType: ListApplicationType = 'User',
   returnAttributes?: string[],
 ): Promise<AppInfoMapping> {
   const device = requireRealDevice(this, 'Listing apps');

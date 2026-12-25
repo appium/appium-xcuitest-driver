@@ -405,7 +405,7 @@ Offload applications will not be in the result.
 
 Name | Type | Required | Description | Example
 --- | --- | --- | --- | ---
-applicationType | string | no | The type of applications to list. Either `System` or `User` (the default one) | System
+applicationType | string | no | Use `User` (default) for user apps, `System` for system apps, or `Any` for both in one request. | Any
 returnAttributes | array&lt;string&gt; | no | Array of attribute names to return for each app. If not provided, all available attributes are returned. Common attributes include: `CFBundleIdentifier`, `CFBundleName`, `CFBundleDisplayName`, `CFBundleVersion`, `CFBundleShortVersionString`, `UIFileSharingEnabled` | `['CFBundleIdentifier', 'CFBundleName', 'CFBundleVersion']`
 
 #### Returned Result
