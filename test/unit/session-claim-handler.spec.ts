@@ -241,9 +241,12 @@ describe('SessionClaimHandler', function () {
       jwproxy: {
         command: async (url: string, method: string) => {
           events.push(`wda:${method} ${url}`);
+          await Promise.resolve();
+          events.push('delete-completed');
         },
       },
       canSkipXcodebuild: false,
+      releaseProxies: () => events.push('proxies-released'),
       webDriverAgentUrl: 'http://localhost:8100',
     } as any;
     oldDriver.onUnexpectedShutdown(() => events.push('server-notified'));
@@ -265,7 +268,13 @@ describe('SessionClaimHandler', function () {
     await sessionClaimHandler.registerActiveSession(newDriver);
     await sessionClaimHandler.claimSessionUdid(newDriver);
 
-    assert.deepStrictEqual(events, ['server-notified', 'wda:DELETE /session/old-session', 'released']);
+    assert.deepStrictEqual(events, [
+      'server-notified',
+      'wda:DELETE /session/old-session',
+      'delete-completed',
+      'proxies-released',
+      'released',
+    ]);
   });
 
   it('should wait for a session on the same device that is still quitting', async function () {
