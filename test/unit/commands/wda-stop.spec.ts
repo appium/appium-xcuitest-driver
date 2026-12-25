@@ -202,8 +202,10 @@ describe('WDA teardown', function () {
       const teardown = sinon.spy(driver, 'deleteSession');
 
       await assert.rejects(driver.executeCommand('deleteSession', 'test'), errors.TimeoutError);
-      // The command rejects on the shutdown event while nested teardown is still running.
-      await Promise.allSettled(teardown.returnValues);
+      // Shutdown emits its event before it awaits the nested deleteSession call.
+      await Promise.all(shutdown.returnValues);
+      const [, nested] = await Promise.allSettled(teardown.returnValues);
+      assert.equal(nested?.status, 'fulfilled');
 
       sinon.assert.calledOnce(command);
       sinon.assert.calledWith(command, '/session/test', 'DELETE');
