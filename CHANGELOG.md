@@ -1,3 +1,9 @@
+## [13.14.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.2...v13.14.0) (2026-12-26)
+
+### Features
+
+* support Any as the application type for mobile: listApps ([#3217](https://github.com/appium/appium-xcuitest-driver/issues/3217)) ([9deb530](https://github.com/appium/appium-xcuitest-driver/commit/9deb53057ccfaf39fa3d78e7b7521c0fb2df5db8))
+
 ## [13.13.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.1...v13.13.2) (2026-12-26)
 
 ### Bug Fixes
