@@ -38,6 +38,8 @@ jobs:
         name: Install dependencies
       - run: npm run test
         name: Run NPM Test
+        # Unit workers exit on their own, so a leaked handle would otherwise block the release for hours.
+        timeout-minutes: 15
       - run: echo "PREV_VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
         name: Record current version
       - run: |
