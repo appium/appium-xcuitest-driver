@@ -294,6 +294,7 @@ export class XCUITestDriver
 
   static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
+  declare initialSettings?: Readonly<StringRecord>;
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
   contexts: string[] = [];
@@ -484,6 +485,7 @@ export class XCUITestDriver
   }
 
   override async deleteSession(sessionId?: string): Promise<void> {
+    this.initialSettings = undefined;
     sessionClaimHandler.unregisterActiveSession(this);
     // A new session on the same device waits for the teardown to complete before it starts
     await sessionClaimHandler.trackTeardown(this, async () => await this.teardownSession(sessionId));
