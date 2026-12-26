@@ -17,6 +17,7 @@ interface ProgressResponse {
 
 type InstallationProxyProgressOperation = 'install' | 'upgrade' | 'uninstall';
 
+/** Use 'Any' to list both user and system apps. */
 export type ListApplicationType = 'User' | 'System' | 'Any';
 
 /**
