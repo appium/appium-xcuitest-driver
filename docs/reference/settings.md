@@ -139,6 +139,22 @@ on tvOS. Set the value back to `auto` after handling the dialog. See
 [System Dialog Troubleshooting](../troubleshooting/index.md#interact-with-dialogs-managed-by-comapplespringboard)
 for examples and alternatives.
 
+## disableSpindumps
+
+| Type | Default |
+| -- | -- |
+| `boolean` | `false` |
+
+Whether to stop XCTest from collecting a spindump (a system-wide diagnostic report) when the
+application under test is still busy after the idle wait, for example after
+[`animationCoolOffTimeout`](#animationcoolofftimeout) runs out.
+
+This setting can be useful because collecting a spindump can take a long time, which affects
+command execution time. Disabling spindumps does not disable the idle checks themselves.
+
+If spindumps are disabled for the whole simulator using `simctl`, changing this setting to
+`false` does not turn them back on, and the setting is still reported as `true`.
+
 ## dismissAlertButtonSelector
 
 | Type | Default |
