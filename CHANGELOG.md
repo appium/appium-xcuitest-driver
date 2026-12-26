@@ -1,3 +1,9 @@
+## [13.13.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.1...v13.13.2) (2026-12-26)
+
+### Bug Fixes
+
+* release WDA proxies after failed startup and cached session teardown ([#3218](https://github.com/appium/appium-xcuitest-driver/issues/3218)) ([4bbfab0](https://github.com/appium/appium-xcuitest-driver/commit/4bbfab0219d639d1372a13a04007f522f347be52))
+
 ## [13.13.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.0...v13.13.1) (2026-12-24)
 
 ### Bug Fixes
