@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
+import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
 import {ScreenRecorder} from '../../../lib/commands/recordscreen.js';
@@ -34,18 +35,40 @@ describe('startRecordingScreen with a previous recording', function () {
   });
 
   for (const forceRestart of [false, true]) {
-    for (const [key, value] of Object.entries({timeLimit: -1, videoQuality: 'unknown', videoFps: 'invalid'})) {
-      it(`keeps the previous recording for invalid ${key} with forceRestart=${forceRestart}`, async function () {
-        const stop = sandbox.stub(driver, 'stopRecordingScreen').resolves('');
-        await assert.rejects(driver.startRecordingScreen({forceRestart, [key]: value}), new RegExp(key));
+    for (const [key, values] of Object.entries({
+      timeLimit: [-1, 0, 0.5, 4201, '2s', Infinity],
+      videoQuality: ['unknown', 'constructor', '__proto__', 0, -5, 150, 1.5, ''],
+      videoFps: ['invalid', '-5', '1000', '15abc', 0, 15.5, ''],
+    })) {
+      for (const value of values) {
+        it(`keeps the previous recording for invalid ${key}=${value} with forceRestart=${forceRestart}`, async function () {
+          const stop = sandbox.stub(driver, 'stopRecordingScreen').resolves('');
+          await assert.rejects(driver.startRecordingScreen({forceRestart, [key]: value}), {
+            name: errors.InvalidArgumentError.name,
+            message: new RegExp(key),
+          });
+          sinon.assert.notCalled(ScreenRecorder.prototype.start as sinon.SinonStub);
 
-        sinon.assert.notCalled(stop);
-        sinon.assert.notCalled(interruptStub);
-        sinon.assert.notCalled(cleanupStub);
-        sinon.assert.notCalled(proxyStub);
-        assert.strictEqual(driver._recentScreenRecorder, previous);
-      });
+          sinon.assert.notCalled(stop);
+          sinon.assert.notCalled(interruptStub);
+          sinon.assert.notCalled(cleanupStub);
+          sinon.assert.notCalled(proxyStub);
+          assert.strictEqual(driver._recentScreenRecorder, previous);
+        });
+      }
     }
+  }
+
+  for (const [timeLimit, videoQuality, videoFps] of [
+    [1, 1, 1],
+    [4200, 100, 60],
+  ]) {
+    it(`accepts boundary values at ${videoFps} fps without resending matching settings`, async function () {
+      proxyStub.resolves({mjpegServerScreenshotQuality: videoQuality, mjpegServerFramerate: videoFps});
+      await driver.startRecordingScreen({forceRestart: true, timeLimit: String(timeLimit), videoQuality, videoFps});
+      sinon.assert.calledOnceWithExactly(proxyStub, '/appium/settings', 'GET');
+      sinon.assert.calledOnceWithExactly(ScreenRecorder.prototype.start as sinon.SinonStub, timeLimit * 1000);
+    });
   }
 
   it('only updates changed settings on a valid restart', async function () {
@@ -53,7 +76,7 @@ describe('startRecordingScreen with a previous recording', function () {
     await driver.startRecordingScreen({forceRestart: true, videoQuality: 'high', videoFps: '15'});
 
     sinon.assert.calledWithExactly(proxyStub, '/appium/settings', 'POST', {
-      settings: {mjpegServerScreenshotQuality: 75, mjpegServerFramerate: undefined},
+      settings: {mjpegServerScreenshotQuality: 75},
     });
   });
 

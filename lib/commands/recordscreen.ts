@@ -1,7 +1,7 @@
 import {WDA_BASE_URL} from 'appium-webdriveragent';
 import type {WDASettings} from 'appium-webdriveragent';
 import {errors} from 'appium/driver.js';
-import {fs, tempDir, logger, util} from 'appium/support.js';
+import {fs, tempDir, logger} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
 import {exec, SubProcess} from 'teen_process';
 
@@ -370,67 +370,83 @@ export class ScreenRecorder {
   }
 }
 
+function resolveRecordingParams(options: StartRecordingScreenOptions) {
+  assertSafeUserFilters(options);
+  const {timeLimit = DEFAULT_RECORDING_TIME_SEC, videoQuality = DEFAULT_QUALITY, videoFps = DEFAULT_FPS} = options;
+  const timeoutSeconds = typeof timeLimit === 'string' ? Number(timeLimit) : timeLimit;
+  if (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MAX_RECORDING_TIME_SEC) {
+    throw new errors.InvalidArgumentError(`timeLimit must be in range [1, ${MAX_RECORDING_TIME_SEC}] seconds`);
+  }
+
+  const key = typeof videoQuality === 'string' ? videoQuality.toLowerCase() : '';
+  const quality = Object.hasOwn(QUALITY_MAPPING, key) ? QUALITY_MAPPING[key] : videoQuality;
+  if (typeof quality !== 'number' || !Number.isInteger(quality) || quality < 1 || quality > 100) {
+    throw new errors.InvalidArgumentError(
+      `videoQuality must be one of ${JSON.stringify(Object.keys(QUALITY_MAPPING))} or an integer in range 1..100`,
+    );
+  }
+  const fps = typeof videoFps === 'string' ? Number(videoFps) : videoFps;
+  if (!Number.isInteger(fps) || fps < 1 || fps > 60) {
+    throw new errors.InvalidArgumentError('videoFps must be an integer in range 1..60');
+  }
+  return {timeoutSeconds, quality, fps};
+}
+
+async function discardPreviousRecorder(driver: XCUITestDriver): Promise<void> {
+  const recorder = driver._recentScreenRecorder;
+  if (!recorder) {
+    return;
+  }
+  if (!(await recorder.interrupt(true))) {
+    throw driver.log.errorWithException('Unable to stop screen recording process');
+  }
+  await recorder.cleanup();
+  driver._recentScreenRecorder = null;
+}
+
+async function syncMjpegSettings(driver: XCUITestDriver, quality: number, fps: number): Promise<void> {
+  const current = (await driver.proxyCommand('/appium/settings', 'GET')) as WDASettings;
+  const settings: Partial<WDASettings> = {};
+  if (current.mjpegServerScreenshotQuality !== quality) {
+    settings.mjpegServerScreenshotQuality = quality;
+  }
+  if (current.mjpegServerFramerate !== fps) {
+    settings.mjpegServerFramerate = fps;
+  }
+  if (Object.keys(settings).length) {
+    await driver.proxyCommand('/appium/settings', 'POST', {settings});
+  }
+}
+
 /**
  * Direct Appium to start recording the device screen
  *
  * Record the display of devices running iOS Simulator since Xcode 9 or real devices since iOS 11
  * (ffmpeg utility is required: 'brew install ffmpeg').
  * It records screen activity to a MPEG-4 file. Audio is not recorded with the video file.
- * If screen recording has been already started then the command will stop it forcefully and start a new one.
- * The previously recorded video file will be deleted.
+ * Validate the time limit, quality, frame rate and filters before stopping a previous recording.
+ * Return or upload the previous clip unless forceRestart is set, in which case it is discarded.
+ * WDA or ffmpeg can still fail after the previous recording has stopped.
  *
  * @param options - The available options.
  * @returns Base64-encoded content of the recorded media file if
  *                   any screen recording is currently running or an empty string.
+ * @throws {errors.InvalidArgumentError} For invalid timeLimit, videoQuality, videoFps or filters.
  * @throws {Error} If screen recording has failed to start.
  */
 export async function startRecordingScreen(
   this: XCUITestDriver,
   options: StartRecordingScreenOptions = {},
 ): Promise<string> {
+  const {timeoutSeconds, quality, fps} = resolveRecordingParams(options);
   const {
     videoType = DEFAULT_VCODEC,
-    timeLimit = DEFAULT_RECORDING_TIME_SEC,
-    videoQuality = DEFAULT_QUALITY,
-    videoFps = DEFAULT_FPS,
     videoFilters,
     videoScale,
     forceRestart,
     pixelFormat,
     hardwareAcceleration,
   } = options;
-
-  // Reject invalid options before stopping or discarding the previous recording.
-  assertSafeUserFilters(options);
-  const timeoutSeconds = parseFloat(String(timeLimit));
-  if (isNaN(timeoutSeconds) || timeoutSeconds > MAX_RECORDING_TIME_SEC || timeoutSeconds <= 0) {
-    throw this.log.errorWithException(
-      `The timeLimit value must be in range [1, ${MAX_RECORDING_TIME_SEC}] seconds. ` +
-        `The value of '${timeLimit}' has been passed instead.`,
-    );
-  }
-
-  let quality: number | undefined;
-  if (videoQuality) {
-    quality =
-      typeof videoQuality === 'number' && Number.isInteger(videoQuality)
-        ? videoQuality
-        : QUALITY_MAPPING[String(videoQuality).toLowerCase()];
-    if (!quality) {
-      throw new Error(
-        `videoQuality value should be one of ${JSON.stringify(
-          Object.keys(QUALITY_MAPPING),
-        )} or a number in range 1..100. ` + `'${videoQuality}' is given instead`,
-      );
-    }
-  }
-  let fps: number | undefined;
-  if (videoFps) {
-    fps = parseInt(String(videoFps), 10);
-    if (isNaN(fps)) {
-      throw new Error(`videoFps value should be a valid number in range 1..60. ` + `'${videoFps}' is given instead`);
-    }
-  }
 
   let result = '';
   if (!forceRestart) {
@@ -452,32 +468,12 @@ export async function startRecordingScreen(
     videoType,
     videoFilters,
     videoScale,
-    videoFps: typeof videoFps === 'string' ? parseInt(videoFps, 10) : videoFps,
+    videoFps: fps,
     pixelFormat,
     hardwareAcceleration,
   });
-  if (this._recentScreenRecorder) {
-    if (!(await this._recentScreenRecorder.interrupt(true))) {
-      throw this.log.errorWithException('Unable to stop screen recording process');
-    }
-    await this._recentScreenRecorder.cleanup();
-    this._recentScreenRecorder = null;
-  }
-
-  let {mjpegServerScreenshotQuality, mjpegServerFramerate} = (await this.proxyCommand(
-    '/appium/settings',
-    'GET',
-  )) as WDASettings;
-  mjpegServerScreenshotQuality = mjpegServerScreenshotQuality !== quality ? quality : undefined;
-  mjpegServerFramerate = mjpegServerFramerate !== fps ? fps : undefined;
-  if (util.hasValue(mjpegServerScreenshotQuality) || util.hasValue(mjpegServerFramerate)) {
-    await this.proxyCommand('/appium/settings', 'POST', {
-      settings: {
-        mjpegServerScreenshotQuality,
-        mjpegServerFramerate,
-      },
-    });
-  }
+  await discardPreviousRecorder(this);
+  await syncMjpegSettings(this, quality, fps);
 
   try {
     await screenRecorder.start(timeoutSeconds * 1000);
