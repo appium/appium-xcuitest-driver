@@ -5,6 +5,14 @@ import {spec, type TestEvent} from 'node:test/reporters';
 
 type Coverage = Extract<TestEvent, {type: 'test:coverage'}>['data']['summary'];
 
+/**
+ * Builds a Markdown table with line, branch and function coverage of the driver sources.
+ *
+ * Totals are weighted by count. Only TypeScript files under `lib/` that the tests loaded are included.
+ *
+ * @param files - Per-file coverage from the `test:coverage` event
+ * @throws {Error} If no driver source is present, which means that source mapping did not work
+ */
 export function coverageTable(files: Coverage['files']): string {
   // Module mocks can produce multiple generated build/lib/*.js entries alongside
   // the source-mapped TypeScript. Count only the original driver sources.
@@ -29,6 +37,15 @@ export function coverageTable(files: Coverage['files']): string {
   ].join('\n');
 }
 
+/**
+ * Custom `node:test` reporter: the regular spec output followed by the coverage table.
+ *
+ * The `test:coverage` event is not forwarded to the spec reporter, which would print its own per-file
+ * table. The summary is also appended to the file in `GITHUB_STEP_SUMMARY`, if that is set.
+ *
+ * @param events - Events of the test run
+ * @throws {Error} If the run ends without a coverage event, so that missing coverage fails the job
+ */
 export default async function* report(events: AsyncIterable<TestEvent>) {
   let summary: string | undefined;
   async function* results() {
