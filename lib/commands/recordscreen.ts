@@ -370,54 +370,6 @@ export class ScreenRecorder {
   }
 }
 
-function resolveRecordingParams(options: StartRecordingScreenOptions) {
-  assertSafeUserFilters(options);
-  const {timeLimit = DEFAULT_RECORDING_TIME_SEC, videoQuality = DEFAULT_QUALITY, videoFps = DEFAULT_FPS} = options;
-  const timeoutSeconds = typeof timeLimit === 'string' ? Number(timeLimit) : timeLimit;
-  if (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MAX_RECORDING_TIME_SEC) {
-    throw new errors.InvalidArgumentError(`timeLimit must be in range [1, ${MAX_RECORDING_TIME_SEC}] seconds`);
-  }
-
-  const key = typeof videoQuality === 'string' ? videoQuality.toLowerCase() : '';
-  const quality = Object.hasOwn(QUALITY_MAPPING, key) ? QUALITY_MAPPING[key] : videoQuality;
-  if (typeof quality !== 'number' || !Number.isInteger(quality) || quality < 1 || quality > 100) {
-    throw new errors.InvalidArgumentError(
-      `videoQuality must be one of ${JSON.stringify(Object.keys(QUALITY_MAPPING))} or an integer in range 1..100`,
-    );
-  }
-  const fps = typeof videoFps === 'string' ? Number(videoFps) : videoFps;
-  if (!Number.isInteger(fps) || fps < 1 || fps > 60) {
-    throw new errors.InvalidArgumentError('videoFps must be an integer in range 1..60');
-  }
-  return {timeoutSeconds, quality, fps};
-}
-
-async function discardPreviousRecorder(driver: XCUITestDriver): Promise<void> {
-  const recorder = driver._recentScreenRecorder;
-  if (!recorder) {
-    return;
-  }
-  if (!(await recorder.interrupt(true))) {
-    throw driver.log.errorWithException('Unable to stop screen recording process');
-  }
-  await recorder.cleanup();
-  driver._recentScreenRecorder = null;
-}
-
-async function syncMjpegSettings(driver: XCUITestDriver, quality: number, fps: number): Promise<void> {
-  const current = (await driver.proxyCommand('/appium/settings', 'GET')) as WDASettings;
-  const settings: Partial<WDASettings> = {};
-  if (current.mjpegServerScreenshotQuality !== quality) {
-    settings.mjpegServerScreenshotQuality = quality;
-  }
-  if (current.mjpegServerFramerate !== fps) {
-    settings.mjpegServerFramerate = fps;
-  }
-  if (Object.keys(settings).length) {
-    await driver.proxyCommand('/appium/settings', 'POST', {settings});
-  }
-}
-
 /**
  * Direct Appium to start recording the device screen
  *
@@ -468,7 +420,7 @@ export async function startRecordingScreen(
     videoType,
     videoFilters,
     videoScale,
-    videoFps: fps,
+    videoFps: fps ?? DEFAULT_FPS,
     pixelFormat,
     hardwareAcceleration,
   });
@@ -553,6 +505,59 @@ export async function mobileStopScreenRecording(this: XCUITestDriver, ...args: u
     args,
   );
   return await this.stopRecordingScreen(options);
+}
+
+function resolveRecordingParams(options: StartRecordingScreenOptions) {
+  assertSafeUserFilters(options);
+  const {timeLimit = DEFAULT_RECORDING_TIME_SEC, videoQuality = DEFAULT_QUALITY, videoFps = DEFAULT_FPS} = options;
+  const timeoutSeconds = typeof timeLimit === 'string' ? Number(timeLimit) : timeLimit;
+  if (!Number.isFinite(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > MAX_RECORDING_TIME_SEC) {
+    throw new errors.InvalidArgumentError(`timeLimit must be in range [1, ${MAX_RECORDING_TIME_SEC}] seconds`);
+  }
+
+  const key = typeof videoQuality === 'string' ? videoQuality.toLowerCase() : '';
+  const quality = Object.hasOwn(QUALITY_MAPPING, key) ? QUALITY_MAPPING[key] : videoQuality;
+  if (quality !== null && (typeof quality !== 'number' || !Number.isInteger(quality) || quality < 1 || quality > 100)) {
+    throw new errors.InvalidArgumentError(
+      `videoQuality must be one of ${JSON.stringify(Object.keys(QUALITY_MAPPING))} or an integer in range 1..100`,
+    );
+  }
+  const fps = typeof videoFps === 'string' ? Number(videoFps) : videoFps;
+  if (fps !== null && (!Number.isInteger(fps) || fps < 1 || fps > 60)) {
+    throw new errors.InvalidArgumentError('videoFps must be an integer in range 1..60');
+  }
+  return {timeoutSeconds, quality, fps};
+}
+
+async function discardPreviousRecorder(driver: XCUITestDriver): Promise<void> {
+  const recorder = driver._recentScreenRecorder;
+  if (!recorder) {
+    return;
+  }
+  if (!(await recorder.interrupt(true))) {
+    throw driver.log.errorWithException('Unable to stop screen recording process');
+  }
+  await recorder.cleanup();
+  driver._recentScreenRecorder = null;
+}
+
+async function syncMjpegSettings(driver: XCUITestDriver, quality: number | null, fps: number | null): Promise<void> {
+  // An explicit null leaves the corresponding WDA setting alone. Only omitted
+  // options pick up the driver defaults.
+  if (quality === null && fps === null) {
+    return;
+  }
+  const current = (await driver.proxyCommand('/appium/settings', 'GET')) as WDASettings;
+  const settings: Partial<WDASettings> = {};
+  if (quality !== null && current.mjpegServerScreenshotQuality !== quality) {
+    settings.mjpegServerScreenshotQuality = quality;
+  }
+  if (fps !== null && current.mjpegServerFramerate !== fps) {
+    settings.mjpegServerFramerate = fps;
+  }
+  if (Object.keys(settings).length) {
+    await driver.proxyCommand('/appium/settings', 'POST', {settings});
+  }
 }
 
 function optionsFromFlattenedExecuteArgs<T extends object>(keys: readonly string[], args: readonly unknown[]): T {

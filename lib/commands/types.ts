@@ -105,16 +105,18 @@ export interface StartRecordingScreenOptions extends StopRecordingScreenOptions 
   videoType?: string;
   /**
    * The video encoding quality as a preset or an integer from 1 to 100.
+   * Pass null to leave the current WDA screenshot quality unchanged.
    * @defaultValue 'medium'
    */
-  videoQuality?: VideoQuality | number;
+  videoQuality?: VideoQuality | number | null;
   /**
    * The frame rate of the recorded video, an integer from 1 to 60.
    *
    * Change this value if the resulting video is too slow or too fast.
+   * Pass null to keep the current WDA frame rate and use the default encoder rate.
    * @defaultValue 10
    */
-  videoFps?: string | number;
+  videoFps?: string | number | null;
   /**
    * The FFMPEG video filters to apply.
    *

@@ -38,7 +38,7 @@ describe('startRecordingScreen with a previous recording', function () {
     for (const [key, values] of Object.entries({
       timeLimit: [-1, 0, 0.5, 4201, '2s', Infinity],
       videoQuality: ['unknown', 'constructor', '__proto__', 0, -5, 150, 1.5, ''],
-      videoFps: ['invalid', '-5', '1000', '15abc', 0, 15.5, ''],
+      videoFps: [120, 'invalid', '-5', '1000', '15abc', 0, 15.5, ''],
     })) {
       for (const value of values) {
         it(`keeps the previous recording for invalid ${key}=${value} with forceRestart=${forceRestart}`, async function () {
@@ -70,6 +70,36 @@ describe('startRecordingScreen with a previous recording', function () {
       sinon.assert.calledOnceWithExactly(ScreenRecorder.prototype.start as sinon.SinonStub, timeLimit * 1000);
     });
   }
+
+  it('leaves both WDA settings alone for explicit nulls', async function () {
+    await driver.startRecordingScreen({forceRestart: true, videoQuality: null, videoFps: null});
+    sinon.assert.notCalled(proxyStub);
+    sinon.assert.calledOnce(ScreenRecorder.prototype.start as sinon.SinonStub);
+  });
+
+  it('leaves a null frame rate alone while updating quality', async function () {
+    proxyStub.resolves({mjpegServerScreenshotQuality: 25, mjpegServerFramerate: 30});
+    await driver.startRecordingScreen({forceRestart: true, videoQuality: 50, videoFps: null});
+    sinon.assert.calledWithExactly(proxyStub, '/appium/settings', 'POST', {
+      settings: {mjpegServerScreenshotQuality: 50},
+    });
+  });
+
+  it('leaves a null quality alone while applying the default for an omitted frame rate', async function () {
+    proxyStub.resolves({mjpegServerScreenshotQuality: 75, mjpegServerFramerate: 30});
+    await driver.startRecordingScreen({forceRestart: true, videoQuality: null});
+    sinon.assert.calledWithExactly(proxyStub, '/appium/settings', 'POST', {
+      settings: {mjpegServerFramerate: 10},
+    });
+  });
+
+  it('still applies both defaults for omitted options', async function () {
+    proxyStub.resolves({mjpegServerScreenshotQuality: 75, mjpegServerFramerate: 30});
+    await driver.startRecordingScreen({forceRestart: true});
+    sinon.assert.calledWithExactly(proxyStub, '/appium/settings', 'POST', {
+      settings: {mjpegServerScreenshotQuality: 25, mjpegServerFramerate: 10},
+    });
+  });
 
   it('only updates changed settings on a valid restart', async function () {
     proxyStub.onFirstCall().resolves({mjpegServerScreenshotQuality: 25, mjpegServerFramerate: 15});
