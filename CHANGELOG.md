@@ -1,3 +1,21 @@
+## [13.14.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.2...v13.14.0) (2026-12-26)
+
+### Features
+
+* support Any as the application type for mobile: listApps ([#3217](https://github.com/appium/appium-xcuitest-driver/issues/3217)) ([9deb530](https://github.com/appium/appium-xcuitest-driver/commit/9deb53057ccfaf39fa3d78e7b7521c0fb2df5db8))
+
+## [13.13.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.1...v13.13.2) (2026-12-26)
+
+### Bug Fixes
+
+* release WDA proxies after failed startup and cached session teardown ([#3218](https://github.com/appium/appium-xcuitest-driver/issues/3218)) ([4bbfab0](https://github.com/appium/appium-xcuitest-driver/commit/4bbfab0219d639d1372a13a04007f522f347be52))
+
+## [13.13.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.0...v13.13.1) (2026-12-24)
+
+### Bug Fixes
+
+* keep the container metadata file in mobile: clearApp ([#3215](https://github.com/appium/appium-xcuitest-driver/issues/3215)) ([26525df](https://github.com/appium/appium-xcuitest-driver/commit/26525dff82792cde92d591abc850460a3b55de5e))
+
 ## [13.13.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.12.0...v13.13.0) (2026-12-23)
 
 ### Features

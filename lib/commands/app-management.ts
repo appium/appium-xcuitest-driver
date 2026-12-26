@@ -4,7 +4,7 @@ import type {Simulator} from 'appium-ios-simulator';
 import {errors} from 'appium/driver.js';
 import {fs, util} from 'appium/support.js';
 
-import {InstallationProxyClient} from '../device/installation-proxy-client.js';
+import {InstallationProxyClient, type ListApplicationType} from '../device/installation-proxy-client.js';
 import type {XCUITestDriver} from '../driver.js';
 import type {AppInfoMapping} from '../types.js';
 import {SUPPORTED_EXTENSIONS} from './constants.js';
@@ -32,6 +32,12 @@ declare module '../driver.js' {
     background(...args: Parameters<typeof background>): ReturnType<typeof background>;
   }
 }
+
+/**
+ * iOS uses this file to identify a data container, and may discard a container
+ * that has lost it, even while the app is running.
+ */
+const CONTAINER_METADATA_FILE = '.com.apple.mobile_container_manager.metadata.plist';
 
 /**
  * Installs the given application to the device under test.
@@ -289,7 +295,7 @@ export async function queryAppState(this: XCUITestDriver, bundleId: string): Pro
  * List applications installed on the real device under test
  *
  * Read [Pushing/Pulling files](https://appium.io/docs/en/writing-running-appium/ios/ios-xctest-file-movement/) for more details.
- * @param applicationType - The type of applications to list (default: 'User').
+ * @param applicationType - Use 'User' (default), 'System', or 'Any' for both types.
  * @param returnAttributes - Array of attribute names to return for each app (e.g., ["CFBundleIdentifier", "CFBundleName"]).
  *   If not provided, all available attributes are returned.
  * @returns An object mapping bundle identifiers to app properties (e.g., CFBundleName, CFBundleVersion, etc.).
@@ -298,7 +304,7 @@ export async function queryAppState(this: XCUITestDriver, bundleId: string): Pro
  */
 export async function mobileListApps(
   this: XCUITestDriver,
-  applicationType: 'User' | 'System' = 'User',
+  applicationType: ListApplicationType = 'User',
   returnAttributes?: string[],
 ): Promise<AppInfoMapping> {
   const device = requireRealDevice(this, 'Listing apps');
@@ -338,7 +344,7 @@ export async function mobileClearApp(this: XCUITestDriver, bundleId: string): Pr
   }
 
   await this.mobileTerminateApp(bundleId);
-  const items = await fs.readdir(dataRoot);
+  const items = (await fs.readdir(dataRoot)).filter((item) => item !== CONTAINER_METADATA_FILE);
   if (!items.length) {
     return false;
   }

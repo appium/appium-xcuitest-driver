@@ -13,6 +13,8 @@ declare module '../../driver.js' {
 export async function stop(this: XCUITestDriver): Promise<void> {
   try {
     if (!this._wda?.fullyStarted) {
+      // A status check or failed session request may have opened a connection.
+      this._wda?.releaseProxies();
       return;
     }
 
@@ -25,11 +27,12 @@ export async function stop(this: XCUITestDriver): Promise<void> {
       }
     }
 
-    // The former could cache the xcodebuild, so should not quit the process.
-    // If the session skipped the xcodebuild (driver.wda.canSkipXcodebuild), the WDA instance
-    // should quit properly.
+    // A DELETE timeout can trigger nested teardown, so read the current WDA again.
     if ((!this.wda.webDriverAgentUrl && this.opts.useNewWDA) || this.wda.canSkipXcodebuild) {
       await this.wda.quit();
+    } else {
+      // Keep the cached WDA running. The next session creates its own proxies.
+      this.wda.releaseProxies();
     }
   } finally {
     await cleanup(this);
