@@ -138,8 +138,18 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
           }
           fullPath = path.join(tmpRoot, fileName);
         }
-        const {ctime} = await fs.stat(fullPath);
-        this.broadcast([await fs.readFile(fullPath, 'utf8'), ctime.getTime()]);
+        // A report can disappear after discovery, even after other reports have been broadcast.
+        let entry: TSerializedEntry;
+        try {
+          const {ctime} = await fs.stat(fullPath);
+          entry = [await fs.readFile(fullPath, 'utf8'), ctime.getTime()];
+        } catch (e) {
+          this.log.warn(
+            `Cannot read the crash report '${filePath}'. Skipping it. Original error: ${(e as Error).message}`,
+          );
+          continue;
+        }
+        this.broadcast(entry);
       }
     } finally {
       await fs.rimraf(tmpRoot);

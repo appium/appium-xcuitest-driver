@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {unlinkSync} from 'node:fs';
 import path from 'node:path';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
@@ -40,6 +41,37 @@ describe('IOSCrashLog', function () {
     assert.deepStrictEqual(messages, ['b crash']);
     assert.deepStrictEqual(await crashLog.getLogs(), []);
     assert.strictEqual(client.exportCrash.withArgs('a.ips').callCount, 1);
+  });
+
+  it('delivers each remaining Simulator report once if a file disappears during the poll', async function () {
+    const tmpRoot = await tempDir.openDir();
+    try {
+      sandbox.stub(process.env, 'HOME').value(tmpRoot);
+      const reportsRoot = path.join(tmpRoot, 'Library', 'Logs', 'DiagnosticReports');
+      await fs.mkdirp(reportsRoot);
+      const udid = 'C0FFEE00-0000-4000-8000-000000000000';
+      const crashLog = new IOSCrashLog({sim: {udid} as Simulator, log: logger.getLogger('IOSCrashLog test')});
+      await crashLog.startCapture();
+      const files = ['a.ips', 'b.ips', 'c.ips'].map((name) => path.join(reportsRoot, name));
+      for (const file of files) {
+        await fs.writeFile(file, `${path.basename(file)} ${udid}`, 'utf8');
+      }
+      // Fix the listing order for this poll only. All three files pass the UDID filter.
+      sandbox.stub(fs, 'glob').callThrough().onFirstCall().resolves(files);
+      const emitted: string[] = [];
+      crashLog.on('output', ({message}) => emitted.push(message));
+      crashLog.once('output', () => unlinkSync(files[1]));
+
+      const expected = [`a.ips ${udid}`, `c.ips ${udid}`];
+      assert.deepStrictEqual(
+        (await crashLog.getLogs()).map(({message}) => message),
+        expected,
+      );
+      assert.deepStrictEqual(await crashLog.getLogs(), []);
+      assert.deepStrictEqual(emitted, expected);
+    } finally {
+      await fs.rimraf(tmpRoot);
+    }
   });
 
   it('finds a new Simulator crash report listed before the last 20 known ones', async function () {
