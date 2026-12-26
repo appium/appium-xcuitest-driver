@@ -300,6 +300,23 @@ describe('app management commands', function () {
         assert.strictEqual(client.close.calledOnce, true);
       });
 
+      it('should request user and system apps together with Any', async function () {
+        useRealDevice();
+        const apps = {
+          'com.example.app': {CFBundleIdentifier: 'com.example.app'},
+          'com.apple.Preferences': {CFBundleIdentifier: 'com.apple.Preferences'},
+        };
+        client.listApplications.resolves(apps);
+
+        const result = await driver.mobileListApps('Any', ['CFBundleIdentifier']);
+
+        assert.deepStrictEqual(result, apps);
+        assert.deepStrictEqual(client.listApplications.args, [
+          [{applicationType: 'Any', returnAttributes: ['CFBundleIdentifier']}],
+        ]);
+        assert.strictEqual(client.close.calledOnce, true);
+      });
+
       it('should list user apps by default', async function () {
         useRealDevice();
         client.listApplications.resolves({});
