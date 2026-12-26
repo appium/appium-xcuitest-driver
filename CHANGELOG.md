@@ -1,3 +1,9 @@
+## [13.15.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.14.0...v13.15.0) (2026-12-26)
+
+### Features
+
+* support the disableSpindumps setting with WDA 17.7.0 ([#3216](https://github.com/appium/appium-xcuitest-driver/issues/3216)) ([3a1a068](https://github.com/appium/appium-xcuitest-driver/commit/3a1a068207d45734a02279773c60d5d5b552fb06))
+
 ## [13.14.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.13.2...v13.14.0) (2026-12-26)
 
 ### Features
