@@ -189,155 +189,6 @@ appium driver run xcuitest download-wda-sim -- --outdir=<outdir> --platform=<pla
     appium driver run xcuitest download-wda-sim -- --platform=tvos --outdir=/path/to/dir
     ```
 
-## `sign-wda`
-
-Signs or inspects a downloaded WebDriverAgent (WDA) app bundle using the
-[`resigner`](https://github.com/appium/resigner) tool. The tool must be available on your `PATH`.
-
-The script supports three modes of operation:
-
-1. Sign the app using provided `.cer` and `.key` files. This will automatically generate a temporary
- `.p12` file with an auto-generated password
-2. Sign the app using a provided `.p12` certificate file, along with its password specified in the
-  `P12_PASSWORD` environment variable
-3. Inspect the app's bundle/signing details without making any modifications
-
-For Mode 1, the `.cer` and `.key` files can be downloaded from the [Apple Developer portal](https://developer.apple.com/account/resources/certificates/list).
-
-In contrast, for Mode 2, the `.p12` certificate file can be extracted from the macOS Keychain. Find your
-certificate in _Keychain Access → My Certificates_ (it should be named _Apple Development: ..._),
-then right-click → _Export_ -> _Personal Information Exchange (.p12)_. You will be prompted to
-enter a password, which you should use as the value for the `P12_PASSWORD` environment variable.
-
-You can also manually generate the `.p12` file from `.cer` and `.key` files, though this approach
-still requires you to specify a password:
-
-```bash
-# Convert Apple-issued .cer to .pem
-openssl x509 -in certificate.cer -inform DER -out certificate.pem
-
-# Combine certificate and private key into a .p12
-openssl pkcs12 -export \
-  -in certificate.pem \
-  -inkey private.key \
-  -out sign.p12 \
-  -passout pass:mypassword
-```
-
-### Usage (Mode 1 - `.cer` and `.key` files)
-
-```
-appium driver run xcuitest sign-wda -- --wda-path=<path> --p12-cert=<path> --p12-key=<path>
-```
-
-#### Required Arguments
-
-|Argument|Description|Type|
-|--|--|--|
-|`--p12-cert`|Path to the `.cer` certificate file from Apple Developer portal|string|
-|`--p12-key`|Path to the `.key` private key file from Apple Developer portal|string|
-|`--wda-path`|Path to the `WebDriverAgentRunner-Runner.app` bundle to sign|string|
-
-#### Optional Arguments
-
-|<div style="width:8em">Argument</div>|Description|Type|
-|--|--|--|
-|`--profile-dir`|Directory containing provisioning profiles (`.mobileprovision` files). Default is auto-discovered from default locations `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and `~/Library/MobileDevice/Provisioning Profiles`.|string|
-|`--bundle-id`|Remap the default WebDriverAgent bundle IDs with the specified bundle ID. It is useful when your provisioning profile is tied to a specific bundle ID.|string|
-
-### Usage (Mode 2 - `.p12` file)
-
-```
-P12_PASSWORD=<password> appium driver run xcuitest sign-wda -- --wda-path=<path> --p12-file=<path>
-```
-
-#### Environment Variables
-
-|Variable|Description|
-|--|--|
-|`P12_PASSWORD`|Password for the `.p12` signing certificate file|
-
-#### Required Arguments
-
-|<Argument|Description|Type|
-|--|--|--|
-|`--p12-file`|Path to the `.p12` signing certificate file|string|
-|`--wda-path`|Path to the `WebDriverAgentRunner-Runner.app` bundle to sign|string|
-
-#### Optional Arguments
-
-|<div style="width:8em">Argument</div>|Description|Type|
-|--|--|--|
-|`--profile-dir`|Directory containing provisioning profiles (`.mobileprovision` files). Default is auto-discovered from default locations `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and `~/Library/MobileDevice/Provisioning Profiles`.|string|
-|`--bundle-id`|Remap the default WebDriverAgent bundle IDs with the specified bundle ID. It is useful when your provisioning profile is tied to a specific bundle ID.|string|
-
-### Usage (Mode 3 - inspect)
-
-```
-appium driver run xcuitest sign-wda -- --wda-path=<path> --inspect
-```
-
-#### Required Arguments
-
-|Argument|Description|Type|
-|--|--|--|
-|`--inspect`|Instruct the `resigner` tool to run `--inspect` only|boolean|
-|`--wda-path`|Path to the `WebDriverAgentRunner-Runner.app` bundle to sign|string|
-
-#### Optional Arguments
-
-|<div style="width:8em">Argument</div>|Description|Type|
-|--|--|--|
-|`--profile-dir`|Directory containing provisioning profiles (`.mobileprovision` files). Default is auto-discovered from default locations `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and `~/Library/MobileDevice/Provisioning Profiles`.|string|
-
-### Examples
-
-- Sign WDA with `.cer` and `.key` files:
-
-    ```
-    appium driver run xcuitest sign-wda -- \
-      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
-      --p12-cert=~/certificate.cer \
-      --p12-key=~/private.key
-    ```
-
-- Sign WDA with `.cer` and `.key` files and remap bundle ID:
-
-    ```
-    appium driver run xcuitest sign-wda -- \
-      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
-      --p12-cert=~/certificate.cer \
-      --p12-key=~/private.key \
-      --bundle-id=com.example.wda
-    ```
-
-- Sign WDA with specified provisioning profile directory (cert+key approach):
-
-    ```
-    appium driver run xcuitest sign-wda -- \
-      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
-      --p12-cert=~/certificate.cer \
-      --p12-key=~/private.key \
-      --profile-dir=/path/to/provisioning/profiles
-    ```
-
-- Sign WDA with `.p12` certificate file (requires `P12_PASSWORD`):
-
-    ```
-    P12_PASSWORD=mypassword appium driver run xcuitest sign-wda -- \
-      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
-      --p12-file=~/sign.p12 \
-      --bundle-id=com.example.wda
-    ```
-
-- Inspect a WDA app without signing:
-
-    ```
-    appium driver run xcuitest sign-wda -- \
-        --wda-path=./wda/WebDriverAgentRunner-Runner.app \
-        --inspect
-    ```
-
 ## `image-mounter`
 
 Mounts or unmounts a Developer Disk Image (DDI) on an iOS device to unlock additional development
@@ -487,6 +338,155 @@ sudo appium driver run xcuitest pair-appletv
 
     ```
     sudo appium driver run xcuitest pair-appletv -- --discovery-timeout-ms 30000
+    ```
+
+## `sign-wda`
+
+Signs or inspects a downloaded WebDriverAgent (WDA) app bundle using the
+[`resigner`](https://github.com/appium/resigner) tool. The tool must be available on your `PATH`.
+
+The script supports three modes of operation:
+
+1. Sign the app using provided `.cer` and `.key` files. This will automatically generate a temporary
+ `.p12` file with an auto-generated password
+2. Sign the app using a provided `.p12` certificate file, along with its password specified in the
+  `P12_PASSWORD` environment variable
+3. Inspect the app's bundle/signing details without making any modifications
+
+For Mode 1, the `.cer` and `.key` files can be downloaded from the [Apple Developer portal](https://developer.apple.com/account/resources/certificates/list).
+
+In contrast, for Mode 2, the `.p12` certificate file can be extracted from the macOS Keychain. Find your
+certificate in _Keychain Access → My Certificates_ (it should be named _Apple Development: ..._),
+then right-click → _Export_ -> _Personal Information Exchange (.p12)_. You will be prompted to
+enter a password, which you should use as the value for the `P12_PASSWORD` environment variable.
+
+You can also manually generate the `.p12` file from `.cer` and `.key` files, though this approach
+still requires you to specify a password:
+
+```bash
+# Convert Apple-issued .cer to .pem
+openssl x509 -in certificate.cer -inform DER -out certificate.pem
+
+# Combine certificate and private key into a .p12
+openssl pkcs12 -export \
+  -in certificate.pem \
+  -inkey private.key \
+  -out sign.p12 \
+  -passout pass:mypassword
+```
+
+### Usage (Mode 1 - `.cer` and `.key` files)
+
+```
+appium driver run xcuitest sign-wda -- --wda-path=<path> --p12-cert=<path> --p12-key=<path>
+```
+
+#### Required Arguments
+
+|Argument|Description|Type|
+|--|--|--|
+|`--p12-cert`|Path to the `.cer` certificate file from Apple Developer portal|string|
+|`--p12-key`|Path to the `.key` private key file from Apple Developer portal|string|
+|`--wda-path`|Path to the `WebDriverAgentRunner-Runner.app` bundle to sign|string|
+
+#### Optional Arguments
+
+|<div style="width:8em">Argument</div>|Description|Type|
+|--|--|--|
+|`--profile-dir`|Directory containing provisioning profiles (`.mobileprovision` files). Default is auto-discovered from default locations `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and `~/Library/MobileDevice/Provisioning Profiles`.|string|
+|`--bundle-id`|Remap the default WebDriverAgent bundle IDs with the specified bundle ID. It is useful when your provisioning profile is tied to a specific bundle ID.|string|
+
+### Usage (Mode 2 - `.p12` file)
+
+```
+P12_PASSWORD=<password> appium driver run xcuitest sign-wda -- --wda-path=<path> --p12-file=<path>
+```
+
+#### Environment Variables
+
+|Variable|Description|
+|--|--|
+|`P12_PASSWORD`|Password for the `.p12` signing certificate file|
+
+#### Required Arguments
+
+|<Argument|Description|Type|
+|--|--|--|
+|`--p12-file`|Path to the `.p12` signing certificate file|string|
+|`--wda-path`|Path to the `WebDriverAgentRunner-Runner.app` bundle to sign|string|
+
+#### Optional Arguments
+
+|<div style="width:8em">Argument</div>|Description|Type|
+|--|--|--|
+|`--profile-dir`|Directory containing provisioning profiles (`.mobileprovision` files). Default is auto-discovered from default locations `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and `~/Library/MobileDevice/Provisioning Profiles`.|string|
+|`--bundle-id`|Remap the default WebDriverAgent bundle IDs with the specified bundle ID. It is useful when your provisioning profile is tied to a specific bundle ID.|string|
+
+### Usage (Mode 3 - inspect)
+
+```
+appium driver run xcuitest sign-wda -- --wda-path=<path> --inspect
+```
+
+#### Required Arguments
+
+|Argument|Description|Type|
+|--|--|--|
+|`--inspect`|Instruct the `resigner` tool to run `--inspect` only|boolean|
+|`--wda-path`|Path to the `WebDriverAgentRunner-Runner.app` bundle to sign|string|
+
+#### Optional Arguments
+
+|<div style="width:8em">Argument</div>|Description|Type|
+|--|--|--|
+|`--profile-dir`|Directory containing provisioning profiles (`.mobileprovision` files). Default is auto-discovered from default locations `~/Library/Developer/Xcode/UserData/Provisioning Profiles` and `~/Library/MobileDevice/Provisioning Profiles`.|string|
+
+### Examples
+
+- Sign WDA with `.cer` and `.key` files:
+
+    ```
+    appium driver run xcuitest sign-wda -- \
+      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
+      --p12-cert=~/certificate.cer \
+      --p12-key=~/private.key
+    ```
+
+- Sign WDA with `.cer` and `.key` files and remap bundle ID:
+
+    ```
+    appium driver run xcuitest sign-wda -- \
+      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
+      --p12-cert=~/certificate.cer \
+      --p12-key=~/private.key \
+      --bundle-id=com.example.wda
+    ```
+
+- Sign WDA with specified provisioning profile directory (cert+key approach):
+
+    ```
+    appium driver run xcuitest sign-wda -- \
+      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
+      --p12-cert=~/certificate.cer \
+      --p12-key=~/private.key \
+      --profile-dir=/path/to/provisioning/profiles
+    ```
+
+- Sign WDA with `.p12` certificate file (requires `P12_PASSWORD`):
+
+    ```
+    P12_PASSWORD=mypassword appium driver run xcuitest sign-wda -- \
+      --wda-path=./wda/WebDriverAgentRunner-Runner.app \
+      --p12-file=~/sign.p12 \
+      --bundle-id=com.example.wda
+    ```
+
+- Inspect a WDA app without signing:
+
+    ```
+    appium driver run xcuitest sign-wda -- \
+        --wda-path=./wda/WebDriverAgentRunner-Runner.app \
+        --inspect
     ```
 
 ## `tunnel-creation`
