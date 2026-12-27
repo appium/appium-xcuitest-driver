@@ -4,16 +4,6 @@ title: Element Attributes
 
 The XCUITest driver supports various native and custom element attributes.
 
-## `accessible`
-
-> Example: `false`
-
-Whether the element is accessible. Based on the element's [`isAccessibilityElement`](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/isaccessibilityelement)
-value, with additional post-processing.
-
-The [`nativeAccessibilityElement`](#nativeaccessibilityelement) attribute can also be used to
-retrieve the raw `isAccessibilityElement` value without the extra processing.
-
 ## `accessibilityContainer`
 
 > Example: `false`
@@ -26,6 +16,16 @@ This attribute is not included in the default page source, but it can be retriev
 [the standard Get Element Attribute endpoint](https://appium.io/docs/en/latest/reference/api/webdriver/#getattribute).
 It also cannot be used in element lookups using [XPath](./locator-strategies.md#xpath), but can be
 used in [predicate strings](./locator-strategies.md#predicate-string) or [class chains](./locator-strategies.md#class-chain).
+
+## `accessible`
+
+> Example: `false`
+
+Whether the element is accessible. Based on the element's [`isAccessibilityElement`](https://developer.apple.com/documentation/objectivec/nsobject-swift.class/isaccessibilityelement)
+value, with additional post-processing.
+
+The [`nativeAccessibilityElement`](#nativeaccessibilityelement) attribute can also be used to
+retrieve the raw `isAccessibilityElement` value without the extra processing.
 
 ## `customActions`
 
