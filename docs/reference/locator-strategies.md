@@ -97,8 +97,9 @@ This strategy is not natively supported by XCTest, and relies on the XML tree ge
 XCUITest driver's page source API. As a result, such locators can be much slower compared to all
 other ones - sometimes up to 10x slower.
 
-Only XPath 1.0 is supported, though with support for several [XPath 2.0-style extension functions](./xpath-extensions.md)
-(`matches`, `ends-with`, `lower-case`, `upper-case`, `replace`, `tokenize`, `string-join`).
+Only XPath 1.0 is supported, however, several [XPath 2.0-style extension functions](./xpath-extensions.md)
+are also available: `lower-case`, `upper-case`, `ends-with`, `matches`, `replace`, `tokenize`, plus
+the custom `string-join` function.
 
 !!! warning "Legacy Class Names Deprecated"
 
