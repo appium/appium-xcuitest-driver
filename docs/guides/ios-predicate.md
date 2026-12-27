@@ -37,8 +37,8 @@ Here are a few simple examples with their equivalent XPaths:
 
 ### Supported Element Attributes
 
-Most available [element attributes](../reference/element-attributes.md) are supported in for
-element lookups, except for the following:
+Most available [element attributes](../reference/element-attributes.md) are supported in element
+lookups, except for the following:
 
 |Attribute|Suggested substitute|
 |---|---|
