@@ -146,7 +146,7 @@ function movePointer(position: any, item: any): any {
     return position;
   }
   return position && item.origin === 'pointer'
-    ? {...item, origin: position.origin, x: position.x + item.x, y: position.y + item.y}
+    ? {...item, origin: position.origin, x: (position.x ?? 0) + item.x, y: (position.y ?? 0) + item.y}
     : item;
 }
 

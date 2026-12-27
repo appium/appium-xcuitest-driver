@@ -516,6 +516,15 @@ describe('performActions', function () {
       assert.deepStrictEqual(requests[2], [[{...move, x: 6, origin: 'viewport'}]]);
     });
 
+    it('keeps the position of the pointer on an element', async function () {
+      const origin = {ELEMENT: 'native-element-id'};
+      const touch = [{type: 'pointerMove', origin}, ...tap(1).slice(1)];
+      const move = {type: 'pointerMove', x: 5, y: 7, origin: 'pointer'};
+      const requests = await perform([...touch, pause(), pause(), move], [pause(), pause(), pause(), ...press('a')]);
+
+      assert.deepStrictEqual(requests[2], [[{...move, origin}]]);
+    });
+
     it('waits for a pause between a touch and text', async function () {
       const started = Date.now();
       await perform([...tap(1), pause(200), pause(), pause()], [pause(), pause(), pause(), pause(), ...press('a')]);
