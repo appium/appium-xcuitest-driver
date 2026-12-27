@@ -7,22 +7,10 @@ import {parseArgs} from 'node:util';
 
 import {parseShard, planShards} from './shards.mjs';
 
-// The functional suite drives real iOS Simulators/devices over Appium/WDA, which is known to
-// intermittently stall on CI (e.g. a wedged simulator never responding to a command). Giving every
-// individual test a hard timeout turns such a stall into a single failed test instead of the whole
-// suite hanging until the job-level timeout kills it. On CI, a test hitting that timeout is not a
-// genuine assertion/code bug, so on its own it must not fail the job - only a real thrown error or
-// failed assertion should. Locally there's no flaky-simulator infra to shield against, so a timeout
-// there is treated as a real failure like any other. This runner replicates `--test-force-exit
-// --test-concurrency=1 --test-timeout=<TEST_TIMEOUT_MS>` via run()'s options, then inspects each
-// test:fail event's `failureType` to tell the two cases apart before deciding the process exit code.
-//
-// run()'s `files` option only accepts literal file paths, not glob patterns (unlike the `node --test`
-// CLI), so the glob pattern passed on the command line is resolved to a file list first.
+// A wedged simulator must not hang the entire CI job. Bound each test and stop the shard
+// after repeated stalls, but still report the failed run.
 const TEST_TIMEOUT_MS = 5 * 60 * 1000;
 const IS_CI = Boolean(process.env.CI);
-// Repeated CI timeouts mean the simulator is wedged: every following test would burn another
-// full TEST_TIMEOUT_MS, so give up on the shard instead of idling until the job-level timeout.
 const MAX_CI_TIMEOUTS = 3;
 
 /**
@@ -130,39 +118,20 @@ if (positionals.length === 0) {
       signal: abortController.signal,
     });
 
-    let hasRealFailure = false;
     let ciTimeouts = 0;
-    stream.on('test:fail', (data) => {
-      // Suite/describe nodes also emit their own test:fail (failureType 'subtestsFailed') whenever
-      // any child test fails, purely as an aggregate of already-reported child failures. Only
-      // classify leaf test failures - otherwise a suite's 'subtestsFailed' wrapper around a mere
-      // timeout would itself get misclassified as a real failure.
-      if (data.details?.type !== 'test') {
+    stream.on('test:fail', ({details, todo}) => {
+      if (todo) {
         return;
       }
-      // `failureType` is set by node:test at runtime but isn't part of @types/node's `Error` type.
-      const failureType = /** @type {any} */ (data.details?.error)?.failureType;
-      // A test that itself stalled gets 'testTimeoutFailure'. A test that never even got to run
-      // because an ancestor (e.g. a `before` hook) stalled and blew the parent's own timeout budget
-      // gets 'cancelledByParent' instead - it is just as much a timeout artifact, not a real failure.
-      // 'testAborted' is what the tests still pending are reported as once the shard is given up on.
-      const abortedByUs = failureType === 'testAborted' && abortController.signal.aborted;
-      if (IS_CI && (failureType === 'testTimeoutFailure' || failureType === 'cancelledByParent' || abortedByUs)) {
-        console.error(`::warning::Ignoring CI timeout/cancellation in "${data.name}" - not counted as a suite failure`);
-        if (failureType === 'testTimeoutFailure' && ++ciTimeouts === MAX_CI_TIMEOUTS) {
-          console.error(
-            `::warning::${MAX_CI_TIMEOUTS} tests timed out, the CI simulator is likely wedged - skipping the rest of the shard`,
-          );
-          abortController.abort();
-        }
-      } else {
-        hasRealFailure = true;
+      // A failed suite hook can cancel every test or fail after all tests have passed.
+      process.exitCode = 1;
+      const failureType = /** @type {any} */ (details?.error)?.failureType;
+      if (IS_CI && failureType === 'testTimeoutFailure' && ++ciTimeouts === MAX_CI_TIMEOUTS) {
+        console.error(`::error::${MAX_CI_TIMEOUTS} tests timed out, stopping the rest of the shard`);
+        abortController.abort();
       }
     });
 
     stream.compose(spec).pipe(process.stdout);
-    stream.on('end', () => {
-      process.exitCode = hasRealFailure ? 1 : 0;
-    });
   }
 }
