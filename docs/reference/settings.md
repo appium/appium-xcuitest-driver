@@ -625,5 +625,9 @@ The screenshoting logic in web context. The following values are supported:
 
 - `native` - screenshots are taken using WDA and capture the full device screen (including status
   bars)
-- `page` - screenshots try to include the entire active web page
+- `full-page` - screenshots include the whole top-level web page, even if a frame is selected. The
+  page is scrolled to its top for the capture and then back. Content of inner scroll containers stays
+  clipped, and content which is only loaded on scroll is not triggered. Not supported while a
+  [`mobile: startAutomationSession`](./execute-methods.md#mobile-startautomationsession) is active
+- `page` - screenshots include a viewport-sized area at the top of the web page
 - `viewport` - screenshots only include the visible viewport

@@ -414,6 +414,10 @@ export class AtomsBackend implements WebExecutionBackend {
     return await this.driver.remote.captureScreenshot(coordinateSystem ? {coordinateSystem} : undefined);
   }
 
+  async fullPageScreenshot(): Promise<string> {
+    return await this.driver.remote.captureScreenshot({fullPage: true});
+  }
+
   async performActions(actions: ActionSequence[]): Promise<void> {
     // atoms have no actions implementation of their own, but WDA can still drive real touch
     // input against on-screen web content. Web element origins are resolved to native
