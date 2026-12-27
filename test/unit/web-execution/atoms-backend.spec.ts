@@ -544,10 +544,9 @@ describe('AtomsBackend', function () {
     // element's already-resolved coordinates would no longer point at it
     executeAtomStub
       .withArgs('execute_script')
-      .onFirstCall()
-      .resolves({x: 10, y: 10})
-      .onSecondCall()
-      .resolves({x: 300, y: 300});
+      .callsFake(async (_name: string, [, [element]]: any[]) =>
+        JSON.stringify(element).includes(':wdc:1') ? {x: 10, y: 10} : {x: 300, y: 300},
+      );
     const actions = [
       {
         type: 'pointer',
@@ -594,6 +593,38 @@ describe('AtomsBackend', function () {
 
       if (expectedY === null) {
         await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
+        return;
+      }
+      await backend.performActions(actions);
+      assert.strictEqual((proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions[0].y, expectedY);
+    });
+  }
+
+  for (const [title, laterReads, expectedY] of [
+    ['does not touch if the keyboard covers the origin while its coordinates are translated', [null], null],
+    ['touches the new place if the origin moves while its coordinates are translated', [{x: 100, y: 200}], 200],
+    ['touches the newest place of an origin that never stops moving', [440, 430, 420].map((y) => ({x: 100, y})), 420],
+  ] as const) {
+    it(`performActions ${title}`, async function () {
+      const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      seedIdentityCalibration();
+      const reads = [{x: 100, y: 450}, ...laterReads];
+      executeAtomStub.withArgs('execute_script').callsFake(async () => (reads.length > 1 ? reads.shift() : reads[0]));
+      const actions = [
+        {
+          type: 'pointer',
+          id: 'finger1',
+          actions: [
+            {type: 'pointerMove', duration: 250, origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
+            {type: 'pointerDown', button: 0},
+            {type: 'pointerUp', button: 0},
+          ],
+        },
+      ] as any;
+
+      if (expectedY === null) {
+        await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
+        assert.strictEqual(proxyStub.withArgs('/actions').called, false);
         return;
       }
       await backend.performActions(actions);

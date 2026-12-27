@@ -60,6 +60,7 @@ export interface AtomsDriver {
 
 const CLOSE_WINDOW_TIMEOUT_MS = 5000;
 const CLOSE_WINDOW_INTERVAL_MS = 100;
+const MAX_ORIGIN_MEASURE_ATTEMPTS = 3;
 
 // WebKit's wording for a cross-origin frame access failure.
 const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame with origin/i;
@@ -87,7 +88,7 @@ const IN_VIEW_CENTER_POINT_SCRIPT = `
   if (x0 >= x1 || y0 >= y1) {
     return null;
   }
-  return {x: (x0 + x1) / 2, y: (y0 + y1) / 2};
+  return {x: (x0 + x1) / 2, y: (y0 + y1) / 2, left: left, top: top, right: right, bottom: bottom};
 `;
 
 /**
@@ -498,6 +499,9 @@ export class AtomsBackend implements WebExecutionBackend {
    * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
    * native screen coordinates via `translateWebCoords`'s calibrated transform.
    *
+   * Measures again after the translation, because a calibration takes time and the keyboard can
+   * move the page or cover the element meanwhile.
+   *
    * @see {@linkcode resolveWebElementActionOrigins}
    * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
    */
@@ -507,15 +511,38 @@ export class AtomsBackend implements WebExecutionBackend {
     offsetY: number,
   ): Promise<Position> {
     const atomsElement = this.driver.getAtomsElement(origin);
+    const translate = async ({x, y}: Position) => await this.driver.translateWebCoords(x + offsetX, y + offsetY);
+    let center = await this.measureInViewCenter(atomsElement);
+    for (let attempt = 1; attempt <= MAX_ORIGIN_MEASURE_ATTEMPTS; attempt++) {
+      const position = await translate(center);
+      const newCenter = await this.measureInViewCenter(atomsElement);
+      if (isSameInViewCenter(center, newCenter)) {
+        return position;
+      }
+      this.driver.log.debug(`The origin moved while its coordinates were translated (attempt ${attempt})`);
+      center = newCenter;
+    }
+    return await translate(center);
+  }
+
+  private async measureInViewCenter(atomsElement: AtomsElement): Promise<InViewCenter> {
     const center = (await this.driver.executeAtom('execute_script', [
       IN_VIEW_CENTER_POINT_SCRIPT,
       [atomsElement],
-    ])) as Position | null;
+    ])) as InViewCenter | null;
     if (!center) {
       throw new errors.MoveTargetOutOfBoundsError(
         'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
       );
     }
-    return await this.driver.translateWebCoords(center.x + offsetX, center.y + offsetY);
+    return center;
   }
+}
+
+/** Result of {@linkcode IN_VIEW_CENTER_POINT_SCRIPT}: the point and the edges of the visible area. */
+type InViewCenter = Position & Record<'left' | 'top' | 'right' | 'bottom', number>;
+
+/** Safari reports sub-pixel jitter, which does not affect taps. */
+function isSameInViewCenter(a: InViewCenter, b: InViewCenter): boolean {
+  return (Object.keys(a) as (keyof InViewCenter)[]).every((key) => Math.abs(a[key] - b[key]) < 1);
 }
