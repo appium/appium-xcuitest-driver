@@ -1,3 +1,9 @@
+## [13.16.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.15.0...v13.16.0) (2026-12-27)
+
+### Features
+
+* add the full-page value to the webScreenshotMode setting ([#3221](https://github.com/appium/appium-xcuitest-driver/issues/3221)) ([1d0f4b7](https://github.com/appium/appium-xcuitest-driver/commit/1d0f4b76a57e4673cf7f542ebc3e2f0c37c85e05))
+
 ## [13.15.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.14.0...v13.15.0) (2026-12-26)
 
 ### Features
