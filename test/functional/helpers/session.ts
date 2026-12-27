@@ -1,6 +1,8 @@
 import type {Capabilities} from '@wdio/types';
 import type {Browser} from 'webdriverio';
 
+import {IS_CI} from './ci.js';
+
 export const HOST = process.env.APPIUM_TEST_SERVER_HOST || '127.0.0.1';
 export const PORT = parseInt(String(process.env.APPIUM_TEST_SERVER_PORT), 10) || 4567;
 // A modest margin above the server-side wdaLaunchTimeout/wdaConnectionTimeout/
@@ -49,7 +51,27 @@ export async function initSession(
   caps: SessionCapabilities,
   remoteOpts: RemoteSessionOptions = {},
 ): Promise<TestSessionDriver> {
-  driver = await createRemoteSession(caps, remoteOpts);
+  const opts = 'alwaysMatch' in caps ? caps.alwaysMatch : undefined;
+  // Preinstalled WDA gets a single launch attempt from Appium. Split the existing CI budget
+  // so a failed launch can be retried before the tests start.
+  const launchBudget = IS_CI && opts?.['appium:usePreinstalledWDA'] ? opts['appium:wdaLaunchTimeout'] : undefined;
+  if (launchBudget) {
+    caps = {...caps, alwaysMatch: {...opts, 'appium:wdaLaunchTimeout': launchBudget / 2}};
+  }
+  try {
+    driver = await createRemoteSession(caps, remoteOpts);
+  } catch (err) {
+    // Wait for an explicit launch failure. On a transport timeout the first POST may still be running.
+    if (
+      !launchBudget ||
+      !(err instanceof Error) ||
+      !err.message.includes('Failed to start the preinstalled WebDriverAgent in ')
+    ) {
+      throw err;
+    }
+    process.stderr.write('::warning::Preinstalled WebDriverAgent did not start. Retrying the launch once.\n');
+    driver = await createRemoteSession(caps, remoteOpts);
+  }
   driver.name = undefined;
   driver.errored = false;
   return driver;
