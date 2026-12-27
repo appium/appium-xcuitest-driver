@@ -47,13 +47,15 @@ export async function createRemoteSession(
   });
 }
 
+/**
+ * On CI with preinstalled WDA, split wdaLaunchTimeout across two attempts.
+ * Retry once only if the server confirms the first launch failed.
+ */
 export async function initSession(
   caps: SessionCapabilities,
   remoteOpts: RemoteSessionOptions = {},
 ): Promise<TestSessionDriver> {
   const opts = 'alwaysMatch' in caps ? caps.alwaysMatch : undefined;
-  // Preinstalled WDA gets a single launch attempt from Appium. Split the existing CI budget
-  // so a failed launch can be retried before the tests start.
   const launchBudget = IS_CI && opts?.['appium:usePreinstalledWDA'] ? opts['appium:wdaLaunchTimeout'] : undefined;
   if (launchBudget) {
     caps = {...caps, alwaysMatch: {...opts, 'appium:wdaLaunchTimeout': launchBudget / 2}};

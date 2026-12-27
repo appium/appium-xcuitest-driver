@@ -10,7 +10,7 @@ const runner = path.resolve('scripts/ci/run-e2e-tests.mjs');
 async function runOnCI(body: string) {
   const dir = await mkdtemp(path.join(tmpdir(), 'e2e-runner-'));
   try {
-    const source = `import {after, before, describe, it} from 'node:test';\n${body}`;
+    const source = `import {after, before, beforeEach, describe, it} from 'node:test';\n${body}`;
     await writeFile(path.join(dir, 'test.mjs'), source);
     const result = spawnSync(process.execPath, [runner, 'test.mjs'], {
       cwd: dir,
@@ -55,5 +55,28 @@ describe('scripts/ci/run-e2e-tests', function () {
     `);
     assert.match(stdout, /next/);
     assert.equal(status, 1);
+  });
+
+  it('counts timed out hooks once, ignoring their cancelled children and ordinary failures', async function () {
+    const {status, stdout, stderr} = await runOnCI(`
+      const stall = () => new Promise(resolve => setTimeout(resolve, 500));
+      describe('setup', () => {
+        before(stall, {timeout: 20});
+        for (let i = 0; i < 3; i++) it('cancelled ' + i, () => {});
+      });
+      describe('broken', () => {
+        before(() => { throw new Error('test timed out after 20ms'); });
+        it('cancelled too', () => {});
+      });
+      describe('per test', () => {
+        beforeEach(stall, {timeout: 20});
+        it('blocked', () => {});
+      });
+      it('still runs', () => {});
+      it('third timeout', {timeout: 20}, stall);
+    `);
+    assert.equal(status, 1);
+    assert.match(stdout, /still runs/);
+    assert.match(stderr, /stopping the rest of the shard/);
   });
 });

@@ -7,10 +7,10 @@ import {parseArgs} from 'node:util';
 
 import {parseShard, planShards} from './shards.mjs';
 
-// A wedged simulator must not hang the entire CI job. Bound each test and stop the shard
-// after repeated stalls, but still report the failed run.
-const TEST_TIMEOUT_MS = 5 * 60 * 1000;
 const IS_CI = Boolean(process.env.CI);
+// With preinstalled WDA, initSession can issue two five-minute session requests.
+// Leave a minute for app preparation in the same hook or test.
+const TEST_TIMEOUT_MS = (IS_CI && process.env.PREBUILT_WDA_PATH ? 11 : 5) * 60 * 1000;
 const MAX_CI_TIMEOUTS = 3;
 
 /**
@@ -125,9 +125,16 @@ if (positionals.length === 0) {
       }
       // A failed suite hook can cancel every test or fail after all tests have passed.
       process.exitCode = 1;
-      const failureType = /** @type {any} */ (details?.error)?.failureType;
-      if (IS_CI && failureType === 'testTimeoutFailure' && ++ciTimeouts === MAX_CI_TIMEOUTS) {
-        console.error(`::error::${MAX_CI_TIMEOUTS} tests timed out, stopping the rest of the shard`);
+      // Node reports a hook timeout as hookFailed with a string cause. Its cancelled children
+      // are separate failures, but only the hook itself counts towards the limit.
+      const error = /** @type {any} */ (details?.error);
+      const timedOut =
+        error?.failureType === 'testTimeoutFailure' ||
+        (error?.failureType === 'hookFailed' &&
+          typeof error.cause === 'string' &&
+          /^test timed out after \d+ms$/.test(error.cause));
+      if (IS_CI && timedOut && ++ciTimeouts === MAX_CI_TIMEOUTS) {
+        console.error(`::error::${MAX_CI_TIMEOUTS} tests or hooks timed out, stopping the rest of the shard`);
         abortController.abort();
       }
     });

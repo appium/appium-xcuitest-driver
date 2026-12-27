@@ -33,7 +33,6 @@ runs:
       shell: bash
     # A cold SDK lookup can exceed the driver's 15s timeout while the simulator is busy booting.
     - name: Warm up the iOS SDK lookup
-      if: inputs.platform == 'iOS'
       run: xcrun --sdk iphonesimulator --show-sdk-version
       shell: bash
     - name: Start Simulator UI
