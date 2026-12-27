@@ -475,6 +475,62 @@ describe('performActions', function () {
     );
   });
 
+  describe('with touches and keys', function () {
+    const pause = (duration = 0) => ({type: 'pause', duration});
+    const tap = (x: number) => [
+      {type: 'pointerMove', duration: 0, x, y: 0, origin: 'viewport'},
+      {type: 'pointerDown', button: 0},
+      {type: 'pointerUp', button: 0},
+    ];
+    const press = (value: string) => [
+      {type: 'keyDown', value},
+      {type: 'keyUp', value},
+    ];
+
+    async function perform(pointer: any[], key: any[]): Promise<any[][]> {
+      sandbox.stub(driver, 'isWebContext').returns(false);
+      const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      await driver.performActions([
+        {type: 'pointer', id: 'mouse', actions: pointer},
+        {type: 'key', id: 'key', actions: key},
+      ] as any);
+      return proxyStub.args.map(([, , body]: any[]) => body.actions.map(({actions}: any) => actions));
+    }
+
+    it('sends a touch before the text that follows it', async function () {
+      const requests = await perform([...tap(1), pause(), pause()], [pause(), pause(), pause(), ...press('a')]);
+
+      assert.deepStrictEqual(requests, [[tap(1)], [press('a')]]);
+    });
+
+    it('sends text before the touch that follows it', async function () {
+      const requests = await perform([pause(), pause(), ...tap(1)], [...press('a'), pause(), pause(), pause()]);
+
+      assert.deepStrictEqual(requests, [[press('a')], [tap(1)]]);
+    });
+
+    it('keeps the position of the pointer', async function () {
+      const move = {type: 'pointerMove', duration: 0, x: 5, y: 7, origin: 'pointer'};
+      const requests = await perform([...tap(1), pause(), pause(), move], [pause(), pause(), pause(), ...press('a')]);
+
+      assert.deepStrictEqual(requests[2], [[{...move, x: 6, origin: 'viewport'}]]);
+    });
+
+    it('waits for a pause between a touch and text', async function () {
+      const started = Date.now();
+      await perform([...tap(1), pause(200), pause(), pause()], [pause(), pause(), pause(), pause(), ...press('a')]);
+
+      assert.ok(Date.now() - started >= 190);
+    });
+
+    it('sends a touch with a held key as one request', async function () {
+      const [down, up] = press('\uE008');
+      const requests = await perform([pause(), ...tap(1), pause()], [down, pause(), pause(), pause(), up]);
+
+      assert.deepStrictEqual(requests, [[tap(1), [down, up]]]);
+    });
+  });
+
   it('rejects an action sequence that references a web element when proxying to WDA', async function () {
     sandbox.stub(driver, 'isWebContext').returns(false);
     sandbox.stub(driver, 'proxyCommand');
