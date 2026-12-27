@@ -658,6 +658,288 @@ describe('AtomsBackend', function () {
     assert.strictEqual(secondTouch.actions[0].y, 200);
   });
 
+  describe('performActions with a tap on a text field and keys', function () {
+    let page: any;
+    let firstField: any;
+    let field: any;
+    let sent: string[];
+    let onTap: () => void;
+    let clock: sinon.SinonFakeTimers;
+
+    function createElement(properties: object = {}): any {
+      const listeners = new Set<() => void>();
+      const element = {
+        isConnected: true,
+        matches: () => true,
+        getBoundingClientRect: () => ({left: 20, top: 100, width: 300, height: 40}),
+        getRootNode: () => page.document,
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+        focus: () => {
+          page.document.activeElement = element;
+          listeners.forEach((listener) => listener());
+        },
+        listeners,
+        ...properties,
+      };
+      return element;
+    }
+
+    function createWindow(): any {
+      return {
+        scrollX: 0,
+        scrollY: 0,
+        visualViewport: {pageLeft: 0, pageTop: 0, width: 400, height: 800},
+      };
+    }
+
+    async function perform(target: any, {offsetX = 0, press = [] as any[], isTextLast = true} = {}): Promise<void> {
+      executeAtomStub.withArgs('execute_script').callsFake(async (_name: string, [script, args]: any[]) => {
+        sent.push('script');
+        const values = args.map((arg: any) => (typeof arg === 'object' ? target : arg));
+        return runInNewContext(`(function () {${script}}).apply(null, values)`, {...page, values, Math});
+      });
+      const tap = [
+        {type: 'pointerMove', duration: 250, origin: {ELEMENT: ':wdc:1'}, x: offsetX, y: 0},
+        {type: 'pointerDown', button: 0},
+        ...press,
+        {type: 'pointerUp', button: 0},
+      ];
+      const pauses = tap.map(() => ({type: 'pause', duration: 0}));
+      const text = [
+        {type: 'keyDown', value: 'x'},
+        {type: 'keyUp', value: 'x'},
+      ];
+      const result = backend.performActions([
+        {type: 'pointer', id: 'mouse', actions: isTextLast ? tap : [{type: 'pause', duration: 0}, ...pauses, ...tap]},
+        {type: 'key', id: 'key', actions: isTextLast ? [...pauses, ...text] : text},
+      ] as any);
+      await Promise.all([result, clock.tickAsync(5000)]);
+    }
+
+    beforeEach(function () {
+      page = {window: createWindow(), document: {body: {}, documentElement: {}}};
+      firstField = createElement({readOnly: false});
+      field = createElement({readOnly: false});
+      firstField.focus();
+      sent = [];
+      onTap = () => {};
+      sandbox
+        .stub(driver, 'proxyCommand')
+        .withArgs('/actions')
+        .callsFake(async (_url: string, _method: string, body: any) => {
+          sent.push(body.actions[0].type);
+          if (body.actions[0].type === 'pointer') {
+            onTap();
+          }
+        });
+      seedIdentityCalibration();
+      clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance']});
+    });
+
+    const inEditor = () => {
+      const editor = createElement({isContentEditable: true});
+      return {editor, paragraph: createElement({isContentEditable: true, parentElement: editor})};
+    };
+
+    it('does not send the keys if the first field keeps the focus', async function () {
+      await assert.rejects(perform(field), errors.ElementClickInterceptedError);
+      assert.strictEqual(sent.includes('key'), false);
+      assert.strictEqual(field.listeners.size, 0);
+      assert.deepStrictEqual(page.window, createWindow());
+    });
+
+    it('does not send the keys if a third field gets the focus', async function () {
+      onTap = () => createElement().focus();
+      await assert.rejects(perform(field), errors.ElementClickInterceptedError);
+      assert.strictEqual(sent.includes('key'), false);
+    });
+
+    it('does not send the keys if the field of a label does not get the focus', async function () {
+      await assert.rejects(perform(createElement({control: field})), errors.ElementClickInterceptedError);
+      assert.strictEqual(sent.includes('key'), false);
+    });
+
+    it('does not send the keys if the editor of a paragraph does not get the focus', async function () {
+      await assert.rejects(perform(inEditor().paragraph), errors.ElementClickInterceptedError);
+      assert.strictEqual(sent.includes('key'), false);
+    });
+
+    for (const [title, prepare] of [
+      [
+        'the field gets the focus late',
+        () => {
+          onTap = () => setTimeout(field.focus, 700);
+        },
+      ],
+      [
+        'the page moves the focus from the field to another one',
+        () => {
+          onTap = () => {
+            field.focus();
+            firstField.focus();
+          };
+        },
+      ],
+      [
+        'the page replaces the field',
+        () => {
+          onTap = () => {
+            field.isConnected = false;
+          };
+        },
+      ],
+      [
+        'the tap opens another page',
+        () => {
+          onTap = () => {
+            page.window = createWindow();
+            field.listeners.clear();
+          };
+        },
+      ],
+      [
+        'the field of a label gets the focus',
+        () => {
+          onTap = field.focus;
+          return createElement({control: field});
+        },
+      ],
+      [
+        'the field is in a shadow root',
+        () => {
+          const root = {activeElement: null as any};
+          const inner = createElement({readOnly: false, getRootNode: () => root, addEventListener: () => {}});
+          onTap = () => {
+            root.activeElement = inner;
+          };
+          return inner;
+        },
+      ],
+      [
+        'the editor of a paragraph gets the focus',
+        () => {
+          const {editor, paragraph} = inEditor();
+          onTap = editor.focus;
+          return paragraph;
+        },
+      ],
+      [
+        'a text field in an editor gets the focus',
+        () => {
+          field.isContentEditable = true;
+          field.parentElement = inEditor().editor;
+          onTap = field.focus;
+        },
+      ],
+    ] as [string, () => any][]) {
+      it(`sends the keys if ${title}`, async function () {
+        await perform(prepare() ?? field);
+        assert.strictEqual(sent.at(-1), 'key');
+        assert.strictEqual(field.listeners.size, 0);
+        assert.deepStrictEqual(page.window, createWindow());
+      });
+    }
+
+    for (const [title, prepare, options] of [
+      ['a button', () => createElement({matches: () => false})],
+      [
+        'an editable body',
+        () =>
+          createElement({
+            isContentEditable: true,
+            parentElement: Object.assign(page.document.body, createElement({isContentEditable: true})),
+          }),
+      ],
+      ['a point beside the field', () => field, {offsetX: 200}],
+      ['a field that is pressed for a long time', () => field, {press: [{type: 'pause', duration: 800}]}],
+      ['a field where a drag ends', () => field, {press: [{type: 'pointerMove', duration: 100, x: 9, y: 9}]}],
+    ] as [string, () => any, object?][]) {
+      it(`sends the keys without a look at the page after a tap on ${title}`, async function () {
+        await perform(prepare(), options);
+        assert.deepStrictEqual(sent.slice(-2), ['pointer', 'key']);
+      });
+    }
+
+    it('sends the text of the first field only if the second field does not get the focus', async function () {
+      executeAtomStub.withArgs('execute_script').callsFake(async (_name: string, [script, args]: any[]) => {
+        const values = args.map((arg: any) => {
+          if (typeof arg !== 'object') {
+            return arg;
+          }
+          return JSON.stringify(arg).includes(':wdc:1') ? firstField : field;
+        });
+        return runInNewContext(`(function () {${script}}).apply(null, values)`, {...page, values, Math});
+      });
+      page.document.activeElement = page.document.body;
+      onTap = firstField.focus;
+      const pauses = (count: number) => Array.from({length: count}, () => ({type: 'pause', duration: 0}));
+      const click = (id: string) => [
+        {type: 'pointerMove', duration: 250, origin: {ELEMENT: id}, x: 0, y: 0},
+        {type: 'pointerDown', button: 0},
+        {type: 'pointerUp', button: 0},
+      ];
+      const text = (value: string) => [
+        {type: 'keyDown', value},
+        {type: 'keyUp', value},
+      ];
+      const result = backend.performActions([
+        {type: 'pointer', id: 'mouse', actions: [...click(':wdc:1'), ...pauses(2), ...click(':wdc:2'), ...pauses(2)]},
+        {type: 'key', id: 'key', actions: [...pauses(3), ...text('a'), ...pauses(3), ...text('x')]},
+      ] as any);
+      await Promise.all([assert.rejects(result, errors.ElementClickInterceptedError), clock.tickAsync(5000)]);
+      assert.deepStrictEqual(sent, ['pointer', 'key', 'pointer']);
+      assert.strictEqual(firstField.listeners.size + field.listeners.size, 0);
+      assert.deepStrictEqual(page.window, createWindow());
+    });
+
+    it('does not check the focus if a key is held during the tap', async function () {
+      executeAtomStub.withArgs('execute_script').callsFake(async (_name: string, [script, values]: any[]) =>
+        runInNewContext(`(function () {${script}}).apply(null, values)`, {
+          ...page,
+          values: values.map((value: any) => (typeof value === 'object' ? field : value)),
+          Math,
+        }),
+      );
+      const pause = {type: 'pause', duration: 0};
+      await backend.performActions([
+        {
+          type: 'pointer',
+          id: 'mouse',
+          actions: [
+            pause,
+            {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
+            {type: 'pointerDown', button: 0},
+            {type: 'pointerUp', button: 0},
+          ],
+        },
+        {
+          type: 'key',
+          id: 'key',
+          actions: [{type: 'keyDown', value: '\uE008'}, pause, pause, pause, {type: 'keyUp', value: '\uE008'}],
+        },
+      ] as any);
+      assert.deepStrictEqual(sent, ['pointer']);
+      assert.strictEqual(field.listeners.size, 0);
+      assert.deepStrictEqual(page.window, createWindow());
+    });
+
+    it('leaves nothing in the page if the tap is the last action', async function () {
+      await perform(field, {isTextLast: false});
+      assert.strictEqual(field.listeners.size, 0);
+      assert.deepStrictEqual(page.window, createWindow());
+    });
+
+    it('leaves nothing in the page and keeps the error if the tap fails', async function () {
+      onTap = () => {
+        throw new Error('WDA failed');
+      };
+      await assert.rejects(perform(field), /WDA failed/);
+      assert.strictEqual(field.listeners.size, 0);
+      assert.deepStrictEqual(page.window, createWindow());
+    });
+  });
+
   it('performActions leaves a native element origin untouched - it is shaped just like a web element, but is not one', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // never cached via the web-execution machinery, so this is a native element, not a web one

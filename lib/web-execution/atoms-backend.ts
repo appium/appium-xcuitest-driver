@@ -12,6 +12,7 @@ import {
   getScriptTimeoutMs,
   hasElementId,
   hasWebElementId,
+  isConditionUnmetError,
   isEmpty,
   prepareInputValue,
   toErrorMessage,
@@ -61,6 +62,10 @@ export interface AtomsDriver {
 const CLOSE_WINDOW_TIMEOUT_MS = 5000;
 const CLOSE_WINDOW_INTERVAL_MS = 100;
 const MAX_ORIGIN_MEASURE_ATTEMPTS = 3;
+const FOCUS_TIMEOUT_MS = 1000;
+const FOCUS_INTERVAL_MS = 100;
+// A longer press can select text or open a menu instead of a tap
+const LONG_PRESS_MS = 500;
 
 // WebKit's wording for a cross-origin frame access failure.
 const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame with origin/i;
@@ -89,6 +94,41 @@ const IN_VIEW_CENTER_POINT_SCRIPT = `
     return null;
   }
   return {x: (x0 + x1) / 2, y: (y0 + y1) / 2, left: left, top: top, right: right, bottom: bottom};
+`;
+
+// Window-scoped name of the note about the text field that the next tap must focus.
+const TAPPED_FIELD_MARKER = '__appiumTappedField';
+
+// Returns false, and makes no note, if arguments[0] takes no text or the tap is outside of it.
+const NOTE_TAPPED_FIELD_SCRIPT = `
+  var el = arguments[0];
+  var rect = el.getBoundingClientRect();
+  var field = el.control || el;
+  // Inside editable content only its host gets the focus. A text control in it has its own.
+  while (!('readOnly' in field) && field.parentElement && field.parentElement.isContentEditable) {
+    field = field.parentElement;
+  }
+  // The body is the active element also when nothing has the focus.
+  if (!field.matches(':read-write') || field === document.body || field === document.documentElement ||
+      Math.abs(arguments[1]) > rect.width / 2 || Math.abs(arguments[2]) > rect.height / 2) {
+    return false;
+  }
+  var note = {field: field, isFocused: false, onFocus: function () { note.isFocused = true; }};
+  field.addEventListener('focus', note.onFocus);
+  window.${TAPPED_FIELD_MARKER} = note;
+  return true;
+`;
+
+// A page can move the focus on, replace the field or load another page after the tap: that is not a failure.
+const CHECK_TAPPED_FIELD_SCRIPT = `
+  var note = window.${TAPPED_FIELD_MARKER};
+  var isReached = !note || note.isFocused || !note.field.isConnected ||
+    note.field.getRootNode().activeElement === note.field;
+  if (note && (isReached || arguments[0])) {
+    note.field.removeEventListener('focus', note.onFocus);
+    delete window.${TAPPED_FIELD_MARKER};
+  }
+  return isReached;
 `;
 
 /**
@@ -423,9 +463,27 @@ export class AtomsBackend implements WebExecutionBackend {
     // atoms have no actions implementation of their own, but WDA can still drive real touch
     // input against on-screen web content. Web element origins are resolved to native
     // coordinates first, the same way `nativeWebTap` does, since WDA has no notion of them.
-    await performActionsViaWDA(this.driver, actions, (phaseActions) =>
-      this.resolveWebElementActionOrigins(phaseActions),
+    const hasKeys = actions.some(
+      (source) => source.type === 'key' && source.actions?.some(({type}) => type !== 'pause'),
     );
+    let hasNote = false;
+    try {
+      await performActionsViaWDA(this.driver, actions, async (phaseActions) => {
+        if (phaseActions.some(({type}) => type === 'key')) {
+          if (hasNote) {
+            await this.waitForTappedFieldFocus();
+            hasNote = false;
+          }
+        } else if (hasKeys) {
+          hasNote = await this.noteTappedField(phaseActions);
+        }
+        return await this.resolveWebElementActionOrigins(phaseActions);
+      });
+    } finally {
+      if (hasNote) {
+        await this.forgetTappedField();
+      }
+    }
   }
 
   async releaseActions(): Promise<void> {
@@ -463,6 +521,47 @@ export class AtomsBackend implements WebExecutionBackend {
   private async removeCookie(cookie: Cookie): Promise<void> {
     const url = `http${cookie.secure ? 's' : ''}://${cookie.domain}${cookie.path}`;
     await this.driver.remote.deleteCookie(cookie.name, url);
+  }
+
+  /** Makes a note in the page if the last tap must focus a text field, and returns whether it did. */
+  private async noteTappedField(actions: ActionSequence[]): Promise<boolean> {
+    const move = getLastTapMove(actions);
+    if (!hasWebElementId(move?.origin)) {
+      return false;
+    }
+    const args = [this.driver.getAtomsElement(move.origin), move.x ?? 0, move.y ?? 0];
+    return await this.driver.executeAtom<boolean>('execute_script', [NOTE_TAPPED_FIELD_SCRIPT, args]);
+  }
+
+  /**
+   * Keys go to the element with the focus, and the on-screen keyboard can get the tap instead of the field:
+   * it can come back at any time between the last look at the page and the touch.
+   *
+   * @throws {errors.ElementClickInterceptedError} If the tapped field does not get the focus
+   */
+  private async waitForTappedFieldFocus(): Promise<void> {
+    try {
+      await waitForCondition(
+        async () => await this.driver.executeAtom<boolean>('execute_script', [CHECK_TAPPED_FIELD_SCRIPT, [false]]),
+        {waitMs: FOCUS_TIMEOUT_MS, intervalMs: FOCUS_INTERVAL_MS},
+      );
+    } catch (err) {
+      if (!isConditionUnmetError(err)) {
+        throw err;
+      }
+      throw new errors.ElementClickInterceptedError(
+        'The touch was sent, but the text field did not get the focus, so the keys after it were not sent. ' +
+          'The on-screen keyboard can cover the field: scroll the field into view or hide the keyboard first',
+      );
+    }
+  }
+
+  private async forgetTappedField(): Promise<void> {
+    try {
+      await this.driver.executeAtom('execute_script', [CHECK_TAPPED_FIELD_SCRIPT, [true]]);
+    } catch (err) {
+      this.driver.log.debug(`Could not remove the note about the tapped field: ${toErrorMessage(err)}`);
+    }
   }
 
   /**
@@ -537,6 +636,25 @@ export class AtomsBackend implements WebExecutionBackend {
     }
     return center;
   }
+}
+
+/** Gets the move before the last tap: one finger that goes down and up in the same place. */
+function getLastTapMove(actions: ActionSequence[]): any {
+  const fingers = actions
+    .map((source): any[] => source.actions ?? [])
+    .filter((items) => items.some(({type}) => type === 'pointerDown'));
+  if (fingers.length !== 1) {
+    return;
+  }
+  const [items] = fingers;
+  const downIndex = items.findLastIndex(({type}) => type === 'pointerDown');
+  const upIndex = items.findIndex(({type}, index) => index > downIndex && type === 'pointerUp');
+  const press = items.slice(downIndex + 1, upIndex);
+  const pressMs = press.reduce((sum, {duration}) => sum + (duration ?? 0), 0);
+  if (press.some(({type}) => type !== 'pause') || pressMs >= LONG_PRESS_MS) {
+    return;
+  }
+  return items.slice(0, downIndex).findLast(({type}) => type === 'pointerMove');
 }
 
 /** Result of {@linkcode IN_VIEW_CENTER_POINT_SCRIPT}: the point and the edges of the visible area. */

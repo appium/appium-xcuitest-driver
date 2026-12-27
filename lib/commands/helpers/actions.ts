@@ -31,7 +31,8 @@ interface ActionsPhase {
  * native coordinates.
  *
  * XCTest never types text that follows a touch in the same request, so touches and keys are sent separately.
- * Origins are resolved directly before each request, because the previous one can move the content.
+ * `resolveWebOrigins` is called directly before each request, also for keys: the previous request can move
+ * the content, and `AtomsBackend` checks there that the touch before the keys reached its text field.
  *
  * @throws {errors.InvalidArgumentError} If actions contain web elements and there is no `resolveWebOrigins`
  */
