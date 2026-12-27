@@ -68,7 +68,7 @@ export async function performActionsViaWDA(
         }
       }
     }
-    // WDA opens a touch for a move without `pointerDown`, and does not accept a source without items
+    // WDA opens a touch for a move without `pointerDown`, and nothing would end it
     const pressingActions = phaseActions.filter((source) =>
       getItems(source).some(({type}) => !['pause', 'pointerMove'].includes(type)),
     );

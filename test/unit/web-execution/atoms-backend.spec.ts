@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
+import {runInNewContext} from 'node:vm';
 
 import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
@@ -567,6 +568,38 @@ describe('AtomsBackend', function () {
     assert.deepStrictEqual({x: moveToSource.x, y: moveToSource.y}, {x: 10, y: 10});
     assert.deepStrictEqual({x: moveToTarget.x, y: moveToTarget.y}, {x: 300, y: 300});
   });
+
+  for (const [title, top, expectedY] of [
+    ['uses the center of the part above the keyboard', 350, 360],
+    ['rejects an origin behind the keyboard', 390, null],
+  ] as const) {
+    it(`performActions ${title}`, async function () {
+      const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      seedIdentityCalibration();
+      const page = {
+        scrollX: 0,
+        scrollY: 312,
+        visualViewport: {offsetLeft: 0, offsetTop: 303, pageLeft: 0, pageTop: 312, width: 390, height: 370},
+        document: {documentElement: {clientWidth: 390, clientHeight: 700}},
+      };
+      const element = {getBoundingClientRect: () => ({left: 20, top, width: 300, height: 40})};
+      executeAtomStub
+        .withArgs('execute_script')
+        .callsFake(async (_name: string, [script]: any[]) =>
+          runInNewContext(`(function () {${script}})(element)`, {window: page, document: page.document, element, Math}),
+        );
+      const actions = [
+        {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0}]},
+      ] as any;
+
+      if (expectedY === null) {
+        await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
+        return;
+      }
+      await backend.performActions(actions);
+      assert.strictEqual((proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions[0].y, expectedY);
+    });
+  }
 
   it('performActions resolves the origin of a touch after the text before it was typed', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();

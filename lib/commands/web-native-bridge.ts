@@ -504,7 +504,8 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
 
 /**
  * Returns the native Y to calibrate around: the webview's center, or the center of the part
- * above a docked keyboard that overlaps it (the keyboard and its toolbars would swallow the taps otherwise).
+ * above a keyboard in its lower half (the keyboard and its toolbars would swallow the taps otherwise).
+ * The frame of a docked keyboard can end above the bottom of the screen, because it can omit the last row.
  */
 async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<number> {
   const centerY = rect.y + rect.height / 2;
@@ -516,8 +517,7 @@ async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<
       return centerY;
     }
     const kb = (await this.proxyCommand(`/element/${util.unwrapElement(keyboards[0])}/rect`, 'GET')) as Rect;
-    const bottom = rect.y + rect.height;
-    const coversWebview = kb.y > rect.y && kb.y < bottom && kb.y + kb.height >= bottom - 1;
+    const coversWebview = kb.y > rect.y && kb.y < rect.y + rect.height && kb.y + kb.height / 2 > centerY;
     return coversWebview ? rect.y + (kb.y - rect.y) / 2 : centerY;
   } catch (err) {
     this.log.debug(`Could not look up the keyboard, calibrating at the center: ${toErrorMessage(err)}`);

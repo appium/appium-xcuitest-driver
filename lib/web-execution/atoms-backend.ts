@@ -74,12 +74,16 @@ const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame wit
 const IN_VIEW_CENTER_POINT_SCRIPT = `
   var el = arguments[0];
   var rect = el.getBoundingClientRect();
-  var clientWidth = document.documentElement.clientWidth;
-  var clientHeight = document.documentElement.clientHeight;
-  var x0 = Math.max(0, Math.min(rect.left, rect.left + rect.width));
-  var x1 = Math.min(clientWidth, Math.max(rect.left, rect.left + rect.width));
-  var y0 = Math.max(0, Math.min(rect.top, rect.top + rect.height));
-  var y1 = Math.min(clientHeight, Math.max(rect.top, rect.top + rect.height));
+  var vv = window.visualViewport;
+  // Not offsetLeft and offsetTop: when the keyboard moves the page, iOS already includes them in the rect.
+  var left = vv ? vv.pageLeft - window.scrollX : 0;
+  var top = vv ? vv.pageTop - window.scrollY : 0;
+  var right = left + (vv ? vv.width : document.documentElement.clientWidth);
+  var bottom = top + (vv ? vv.height : document.documentElement.clientHeight);
+  var x0 = Math.max(left, Math.min(rect.left, rect.left + rect.width));
+  var x1 = Math.min(right, Math.max(rect.left, rect.left + rect.width));
+  var y0 = Math.max(top, Math.min(rect.top, rect.top + rect.height));
+  var y1 = Math.min(bottom, Math.max(rect.top, rect.top + rect.height));
   if (x0 >= x1 || y0 >= y1) {
     return null;
   }
