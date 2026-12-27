@@ -80,7 +80,7 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
 
   /** Records the current crash file snapshot so only new reports appear in {@link IOSCrashLog.getLogs}. */
   override async startCapture(): Promise<void> {
-    this._recentCrashFiles = await this._listCrashFiles();
+    this._recentCrashFiles = await this._listCrashFiles({initialSnapshot: true});
     this._started = true;
   }
 
@@ -212,7 +212,7 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
   }
 
   /** Glob diagnostic reports and keep files whose content references the simulator UDID. */
-  private async _gatherFromSimulator(): Promise<string[]> {
+  private async _gatherFromSimulator(initialSnapshot: boolean): Promise<string[]> {
     if (!this._logDir || !this._sim || !(await fs.exists(this._logDir))) {
       this.log.debug(`Crash reports root '${this._logDir}' does not exist. Got nothing to gather.`);
       return [];
@@ -229,15 +229,15 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
         return await grepFile(filePath, simUdid, {caseInsensitive: true});
       } catch (err) {
         this.log.warn(err);
-        // A transient failure checking the UDID must not make a known report look new on recovery.
-        return this._recentCrashFiles.includes(filePath);
+        // Keep pre-session and previously seen paths in the snapshot. New ones still need a UDID match.
+        return initialSnapshot || this._recentCrashFiles.includes(filePath);
       }
     });
   }
 
   /** Dispatches to real-device RemoteXPC listing or simulator filesystem globbing. */
-  private async _listCrashFiles(): Promise<string[]> {
-    return this._isRealDevice() ? await this._gatherFromRealDevice() : await this._gatherFromSimulator();
+  private async _listCrashFiles({initialSnapshot = false} = {}): Promise<string[]> {
+    return this._isRealDevice() ? await this._gatherFromRealDevice() : await this._gatherFromSimulator(initialSnapshot);
   }
 
   private _isRealDevice(): boolean {

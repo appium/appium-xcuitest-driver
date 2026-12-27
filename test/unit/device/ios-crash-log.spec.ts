@@ -106,11 +106,15 @@ describe('IOSCrashLog', function () {
       await fs.mkdirp(reportsRoot);
       const udid = 'C0FFEE00-0000-4000-8000-000000000000';
       const known = path.join(reportsRoot, 'known.ips');
+      const baseline = path.join(reportsRoot, 'baseline.ips');
       await fs.writeFile(known, `known ${udid}`, 'utf8');
+      await fs.writeFile(baseline, `baseline ${udid}`, 'utf8');
+      const openReport = sandbox.stub(fs, 'createReadStream').callThrough();
+      openReport.withArgs(baseline).onFirstCall().throws(new Error('EIO'));
       const crashLog = new IOSCrashLog({sim: {udid} as Simulator, log: logger.getLogger('IOSCrashLog test')});
       await crashLog.startCapture();
       await fs.writeFile(path.join(reportsRoot, 'new.ips'), `new ${udid}`, 'utf8');
-      sandbox.stub(fs, 'createReadStream').callThrough().withArgs(known).onFirstCall().throws(new Error('EIO'));
+      openReport.withArgs(known).onSecondCall().throws(new Error('EIO'));
 
       assert.deepStrictEqual(
         (await crashLog.getLogs()).map(({message}) => message),
