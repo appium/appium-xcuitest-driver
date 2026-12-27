@@ -77,6 +77,8 @@ export interface WebExecutionBackend {
 
   // Screenshots
   screenshot(coordinateSystem?: 'Viewport' | 'Page'): Promise<string>;
+  /** Captures the whole top document. */
+  fullPageScreenshot(): Promise<string>;
 
   // W3C Actions
   performActions(actions: ActionSequence[]): Promise<void>;

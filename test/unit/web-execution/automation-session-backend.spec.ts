@@ -226,6 +226,10 @@ describe('AutomationSessionBackend', function () {
     await assert.rejects(backend.screenshot('Page'), errors.NotImplementedError);
   });
 
+  it('fullPageScreenshot is not supported', async function () {
+    await assert.rejects(backend.fullPageScreenshot(), errors.NotImplementedError);
+  });
+
   it('performActions delegates to session.performW3CActions', async function () {
     const s = stub('performW3CActions');
     const actions = [{type: 'pointer', id: '1', actions: []}];

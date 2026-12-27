@@ -27,6 +27,8 @@ export async function getScreenshot(this: XCUITestDriver): Promise<string> {
       case 'page':
       case 'viewport':
         return await this._webExecutionBackend.screenshot(capitalize(String(webScreenshotMode)) as 'Viewport' | 'Page');
+      case 'full-page':
+        return await this._webExecutionBackend.fullPageScreenshot();
       case 'native':
       case undefined:
       case null:
@@ -34,7 +36,7 @@ export async function getScreenshot(this: XCUITestDriver): Promise<string> {
       default:
         this.log.warn(
           `The webScreenshotMode setting value '${webScreenshotMode}' is not known. ` +
-            `Supported values are: page, viewport and native. Falling back to the native mode.`,
+            `Supported values are: full-page, page, viewport and native. Falling back to the native mode.`,
         );
         break;
     }

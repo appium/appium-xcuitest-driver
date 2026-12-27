@@ -485,6 +485,12 @@ describe('AtomsBackend', function () {
     assert.strictEqual(remoteStub.captureScreenshot.calledOnceWithExactly(undefined), true);
   });
 
+  it('fullPageScreenshot captures the whole page', async function () {
+    remoteStub.captureScreenshot.resolves('base64==');
+    assert.strictEqual(await backend.fullPageScreenshot(), 'base64==');
+    assert.strictEqual(remoteStub.captureScreenshot.calledOnceWithExactly({fullPage: true}), true);
+  });
+
   it('performActions has no atoms implementation, but still proxies non-web-element sequences to WDA', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     const actions = [{type: 'pointer', id: 'finger1', parameters: {pointerType: 'mouse'}, actions: []}] as any;

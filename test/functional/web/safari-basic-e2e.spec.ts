@@ -235,6 +235,23 @@ describe('Safari - basics -', function () {
       const result = await driver.executeScript(GET_ELEM_BY_TAGNAME, []);
       assert.ok((result as any[]).length > 0);
     });
+
+    it('should take a screenshot of the whole page with the full-page mode', async function () {
+      // the IHDR chunk of a PNG holds its height
+      const takeHeight = async () => Buffer.from(await driver.takeScreenshot(), 'base64').readUInt32BE(20);
+      await driver.executeScript(
+        `document.body.insertAdjacentHTML('beforeend', '<div style="height: 3000px"></div>')`,
+        [],
+      );
+      try {
+        await driver.updateSettings({webScreenshotMode: 'viewport'});
+        const viewportHeight = await takeHeight();
+        await driver.updateSettings({webScreenshotMode: 'full-page'});
+        assert.ok((await takeHeight()) > viewportHeight * 2);
+      } finally {
+        await driver.updateSettings({webScreenshotMode: 'native'});
+      }
+    });
   });
 
   describe('navigation', function () {

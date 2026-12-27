@@ -194,6 +194,26 @@ describe('screenshots commands', function () {
       });
     });
   });
+  describe('getScreenshot in a web context', function () {
+    it('should pick the capture according to webScreenshotMode', async function () {
+      sinon.stub(driver, 'isWebContext').returns(true);
+      const screenshot = sinon.stub().resolves('area');
+      const fullPageScreenshot = sinon.stub().resolves('full page');
+      const backend = sinon.stub(driver, '_webExecutionBackend').get(() => ({screenshot, fullPageScreenshot}));
+      try {
+        await driver.updateSettings({webScreenshotMode: 'Full-Page'});
+        assert.equal(await driver.getScreenshot(), 'full page');
+        sinon.assert.notCalled(screenshot);
+        await driver.updateSettings({webScreenshotMode: 'page'});
+        assert.equal(await driver.getScreenshot(), 'area');
+        sinon.assert.calledOnceWithExactly(screenshot, 'Page');
+        sinon.assert.calledOnce(fullPageScreenshot);
+      } finally {
+        backend.restore();
+      }
+    });
+  });
+
   describe('getViewportScreenshot', function () {
     async function screenshot(width: number, height: number): Promise<string> {
       return (
