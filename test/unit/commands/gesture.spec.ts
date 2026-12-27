@@ -487,14 +487,22 @@ describe('performActions', function () {
       {type: 'keyUp', value},
     ];
 
-    async function perform(pointer: any[], key: any[]): Promise<any[][]> {
+    const origin = {ELEMENT: 'native-element-id'};
+    const rect = {x: 20, y: 60, width: 350, height: 44};
+    let proxyStub: sinon.SinonStub;
+
+    async function perform(pointer: any[], key: any[], secondPointer: any[] = []): Promise<any[][]> {
       sandbox.stub(driver, 'isWebContext').returns(false);
-      const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      proxyStub.withArgs('/element/native-element-id/rect', 'GET').resolves(rect);
       await driver.performActions([
-        {type: 'pointer', id: 'mouse', actions: pointer},
+        {type: 'pointer', id: 'finger1', actions: pointer},
+        ...(secondPointer.length > 0 ? [{type: 'pointer', id: 'finger2', actions: secondPointer}] : []),
         {type: 'key', id: 'key', actions: key},
       ] as any);
-      return proxyStub.args.map(([, , body]: any[]) => body.actions.map(({actions}: any) => actions));
+      return proxyStub
+        .withArgs('/actions')
+        .args.map(([, , body]: any[]) => body.actions.map(({actions}: any) => actions));
     }
 
     it('sends a touch before the text that follows it', async function () {
@@ -510,24 +518,88 @@ describe('performActions', function () {
     });
 
     it('keeps the position of the pointer', async function () {
-      const move = {type: 'pointerMove', duration: 0, x: 5, y: 7, origin: 'pointer'};
-      const requests = await perform([...tap(1), pause(), pause(), move], [pause(), pause(), pause(), ...press('a')]);
+      const [move, down, up] = tap(5);
+      const requests = await perform(
+        [...tap(1), pause(), pause(), {...move, y: 7, origin: 'pointer'}, down, up],
+        [pause(), pause(), pause(), ...press('a')],
+      );
 
-      assert.deepStrictEqual(requests[2], [[{...move, x: 6, origin: 'viewport'}]]);
+      assert.deepStrictEqual(requests[2], [[{...move, x: 6, y: 7}, down, up]]);
     });
 
-    it('keeps the position of the pointer on an element', async function () {
-      const origin = {ELEMENT: 'native-element-id'};
-      const touch = [{type: 'pointerMove', origin}, ...tap(1).slice(1)];
-      const move = {type: 'pointerMove', x: 5, y: 7, origin: 'pointer'};
-      const requests = await perform([...touch, pause(), pause(), move], [pause(), pause(), pause(), ...press('a')]);
+    it('keeps the position of the pointer after a move without coordinates', async function () {
+      const [move, down, up] = tap(1);
+      const requests = await perform(
+        [...tap(1), pause(), pause(), {type: 'pointerMove', origin: 'pointer'}, down, up],
+        [pause(), pause(), pause(), ...press('a')],
+      );
 
-      assert.deepStrictEqual(requests[2], [[{...move, origin}]]);
+      assert.deepStrictEqual(requests[2], [[{type: 'pointerMove', origin: 'viewport', x: move.x, y: 0}, down, up]]);
+    });
+
+    it('touches the same point again after the element was touched', async function () {
+      const [, down, up] = tap(1);
+      const requests = await perform(
+        [{type: 'pointerMove', origin}, down, up, pause(), pause(), down, up],
+        [pause(), pause(), pause(), ...press('a')],
+      );
+
+      assert.deepStrictEqual(requests[0], [[{type: 'pointerMove', origin}, down, up]]);
+      assert.deepStrictEqual(requests[2], [
+        [{type: 'pointerMove', duration: 0, origin: 'viewport', x: 195, y: 82}, down, up],
+      ]);
+      assert.deepStrictEqual(
+        proxyStub.args.map(([url]) => url),
+        ['/element/native-element-id/rect', '/actions', '/actions', '/actions'],
+      );
+    });
+
+    it('adds a move to the center of the element that was touched', async function () {
+      const [, down, up] = tap(1);
+      const requests = await perform(
+        [
+          {type: 'pointerMove', origin, x: 0, y: 0},
+          down,
+          up,
+          pause(),
+          pause(),
+          {type: 'pointerMove', origin: 'pointer', x: 5, y: 7},
+          down,
+          up,
+        ],
+        [pause(), pause(), pause(), ...press('a')],
+      );
+
+      assert.deepStrictEqual(requests[2], [[{type: 'pointerMove', origin: 'viewport', x: 200, y: 89}, down, up]]);
+    });
+
+    it('does not touch for a move without a touch', async function () {
+      const requests = await perform([pause(), pause(), tap(1)[0]], press('a'));
+
+      assert.deepStrictEqual(requests, [[press('a')]]);
+    });
+
+    it('sends only the fingers that touch', async function () {
+      const idle = Array.from({length: 5}, () => pause());
+      const requests = await perform(
+        [...tap(1), pause(), pause(), ...tap(2)],
+        [pause(), pause(), pause(), ...press('a')],
+        [...idle, ...tap(3)],
+      );
+
+      assert.deepStrictEqual(requests, [[tap(1)], [press('a')], [tap(2), tap(3)]]);
     });
 
     it('waits for a pause between a touch and text', async function () {
       const started = Date.now();
       await perform([...tap(1), pause(200), pause(), pause()], [pause(), pause(), pause(), pause(), ...press('a')]);
+
+      assert.ok(Date.now() - started >= 190);
+    });
+
+    it('waits for a pause at the end', async function () {
+      const started = Date.now();
+      await perform(tap(1), [pause(), pause(), pause(), ...press('a'), pause(200)]);
 
       assert.ok(Date.now() - started >= 190);
     });

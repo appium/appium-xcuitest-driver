@@ -418,8 +418,9 @@ export class AtomsBackend implements WebExecutionBackend {
     // atoms have no actions implementation of their own, but WDA can still drive real touch
     // input against on-screen web content. Web element origins are resolved to native
     // coordinates first, the same way `nativeWebTap` does, since WDA has no notion of them.
-    const resolvedActions = await this.resolveWebElementActionOrigins(actions);
-    await performActionsViaWDA(this.driver, resolvedActions);
+    await performActionsViaWDA(this.driver, actions, (phaseActions) =>
+      this.resolveWebElementActionOrigins(phaseActions),
+    );
   }
 
   async releaseActions(): Promise<void> {

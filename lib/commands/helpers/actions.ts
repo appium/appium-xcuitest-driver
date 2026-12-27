@@ -1,5 +1,6 @@
-import type {ActionSequence} from '@appium/types';
+import type {ActionSequence, Position, Rect} from '@appium/types';
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import {sleep} from 'asyncbox';
 
 import {hasWebElementId, isPlainObject} from '../../utils/index.js';
@@ -11,8 +12,9 @@ export interface ActionsDriver {
 }
 
 interface ActionsPhase {
-  phaseActions: ActionSequence[];
-  pauseMs: number;
+  isKeys: boolean;
+  start: number;
+  end: number;
 }
 
 /**
@@ -25,23 +27,65 @@ interface ActionsPhase {
  *
  * Shared by the native-context path above and {@linkcode AtomsBackend}'s `performActions` -
  * atoms have no actions implementation of their own, but WDA can still drive on-screen web
- * content this way. `AtomsBackend` resolves web element origins into native coordinates before
- * calling this, so by the time actions reach here from that path they are already element-free.
+ * content this way. `AtomsBackend` passes `resolveWebOrigins`, which turns web element origins into
+ * native coordinates.
  *
  * XCTest never types text that follows a touch in the same request, so touches and keys are sent separately.
+ * Origins are resolved directly before each request, because the previous one can move the content.
  *
- * @throws {errors.InvalidArgumentError} If actions still contain web elements
+ * @throws {errors.InvalidArgumentError} If actions contain web elements and there is no `resolveWebOrigins`
  */
-export async function performActionsViaWDA(driver: ActionsDriver, actions: ActionSequence[]): Promise<void> {
-  assertNoWebElements(actions);
-  for (const {phaseActions, pauseMs} of splitTouchesAndKeys(actions)) {
-    const preprocessedActions = preprocessActions(phaseActions);
-    driver.log.debug(`Preprocessed actions: ${JSON.stringify(preprocessedActions, null, '  ')}`);
-    await driver.proxyCommand('/actions', 'POST', {actions: preprocessedActions});
+export async function performActionsViaWDA(
+  driver: ActionsDriver,
+  actions: ActionSequence[],
+  resolveWebOrigins?: (actions: ActionSequence[]) => Promise<ActionSequence[]>,
+): Promise<void> {
+  if (!resolveWebOrigins) {
+    assertNoWebElements(actions);
+  }
+  const phases = splitTouchesAndKeys(actions);
+  if (phases.length < 2) {
+    await sendActions(driver, (await resolveWebOrigins?.(actions)) ?? actions);
+    return;
+  }
+
+  const positions = new Map<string, Position>();
+  for (const [index, {isKeys, start, end}] of phases.entries()) {
+    const sources = actions.filter(({type}) => (type === 'key') === isKeys);
+    const startedActions = sources.map(
+      (source) =>
+        ({
+          ...source,
+          actions: withStartPosition(getItems(source).slice(start, end), positions.get(source.id)),
+        }) as ActionSequence,
+    );
+    const phaseActions = (await resolveWebOrigins?.(startedActions)) ?? startedActions;
+    for (const [sourceIndex, source] of phaseActions.entries()) {
+      if (!isKeys && startsFromPosition(getItems(sources[sourceIndex]).slice(end))) {
+        const position = await getEndPosition(driver, getItems(source));
+        if (position) {
+          positions.set(source.id, position);
+        }
+      }
+    }
+    // WDA opens a touch for a move without `pointerDown`, and does not accept a source without items
+    const pressingActions = phaseActions.filter((source) =>
+      getItems(source).some(({type}) => !['pause', 'pointerMove'].includes(type)),
+    );
+    if (pressingActions.length > 0) {
+      await sendActions(driver, pressingActions);
+    }
+    const pauseMs = getDuration(actions, pressingActions.length > 0 ? end : start, phases[index + 1]?.start);
     if (pauseMs > 0) {
       await sleep(pauseMs);
     }
   }
+}
+
+async function sendActions(driver: ActionsDriver, actions: ActionSequence[]): Promise<void> {
+  const preprocessedActions = preprocessActions(actions);
+  driver.log.debug(`Preprocessed actions: ${JSON.stringify(preprocessedActions, null, '  ')}`);
+  await driver.proxyCommand('/actions', 'POST', {actions: preprocessedActions});
 }
 
 function preprocessActions(actions: ActionSequence[]) {
@@ -68,23 +112,34 @@ function preprocessActions(actions: ActionSequence[]) {
     });
 }
 
+function getItems(source: ActionSequence): any[] {
+  return source.actions || [];
+}
+
+function getStepsCount(actions: ActionSequence[]): number {
+  return Math.max(0, ...actions.map((source) => getItems(source).length));
+}
+
+/** Gets the time of the steps from `start` to `end`. Items with the same index belong to the same step. */
+function getDuration(actions: ActionSequence[], start: number, end = getStepsCount(actions)): number {
+  let result = 0;
+  for (let step = start; step < end; step++) {
+    result += Math.max(...actions.map((source) => getItems(source)[step]?.duration ?? 0));
+  }
+  return result;
+}
+
 /**
  * Splits the actions at each change between touches and keys.
  *
  * Items with the same index belong to the same step, and only the zero-duration pauses show it.
- * Actions stay together if a step has both inputs, or if a finger or a key is down during the change.
+ * There is no split if a step has both inputs, or if a finger or a key is down during the change.
  */
 function splitTouchesAndKeys(actions: ActionSequence[]): ActionsPhase[] {
-  const together = [{phaseActions: actions, pauseMs: 0}];
-  const sources = actions.map(({id, type, actions: items}) => ({
-    id,
-    isKeys: type === 'key',
-    items: (items || []) as any[],
-  }));
-  const stepsCount = Math.max(0, ...sources.map(({items}) => items.length));
-  const phases: {isKeys: boolean; start: number; end: number}[] = [];
+  const sources = actions.map((source) => ({id: source.id, isKeys: source.type === 'key', items: getItems(source)}));
+  const phases: ActionsPhase[] = [];
   const pressed = new Set<string>();
-  for (let step = 0; step < stepsCount; step++) {
+  for (let step = 0; step < getStepsCount(actions); step++) {
     const active = sources.filter(({items}) => items[step] && items[step].type !== 'pause');
     if (active.length === 0) {
       continue;
@@ -92,12 +147,12 @@ function splitTouchesAndKeys(actions: ActionSequence[]): ActionsPhase[] {
     const {isKeys} = active[0];
     const phase = phases.at(-1);
     if (active.some((source) => source.isKeys !== isKeys) || (phase && phase.isKeys !== isKeys && pressed.size > 0)) {
-      return together;
+      return [];
     }
     if (phase?.isKeys === isKeys) {
       phase.end = step + 1;
     } else {
-      phases.push({isKeys, start: step, end: step + 1});
+      phases.push({isKeys, start: phase ? step : 0, end: step + 1});
     }
     for (const {id, items} of active) {
       const {type, value, button} = items[step];
@@ -109,45 +164,48 @@ function splitTouchesAndKeys(actions: ActionSequence[]): ActionsPhase[] {
       }
     }
   }
-  if (phases.length < 2) {
-    return together;
-  }
-  phases[0].start = 0;
-  return phases.map(({isKeys, start, end}, index) => {
-    let pauseMs = 0;
-    for (let step = end; step < (phases[index + 1]?.start ?? end); step++) {
-      pauseMs += Math.max(...sources.map(({items}) => items[step]?.duration ?? 0));
-    }
-    const phaseActions = actions
-      .filter((_, sourceIndex) => sources[sourceIndex].isKeys === isKeys)
-      .map((source) => ({...source, actions: withStartPosition(source.actions || [], start, end)}) as ActionSequence);
-    return {phaseActions, pauseMs};
-  });
+  return phases;
 }
 
-/** Gets the items of one phase. WDA does not know where the previous phase left the pointer. */
-function withStartPosition(items: any[], start: number, end: number): any[] {
-  const result = items.slice(start, end);
-  const firstIndex = result.findIndex(({type}) => type !== 'pause');
-  const position = items.slice(0, start).reduce(movePointer, undefined);
-  if (firstIndex < 0 || !position) {
-    return result;
-  }
-  if (result[firstIndex].type === 'pointerMove') {
-    result[firstIndex] = movePointer(position, result[firstIndex]);
-  } else {
-    result.splice(firstIndex, 0, {...position, duration: 0});
-  }
-  return result;
+/** Whether the first item that is not a pause needs the position where the pointer is. */
+function startsFromPosition(items: any[]): boolean {
+  const first = items.find(({type}) => type !== 'pause');
+  return !!first && (first.type !== 'pointerMove' || first.origin === 'pointer');
 }
 
-function movePointer(position: any, item: any): any {
-  if (item.type !== 'pointerMove') {
-    return position;
+/** WDA does not know where the previous request left the pointer. */
+function withStartPosition(items: any[], position?: Position): any[] {
+  if (!position || !startsFromPosition(items)) {
+    return items;
   }
-  return position && item.origin === 'pointer'
-    ? {...item, origin: position.origin, x: (position.x ?? 0) + item.x, y: (position.y ?? 0) + item.y}
-    : item;
+  const index = items.findIndex(({type}) => type !== 'pause');
+  const first = items[index];
+  return first.type === 'pointerMove'
+    ? items.with(index, {...first, origin: 'viewport', ...addOffset(position, first)})
+    : items.toSpliced(index, 0, {type: 'pointerMove', duration: 0, origin: 'viewport', ...position});
+}
+
+/** Gets the point where the items leave the pointer. It stays there, also if its element moves later. */
+async function getEndPosition(driver: ActionsDriver, items: any[]): Promise<Position | undefined> {
+  const moves = items.filter(({type}) => type === 'pointerMove');
+  const lastIndex = moves.findLastIndex(({origin}) => origin !== 'pointer');
+  if (lastIndex < 0) {
+    return;
+  }
+  const {origin = 'viewport'} = moves[lastIndex];
+  let start = {x: 0, y: 0};
+  if (origin !== 'viewport') {
+    const {x, y, width, height} = await driver.proxyCommand<any, Rect>(
+      `/element/${util.unwrapElement(origin)}/rect`,
+      'GET',
+    );
+    start = {x: x + width / 2, y: y + height / 2};
+  }
+  return moves.slice(lastIndex).reduce(addOffset, start);
+}
+
+function addOffset({x, y}: Position, offset: Partial<Position>): Position {
+  return {x: x + (offset.x ?? 0), y: y + (offset.y ?? 0)};
 }
 
 /**

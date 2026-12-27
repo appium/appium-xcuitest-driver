@@ -568,6 +568,32 @@ describe('AtomsBackend', function () {
     assert.deepStrictEqual({x: moveToTarget.x, y: moveToTarget.y}, {x: 300, y: 300});
   });
 
+  it('performActions resolves the origin of a touch after the text before it was typed', async function () {
+    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+    seedIdentityCalibration();
+    const isTextTyped = () => proxyStub.args.some(([, , body]: any[]) => body?.actions[0].type === 'key');
+    executeAtomStub.withArgs('execute_script').callsFake(async () => ({x: 100, y: isTextTyped() ? 200 : 500}));
+    const pause = {type: 'pause', duration: 0};
+    const tap = (id: string) => [
+      {type: 'pointerMove', duration: 0, origin: {ELEMENT: id}, x: 0, y: 0},
+      {type: 'pointerDown', button: 0},
+      {type: 'pointerUp', button: 0},
+    ];
+
+    await backend.performActions([
+      {type: 'pointer', id: 'finger1', actions: [...tap(':wdc:1'), pause, pause, ...tap(':wdc:2')]},
+      {
+        type: 'key',
+        id: 'key',
+        actions: [pause, pause, pause, {type: 'keyDown', value: 'a'}, {type: 'keyUp', value: 'a'}],
+      },
+    ] as any);
+
+    const [firstTouch, , secondTouch] = proxyStub.withArgs('/actions').args.map(([, , body]: any[]) => body.actions[0]);
+    assert.strictEqual(firstTouch.actions[0].y, 500);
+    assert.strictEqual(secondTouch.actions[0].y, 200);
+  });
+
   it('performActions leaves a native element origin untouched - it is shaped just like a web element, but is not one', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // never cached via the web-execution machinery, so this is a native element, not a web one
