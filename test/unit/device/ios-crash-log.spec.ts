@@ -74,6 +74,54 @@ describe('IOSCrashLog', function () {
     }
   });
 
+  it('retries only the report that failed to read on the next poll', async function () {
+    const client = {
+      listCrashes: sandbox.stub().resolves(['a.ips', 'b.ips', 'c.ips']),
+      exportCrash: sandbox.stub().callsFake(async (name: string, dst: string) => {
+        await fs.writeFile(path.join(dst, name), name, 'utf8');
+      }),
+      close: sandbox.stub().resolves(),
+    };
+    client.listCrashes.onFirstCall().resolves([]);
+    sandbox.stub(CrashReportsClient, 'create').resolves(client as unknown as CrashReportsClient);
+    const crashLog = new IOSCrashLog({udid: 'udid', log: logger.getLogger('IOSCrashLog test')});
+    await crashLog.startCapture();
+    sandbox
+      .stub(fs, 'readFile')
+      .callThrough()
+      .onSecondCall()
+      .rejects(Object.assign(new Error('I/O error'), {code: 'EIO'}));
+
+    const poll = async () => (await crashLog.getLogs()).map(({message}) => message);
+    assert.deepStrictEqual(await poll(), ['a.ips', 'c.ips']);
+    assert.deepStrictEqual(await poll(), ['b.ips']);
+    assert.deepStrictEqual(await poll(), []);
+  });
+
+  it('does not replay a known Simulator report after a failed UDID check', async function () {
+    const tmpRoot = await tempDir.openDir();
+    try {
+      sandbox.stub(process.env, 'HOME').value(tmpRoot);
+      const reportsRoot = path.join(tmpRoot, 'Library', 'Logs', 'DiagnosticReports');
+      await fs.mkdirp(reportsRoot);
+      const udid = 'C0FFEE00-0000-4000-8000-000000000000';
+      const known = path.join(reportsRoot, 'known.ips');
+      await fs.writeFile(known, `known ${udid}`, 'utf8');
+      const crashLog = new IOSCrashLog({sim: {udid} as Simulator, log: logger.getLogger('IOSCrashLog test')});
+      await crashLog.startCapture();
+      await fs.writeFile(path.join(reportsRoot, 'new.ips'), `new ${udid}`, 'utf8');
+      sandbox.stub(fs, 'createReadStream').callThrough().withArgs(known).onFirstCall().throws(new Error('EIO'));
+
+      assert.deepStrictEqual(
+        (await crashLog.getLogs()).map(({message}) => message),
+        [`new ${udid}`],
+      );
+      assert.deepStrictEqual(await crashLog.getLogs(), []);
+    } finally {
+      await fs.rimraf(tmpRoot);
+    }
+  });
+
   it('finds a new Simulator crash report listed before the last 20 known ones', async function () {
     const tmpRoot = await tempDir.openDir();
     try {

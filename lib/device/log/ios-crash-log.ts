@@ -106,8 +106,8 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
     }
 
     this.log.debug(`Found ${util.pluralize('fresh crash report', diffFiles.length, true)}`);
-    await this._serializeCrashes(diffFiles);
-    this._recentCrashFiles = crashFiles;
+    const failedReads = await this._serializeCrashes(diffFiles);
+    this._recentCrashFiles = crashFiles.filter((file) => !failedReads.has(file));
     return super.getLogs();
   }
 
@@ -120,8 +120,9 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
     return toLogEntry(message, timestamp);
   }
 
-  /** Reads crash file contents and {@link IOSLog.broadcast}s them as `[text, mtime]` tuples. */
-  private async _serializeCrashes(paths: string[]): Promise<void> {
+  /** Broadcasts crash reports and returns paths to retry if still listed on the next poll. */
+  private async _serializeCrashes(paths: string[]): Promise<Set<string>> {
+    const failedReads = new Set<string>();
     const tmpRoot = await tempDir.openDir();
     try {
       for (const filePath of paths) {
@@ -144,8 +145,9 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
           const {ctime} = await fs.stat(fullPath);
           entry = [await fs.readFile(fullPath, 'utf8'), ctime.getTime()];
         } catch (e) {
+          failedReads.add(filePath);
           this.log.warn(
-            `Cannot read the crash report '${filePath}'. Skipping it. Original error: ${(e as Error).message}`,
+            `Cannot read the crash report '${filePath}'. Skipping it for this poll. Original error: ${(e as Error).message}`,
           );
           continue;
         }
@@ -154,6 +156,7 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
     } finally {
       await fs.rimraf(tmpRoot);
     }
+    return failedReads;
   }
 
   /**
@@ -226,7 +229,8 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
         return await grepFile(filePath, simUdid, {caseInsensitive: true});
       } catch (err) {
         this.log.warn(err);
-        return false;
+        // A transient failure checking the UDID must not make a known report look new on recovery.
+        return this._recentCrashFiles.includes(filePath);
       }
     });
   }
