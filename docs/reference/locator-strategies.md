@@ -13,8 +13,8 @@ article.
 |---|---|---|
 |`className`|⭐⭐⭐⭐⭐|`XCUIElementTypeButton`|
 
-This strategy is mapped to the element's `type` [attribute](element-attributes.md). The full list of
-supported XCUIElement type names can be found in the [XCTest documentation on `XCUIElementType`](https://developer.apple.com/documentation/xcuiautomation/xcuielement/elementtype).
+This strategy is mapped to the element's [`type` attribute](./element-attributes.md#type). The full
+list of supported XCUIElement type names can be found in the [XCTest documentation on `XCUIElementType`](https://developer.apple.com/documentation/xcuiautomation/xcuielement/elementtype).
 
 !!! info "When to Use"
 
@@ -30,7 +30,7 @@ supported XCUIElement type names can be found in the [XCTest documentation on `X
 |---|---|---|
 |`name`|⭐⭐⭐⭐⭐|`my name`|
 
-This strategy is mapped to the element's `name` [attribute](element-attributes.md).
+This strategy is mapped to the element's [`name` attribute](./element-attributes.md#name).
 
 !!! info "When to Use"
 
@@ -59,11 +59,10 @@ This strategy is an alias for the [`name` strategy](#name).
 
 |<div style="width:12em">Name</div>|Speed Ranking|Example|
 |---|---|---|
-|`-ios predicate string`|⭐⭐⭐⭐⭐|`(name == 'done' OR value == 'done') AND type IN {'XCUIElementTypeButton', 'XCUIElementTypeKey'}`|
+|`-ios predicate string`|⭐⭐⭐⭐⭐|`name == 'done'`|
 
-This strategy is mapped to the native XCTest predicate locator. Check the [Predicate Locator Strategy guide](../guides/ios-predicate.md)
-for more details on how to build effective predicate expressions. All supported element [attributes](element-attributes.md)
-can be used in these expressions.
+This strategy is mapped to the native XCTest predicate locator. Refer to the [Predicate Locator Strategy guide](../guides/ios-predicate.md)
+for more details on how to build effective predicate expressions.
 
 !!! info "When to Use"
 
@@ -77,11 +76,10 @@ can be used in these expressions.
 |`-ios class chain`|⭐⭐⭐⭐|`**/XCUIElementTypeCell[$name == 'done' OR value == 'done'$]/XCUIElementTypeButton[-1]`|
 
 This strategy is mapped to the native XCTest predicate locator, but with respect to the actual
-element tree hierarchy. Such locators are basically a supertype of [predicate string](#predicate-string).
-Since WebDriverAgent 17.1.0 (required by XCUITest driver 13.7.0 and later), class chains
-also support axis steps for the parent, ancestors and siblings of the matched elements, which previously required XPath.
-Read the [Class Chain Locator Strategy](../guides/ios-class-chain.md) article
-for more details on how to build such locators.
+element tree hierarchy. Such locators are basically a supertype of [predicate string](#predicate-string),
+and aim to be a more performant alternative to [XPath](#xpath), with support for features like axes
+and positions. Refer to the [Class Chain Locator Strategy guide](../guides/ios-class-chain.md) for
+more details on how to build such locators.
 
 !!! info "When to Use"
 
@@ -99,15 +97,15 @@ This strategy is not natively supported by XCTest, and relies on the XML tree ge
 XCUITest driver's page source API. As a result, such locators can be much slower compared to all
 other ones - sometimes up to 10x slower.
 
-Only XPath 1.0 is supported. WebDriverAgent 13.2.0+ adds [XPath 2–style string extension
-functions](./xpath-extensions.md) (`matches`, `ends-with`, `lower-case`, `upper-case`, `replace`,
-`tokenize`, `string-join`) for richer string matching in locators.
+Only XPath 1.0 is supported, though with support for several [XPath 2.0-style extension functions](./xpath-extensions.md)
+(`matches`, `ends-with`, `lower-case`, `upper-case`, `replace`, `tokenize`, `string-join`).
 
-!!! warning "Deprecated"
+!!! warning "Legacy Class Names Deprecated"
 
-    Legacy UIA class names (for example `UIAButton`) in xpath locators are deprecated. Their automatic
-    replacement with `XCUIElementType...` class names will be removed in the next major driver version,
-    and such locators will then fail. Use native `XCUIElementType...` class names instead.
+    Legacy UIA class names (e.g. `UIAButton`), in XPath locators, which are currently automatically
+    replaced with `XCUIElementType...` class names, are deprecated. Their automatic replacement
+    will be removed in the next major driver version, and such locators will then fail. Use native
+    `XCUIElementType...` class names instead.
 
 !!! info "When to Use"
 
