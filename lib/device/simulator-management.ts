@@ -11,7 +11,7 @@ import {util, timing} from 'appium/support.js';
 
 import {UDID_AUTO} from '../constants.js';
 import type {XCUITestDriverOpts} from '../desired-caps.js';
-import {isEmpty, normalizePlatformName} from '../utils/index.js';
+import {isEmpty, normalizePlatformName, normalizePlatformVersion} from '../utils/index.js';
 import type {DeviceDriver} from './device-driver.js';
 import {buildSafariPreferences} from './safari-preferences.js';
 
@@ -136,8 +136,9 @@ export async function getExistingSim(
     return null;
   }
 
-  const devices = (await listSimulators({devicesSetPath})).filter(
-    (d) => d.platform === platform && d.sdk === platformVersion,
+  const devices = filterByPlatformVersion(
+    (await listSimulators({devicesSetPath})).filter((d) => d.platform === platform),
+    platformVersion,
   );
   this.log.debug(
     `Looking for an existing Simulator with platformName: ${platform}, ` +
@@ -156,6 +157,26 @@ export async function getExistingSim(
     }
   }
   return null;
+}
+
+/**
+ * Selects the simulators that run the given platform version.
+ * Simulators are listed with a `major.minor` version, while the capability may also be given
+ * as `major` or `major.minor.patch`. Exact matches go first, then the normalized version
+ * (`18` -> `18.0`, `18.4.1` -> `18.4`), then any minor version when only the major number
+ * is given. `createSimulator` picks a runtime for a major only version the same way.
+ */
+function filterByPlatformVersion(devices: SimulatorListEntry[], platformVersion: string): SimulatorListEntry[] {
+  const versions = [platformVersion];
+  try {
+    versions.push(normalizePlatformVersion(platformVersion));
+  } catch {}
+  return [
+    ...new Set([
+      ...versions.flatMap((version) => devices.filter((d) => d.sdk === version)),
+      ...devices.filter((d) => d.sdk.startsWith(`${platformVersion}.`)),
+    ]),
+  ];
 }
 
 /**
