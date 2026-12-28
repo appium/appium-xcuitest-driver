@@ -74,12 +74,14 @@ const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame wit
 const IN_VIEW_CENTER_POINT_SCRIPT = `
   var el = arguments[0];
   var rect = el.getBoundingClientRect();
-  var clientWidth = document.documentElement.clientWidth;
-  var clientHeight = document.documentElement.clientHeight;
+  // The keyboard makes only the visual viewport smaller. On iOS, the rect is relative to its top left corner.
+  var vv = window.visualViewport;
+  var width = vv ? vv.width : document.documentElement.clientWidth;
+  var height = vv ? vv.height : document.documentElement.clientHeight;
   var x0 = Math.max(0, Math.min(rect.left, rect.left + rect.width));
-  var x1 = Math.min(clientWidth, Math.max(rect.left, rect.left + rect.width));
+  var x1 = Math.min(width, Math.max(rect.left, rect.left + rect.width));
   var y0 = Math.max(0, Math.min(rect.top, rect.top + rect.height));
-  var y1 = Math.min(clientHeight, Math.max(rect.top, rect.top + rect.height));
+  var y1 = Math.min(height, Math.max(rect.top, rect.top + rect.height));
   if (x0 >= x1 || y0 >= y1) {
     return null;
   }
