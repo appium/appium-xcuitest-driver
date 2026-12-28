@@ -415,6 +415,11 @@ describe('web calibration overlay', () => {
     ['centers the taps above a keyboard that ends before the webview', {x: 0, y: 410, width: 400, height: 180}, 230],
     ['keeps the taps at the center when no keyboard is shown', null, 350],
     [
+      'keeps the taps at the center when the keyboard is in the upper half',
+      {x: 0, y: 100, width: 400, height: 200},
+      350,
+    ],
+    [
       'keeps the taps at the center when the keyboard is below the webview',
       {x: 0, y: 700, width: 400, height: 100},
       350,

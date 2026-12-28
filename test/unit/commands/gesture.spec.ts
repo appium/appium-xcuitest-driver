@@ -591,17 +591,31 @@ describe('performActions', function () {
     });
 
     it('waits for a pause between a touch and text', async function () {
-      const started = Date.now();
-      await perform([...tap(1), pause(200), pause(), pause()], [pause(), pause(), pause(), pause(), ...press('a')]);
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const result = perform(
+        [...tap(1), pause(200), pause(), pause()],
+        [pause(), pause(), pause(), pause(), ...press('a')],
+      );
 
-      assert.ok(Date.now() - started >= 190);
+      await clock.tickAsync(199);
+      assert.strictEqual(proxyStub.callCount, 1);
+      await clock.tickAsync(1);
+      assert.strictEqual(proxyStub.callCount, 2);
+      await result;
     });
 
     it('waits for a pause at the end', async function () {
-      const started = Date.now();
-      await perform(tap(1), [pause(), pause(), pause(), ...press('a'), pause(200)]);
+      const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      let isDone = false;
+      const result = perform(tap(1), [pause(), pause(), pause(), ...press('a'), pause(200)]).then(() => {
+        isDone = true;
+      });
 
-      assert.ok(Date.now() - started >= 190);
+      await clock.tickAsync(199);
+      assert.strictEqual(isDone, false);
+      await clock.tickAsync(1);
+      assert.strictEqual(isDone, true);
+      await result;
     });
 
     it('sends a touch with a held key as one request', async function () {
