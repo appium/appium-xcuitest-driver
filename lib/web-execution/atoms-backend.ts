@@ -1,7 +1,6 @@
 import type {ActionSequence, AppiumLogger, Cookie, Element, Position, Rect, Size, StringRecord} from '@appium/types';
 import type {AtomName, RemoteDebugger} from 'appium-remote-debugger';
 import {errors} from 'appium/driver.js';
-import {util} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
 
 import {NATIVE_WIN} from '../commands/constants.js';
@@ -13,7 +12,6 @@ import {
   getScriptTimeoutMs,
   hasElementId,
   hasWebElementId,
-  isConditionUnmetError,
   isEmpty,
   prepareInputValue,
   toErrorMessage,
@@ -62,11 +60,6 @@ export interface AtomsDriver {
 
 const CLOSE_WINDOW_TIMEOUT_MS = 5000;
 const CLOSE_WINDOW_INTERVAL_MS = 100;
-const MAX_ORIGIN_CHECKS = 2;
-const FOCUS_TIMEOUT_MS = 1000;
-const FOCUS_INTERVAL_MS = 100;
-// A longer press can select text or open a menu instead of a tap
-const LONG_PRESS_MS = 500;
 
 // WebKit's wording for a cross-origin frame access failure.
 const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame with origin/i;
@@ -75,60 +68,22 @@ const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame wit
 // clipped to the current viewport - returning null when the clipped rectangle is empty (the
 // element is entirely out of view). Deliberately reads via getBoundingClientRect() rather than
 // the get_top_left_coordinates/get_size atoms, which scroll the element into view as a side
-// effect: all origins of one WDA request are resolved before it is sent, so a lookup that scrolls
-// could shift the page and invalidate coordinates already resolved for an earlier origin in it.
+// effect: resolveWebElementActionOrigins resolves every origin in a sequence up front, before WDA
+// drives any input, so a lookup that scrolls could shift the page and invalidate coordinates
+// already resolved for an earlier origin in that same sequence.
 const IN_VIEW_CENTER_POINT_SCRIPT = `
   var el = arguments[0];
   var rect = el.getBoundingClientRect();
-  var vv = window.visualViewport;
-  // Not offsetLeft and offsetTop: when the keyboard moves the page, iOS already includes them in the rect.
-  var left = vv ? vv.pageLeft - window.scrollX : 0;
-  var top = vv ? vv.pageTop - window.scrollY : 0;
-  var right = left + (vv ? vv.width : document.documentElement.clientWidth);
-  var bottom = top + (vv ? vv.height : document.documentElement.clientHeight);
-  var x0 = Math.max(left, Math.min(rect.left, rect.left + rect.width));
-  var x1 = Math.min(right, Math.max(rect.left, rect.left + rect.width));
-  var y0 = Math.max(top, Math.min(rect.top, rect.top + rect.height));
-  var y1 = Math.min(bottom, Math.max(rect.top, rect.top + rect.height));
+  var clientWidth = document.documentElement.clientWidth;
+  var clientHeight = document.documentElement.clientHeight;
+  var x0 = Math.max(0, Math.min(rect.left, rect.left + rect.width));
+  var x1 = Math.min(clientWidth, Math.max(rect.left, rect.left + rect.width));
+  var y0 = Math.max(0, Math.min(rect.top, rect.top + rect.height));
+  var y1 = Math.min(clientHeight, Math.max(rect.top, rect.top + rect.height));
   if (x0 >= x1 || y0 >= y1) {
     return null;
   }
-  return {x: (x0 + x1) / 2, y: (y0 + y1) / 2, left: left, top: top, right: right, bottom: bottom};
-`;
-
-// Window-scoped name of the note about the text field that the next tap must focus.
-const TAPPED_FIELD_MARKER = '__appiumTappedField';
-
-// Returns false, and makes no note, if arguments[0] takes no text or the tap is outside of it.
-const NOTE_TAPPED_FIELD_SCRIPT = `
-  var el = arguments[0];
-  var rect = el.getBoundingClientRect();
-  var field = (el.localName === 'label' && el.control) || el;
-  // Inside editable content only its host gets the focus. A text control in it has its own.
-  while (!('readOnly' in field) && field.parentElement && field.parentElement.isContentEditable) {
-    field = field.parentElement;
-  }
-  // The body is the active element also when nothing has the focus.
-  if (!field.matches(':read-write') || field === document.body || field === document.documentElement ||
-      Math.abs(arguments[1]) > rect.width / 2 || Math.abs(arguments[2]) > rect.height / 2) {
-    return false;
-  }
-  var note = {field: field, isFocused: false, onFocus: function () { note.isFocused = true; }};
-  field.addEventListener('focus', note.onFocus);
-  window.${TAPPED_FIELD_MARKER} = note;
-  return true;
-`;
-
-// A page can move the focus on, replace the field or load another page after the tap: that is not a failure.
-const CHECK_TAPPED_FIELD_SCRIPT = `
-  var note = window.${TAPPED_FIELD_MARKER};
-  var isReached = !note || note.isFocused || !note.field.isConnected ||
-    note.field.getRootNode().activeElement === note.field;
-  if (note && (isReached || arguments[0])) {
-    note.field.removeEventListener('focus', note.onFocus);
-    delete window.${TAPPED_FIELD_MARKER};
-  }
-  return isReached;
+  return {x: (x0 + x1) / 2, y: (y0 + y1) / 2};
 `;
 
 /**
@@ -462,24 +417,9 @@ export class AtomsBackend implements WebExecutionBackend {
   async performActions(actions: ActionSequence[]): Promise<void> {
     // atoms have no actions implementation of their own, but WDA can still drive real touch
     // input against on-screen web content. Web element origins are resolved to native
-    // coordinates before each request, since WDA has no notion of them.
-    let hasNote = false;
-    try {
-      await performActionsViaWDA(this.driver, actions, async (phaseActions, {isKeys, areKeysNext}) => {
-        if (isKeys && hasNote) {
-          await this.waitForTappedFieldFocus();
-          hasNote = false;
-        }
-        if (areKeysNext) {
-          hasNote = await this.noteTappedField(phaseActions);
-        }
-        return await this.resolveWebElementActionOrigins(phaseActions);
-      });
-    } finally {
-      if (hasNote) {
-        await this.forgetTappedField();
-      }
-    }
+    // coordinates first, the same way `nativeWebTap` does, since WDA has no notion of them.
+    const resolvedActions = await this.resolveWebElementActionOrigins(actions);
+    await performActionsViaWDA(this.driver, resolvedActions);
   }
 
   async releaseActions(): Promise<void> {
@@ -519,47 +459,6 @@ export class AtomsBackend implements WebExecutionBackend {
     await this.driver.remote.deleteCookie(cookie.name, url);
   }
 
-  /** Makes a note in the page if the last tap must focus a text field, and returns whether it did. */
-  private async noteTappedField(actions: ActionSequence[]): Promise<boolean> {
-    const move = getLastTapMove(actions);
-    if (!hasWebElementId(move?.origin)) {
-      return false;
-    }
-    const args = [this.driver.getAtomsElement(move.origin), move.x ?? 0, move.y ?? 0];
-    return await this.driver.executeAtom<boolean>('execute_script', [NOTE_TAPPED_FIELD_SCRIPT, args]);
-  }
-
-  /**
-   * Keys go to the element with the focus, and the on-screen keyboard can get the tap instead of the field:
-   * it can come back at any time between the last look at the page and the touch.
-   *
-   * @throws {errors.ElementClickInterceptedError} If the tapped field does not get the focus
-   */
-  private async waitForTappedFieldFocus(): Promise<void> {
-    try {
-      await waitForCondition(
-        async () => await this.driver.executeAtom<boolean>('execute_script', [CHECK_TAPPED_FIELD_SCRIPT, [false]]),
-        {waitMs: FOCUS_TIMEOUT_MS, intervalMs: FOCUS_INTERVAL_MS},
-      );
-    } catch (err) {
-      if (!isConditionUnmetError(err)) {
-        throw err;
-      }
-      throw new errors.ElementClickInterceptedError(
-        'The touch was sent, but the text field did not get the focus, so the keys after it were not sent. ' +
-          'The on-screen keyboard can cover the field: scroll the field into view or hide the keyboard first',
-      );
-    }
-  }
-
-  private async forgetTappedField(): Promise<void> {
-    try {
-      await this.driver.executeAtom('execute_script', [CHECK_TAPPED_FIELD_SCRIPT, [true]]);
-    } catch (err) {
-      this.driver.log.debug(`Could not remove the note about the tapped field: ${toErrorMessage(err)}`);
-    }
-  }
-
   /**
    * Resolves every web element origin in a W3C action sequence (a `pointerMove` or `scroll`
    * action whose `origin` is a web element, e.g. `driver.action('pointer').move({origin: el})`)
@@ -575,95 +474,43 @@ export class AtomsBackend implements WebExecutionBackend {
    */
   private async resolveWebElementActionOrigins(actions: ActionSequence[]): Promise<ActionSequence[]> {
     const resolvedActions = structuredClone(actions);
-    const moves = resolvedActions
-      .flatMap((sequence): any[] => (sequence as any).actions ?? [])
-      .filter((action) => hasWebElementId(action?.origin));
-    const positions = await this.resolveMovesToNativeCoords(moves);
-    for (const [index, move] of moves.entries()) {
-      Object.assign(move, {origin: 'viewport', ...positions[index]});
+    for (const sequence of resolvedActions) {
+      for (const action of ((sequence as any).actions ?? []) as any[]) {
+        if (!hasWebElementId(action?.origin)) {
+          continue;
+        }
+        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x, action.y);
+        action.origin = 'viewport';
+        action.x = x;
+        action.y = y;
+      }
     }
     return resolvedActions;
   }
 
   /**
-   * Converts moves from web elements (each with its own `x`/`y` offset from the element's
+   * Converts a single web element origin (plus its action's own `x`/`y` offset from the element's
    * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
    * native screen coordinates via `translateWebCoords`'s calibrated transform.
    *
-   * Measures the elements again after the translations, because a calibration takes time and the
-   * keyboard can move the page or cover an element meanwhile. If something moved, the next
-   * translation can calibrate again, so that one is checked too.
-   *
    * @see {@linkcode resolveWebElementActionOrigins}
-   * @throws {errors.MoveTargetOutOfBoundsError} If an element is currently entirely out of view
+   * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
    */
-  private async resolveMovesToNativeCoords(moves: any[]): Promise<Position[]> {
-    const elementIds = moves.map(({origin}) => util.unwrapElement(origin));
-    let centers = await this.measureInViewCenters(elementIds);
-    for (let check = 1; ; check++) {
-      const positions: Position[] = [];
-      for (const [index, {x, y}] of moves.entries()) {
-        const center = centers[index];
-        positions.push(await this.driver.translateWebCoords(center.x + (x ?? 0), center.y + (y ?? 0)));
-      }
-      if (check > MAX_ORIGIN_CHECKS) {
-        return positions;
-      }
-      const newCenters = await this.measureInViewCenters(elementIds);
-      if (centers.every((center, index) => isSameInViewCenter(center, newCenters[index]))) {
-        return positions;
-      }
-      this.driver.log.debug(`An origin moved while the coordinates were translated (check ${check})`);
-      centers = newCenters;
-    }
-  }
-
-  /** Measures each element once, also if its id is in the list many times. */
-  private async measureInViewCenters(elementIds: string[]): Promise<InViewCenter[]> {
-    const centers = new Map<string, InViewCenter>();
-    for (const id of new Set(elementIds)) {
-      centers.set(id, await this.measureInViewCenter(this.driver.getAtomsElement(id)));
-    }
-    return elementIds.map((id) => centers.get(id) as InViewCenter);
-  }
-
-  private async measureInViewCenter(atomsElement: AtomsElement): Promise<InViewCenter> {
+  private async resolveElementOriginToNativeCoords(
+    origin: Element,
+    offsetX: number,
+    offsetY: number,
+  ): Promise<Position> {
+    const atomsElement = this.driver.getAtomsElement(origin);
     const center = (await this.driver.executeAtom('execute_script', [
       IN_VIEW_CENTER_POINT_SCRIPT,
       [atomsElement],
-    ])) as InViewCenter | null;
+    ])) as Position | null;
     if (!center) {
       throw new errors.MoveTargetOutOfBoundsError(
         'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
       );
     }
-    return center;
+    return await this.driver.translateWebCoords(center.x + offsetX, center.y + offsetY);
   }
-}
-
-/** Gets the move before the last tap: one finger that goes down and up in the same place. */
-function getLastTapMove(actions: ActionSequence[]): any {
-  const fingers = actions
-    .map((source): any[] => source.actions ?? [])
-    .filter((items) => items.some(({type}) => type === 'pointerDown'));
-  if (fingers.length !== 1) {
-    return;
-  }
-  const [items] = fingers;
-  const downIndex = items.findLastIndex(({type}) => type === 'pointerDown');
-  const upIndex = items.findIndex(({type}, index) => index > downIndex && type === 'pointerUp');
-  const press = items.slice(downIndex + 1, upIndex);
-  const pressMs = press.reduce((sum, {duration}) => sum + (duration ?? 0), 0);
-  if (press.some(({type}) => type !== 'pause') || pressMs >= LONG_PRESS_MS) {
-    return;
-  }
-  return items.slice(0, downIndex).findLast(({type}) => type === 'pointerMove');
-}
-
-/** Result of {@linkcode IN_VIEW_CENTER_POINT_SCRIPT}: the point and the edges of the visible area. */
-type InViewCenter = Position & Record<'left' | 'top' | 'right' | 'bottom', number>;
-
-/** Safari reports sub-pixel jitter, which does not affect taps. */
-function isSameInViewCenter(a: InViewCenter, b: InViewCenter): boolean {
-  return (Object.keys(a) as (keyof InViewCenter)[]).every((key) => Math.abs(a[key] - b[key]) < 1);
 }
