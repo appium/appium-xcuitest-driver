@@ -569,23 +569,32 @@ describe('AtomsBackend', function () {
     assert.deepStrictEqual({x: moveToTarget.x, y: moveToTarget.y}, {x: 300, y: 300});
   });
 
-  for (const [title, top, expectedY] of [
-    ['uses the center of the part above the keyboard', 350, 360],
-    ['rejects an origin behind the keyboard', 390, null],
+  for (const [title, pageY, top, expectedY] of [
+    ['uses the center of the part above the keyboard', 312, 350, 360],
+    ['rejects an origin behind the keyboard', 312, 390, null],
+    ['accepts a visible origin when client coordinates start above the visible area', 9, 441, 461],
   ] as const) {
     it(`performActions ${title}`, async function () {
       const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
       seedIdentityCalibration();
       const page = {
+        scrollX: 0,
+        scrollY: 312,
         visualViewport: {width: 390, height: 370},
         document: {documentElement: {clientWidth: 390, clientHeight: 700}},
       };
       const element = {getBoundingClientRect: () => ({left: 20, top, width: 300, height: 40})};
-      executeAtomStub
-        .withArgs('execute_script')
-        .callsFake(async (_name: string, [script]: any[]) =>
-          runInNewContext(`(function () {${script}})(element)`, {window: page, document: page.document, element, Math}),
-        );
+      executeAtomStub.withArgs('execute_script').callsFake(async (_name: string, [script]: any[]) =>
+        runInNewContext(`(function () {${script}})(element)`, {
+          window: page,
+          document: page.document,
+          element,
+          MouseEvent: class {
+            pageX = 0;
+            pageY = pageY;
+          },
+        }),
+      );
       const actions = [
         {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0}]},
       ] as any;
