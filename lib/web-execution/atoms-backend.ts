@@ -1,6 +1,7 @@
 import type {ActionSequence, AppiumLogger, Cookie, Element, Position, Rect, Size, StringRecord} from '@appium/types';
 import type {AtomName, RemoteDebugger} from 'appium-remote-debugger';
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
 
 import {NATIVE_WIN} from '../commands/constants.js';
@@ -61,7 +62,7 @@ export interface AtomsDriver {
 
 const CLOSE_WINDOW_TIMEOUT_MS = 5000;
 const CLOSE_WINDOW_INTERVAL_MS = 100;
-const MAX_ORIGIN_MEASURE_ATTEMPTS = 3;
+const MAX_ORIGIN_CHECKS = 2;
 const FOCUS_TIMEOUT_MS = 1000;
 const FOCUS_INTERVAL_MS = 100;
 // A longer press can select text or open a menu instead of a tap
@@ -574,49 +575,56 @@ export class AtomsBackend implements WebExecutionBackend {
    */
   private async resolveWebElementActionOrigins(actions: ActionSequence[]): Promise<ActionSequence[]> {
     const resolvedActions = structuredClone(actions);
-    for (const sequence of resolvedActions) {
-      for (const action of ((sequence as any).actions ?? []) as any[]) {
-        if (!hasWebElementId(action?.origin)) {
-          continue;
-        }
-        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x ?? 0, action.y ?? 0);
-        action.origin = 'viewport';
-        action.x = x;
-        action.y = y;
-      }
+    const moves = resolvedActions
+      .flatMap((sequence): any[] => (sequence as any).actions ?? [])
+      .filter((action) => hasWebElementId(action?.origin));
+    const positions = await this.resolveMovesToNativeCoords(moves);
+    for (const [index, move] of moves.entries()) {
+      Object.assign(move, {origin: 'viewport', ...positions[index]});
     }
     return resolvedActions;
   }
 
   /**
-   * Converts a single web element origin (plus its action's own `x`/`y` offset from the element's
+   * Converts moves from web elements (each with its own `x`/`y` offset from the element's
    * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
    * native screen coordinates via `translateWebCoords`'s calibrated transform.
    *
-   * Measures again after the translation, because a calibration takes time and the keyboard can
-   * move the page or cover the element meanwhile.
+   * Measures the elements again after the translations, because a calibration takes time and the
+   * keyboard can move the page or cover an element meanwhile. If something moved, the next
+   * translation can calibrate again, so that one is checked too.
    *
    * @see {@linkcode resolveWebElementActionOrigins}
-   * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
+   * @throws {errors.MoveTargetOutOfBoundsError} If an element is currently entirely out of view
    */
-  private async resolveElementOriginToNativeCoords(
-    origin: Element,
-    offsetX: number,
-    offsetY: number,
-  ): Promise<Position> {
-    const atomsElement = this.driver.getAtomsElement(origin);
-    const translate = async ({x, y}: Position) => await this.driver.translateWebCoords(x + offsetX, y + offsetY);
-    let center = await this.measureInViewCenter(atomsElement);
-    for (let attempt = 1; attempt <= MAX_ORIGIN_MEASURE_ATTEMPTS; attempt++) {
-      const position = await translate(center);
-      const newCenter = await this.measureInViewCenter(atomsElement);
-      if (isSameInViewCenter(center, newCenter)) {
-        return position;
+  private async resolveMovesToNativeCoords(moves: any[]): Promise<Position[]> {
+    const elementIds = moves.map(({origin}) => util.unwrapElement(origin));
+    let centers = await this.measureInViewCenters(elementIds);
+    for (let check = 1; ; check++) {
+      const positions: Position[] = [];
+      for (const [index, {x, y}] of moves.entries()) {
+        const center = centers[index];
+        positions.push(await this.driver.translateWebCoords(center.x + (x ?? 0), center.y + (y ?? 0)));
       }
-      this.driver.log.debug(`The origin moved while its coordinates were translated (attempt ${attempt})`);
-      center = newCenter;
+      if (check > MAX_ORIGIN_CHECKS) {
+        return positions;
+      }
+      const newCenters = await this.measureInViewCenters(elementIds);
+      if (centers.every((center, index) => isSameInViewCenter(center, newCenters[index]))) {
+        return positions;
+      }
+      this.driver.log.debug(`An origin moved while the coordinates were translated (check ${check})`);
+      centers = newCenters;
     }
-    return await translate(center);
+  }
+
+  /** Measures each element once, also if its id is in the list many times. */
+  private async measureInViewCenters(elementIds: string[]): Promise<InViewCenter[]> {
+    const centers = new Map<string, InViewCenter>();
+    for (const id of new Set(elementIds)) {
+      centers.set(id, await this.measureInViewCenter(this.driver.getAtomsElement(id)));
+    }
+    return elementIds.map((id) => centers.get(id) as InViewCenter);
   }
 
   private async measureInViewCenter(atomsElement: AtomsElement): Promise<InViewCenter> {

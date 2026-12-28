@@ -615,8 +615,9 @@ describe('AtomsBackend', function () {
 
   for (const [title, laterReads, expectedY] of [
     ['does not touch if the keyboard covers the origin while its coordinates are translated', [null], null],
+    ['does not touch if the keyboard covers an origin that moved before', [{x: 100, y: 200}, null], null],
     ['touches the new place if the origin moves while its coordinates are translated', [{x: 100, y: 200}], 200],
-    ['touches the newest place of an origin that never stops moving', [440, 430, 420].map((y) => ({x: 100, y})), 420],
+    ['touches the newest place of an origin that never stops moving', [440, 430, 420].map((y) => ({x: 100, y})), 430],
   ] as const) {
     it(`performActions ${title}`, async function () {
       const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
@@ -644,6 +645,60 @@ describe('AtomsBackend', function () {
       assert.strictEqual((proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions[0].y, expectedY);
     });
   }
+
+  it('performActions looks two times at an element that is the origin of many moves', async function () {
+    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+    seedIdentityCalibration();
+    executeAtomStub.withArgs('execute_script').resolves({x: 100, y: 200});
+    const path = [0, 10, 20, 30].map((x) => ({
+      type: 'pointerMove',
+      duration: 50,
+      origin: {ELEMENT: ':wdc:1'},
+      x,
+      y: 0,
+    }));
+
+    await backend.performActions([{type: 'pointer', id: 'finger1', actions: path}] as any);
+
+    const moves = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
+    assert.deepStrictEqual(
+      moves.map(({x}: any) => x),
+      [100, 110, 120, 130],
+    );
+    assert.strictEqual(executeAtomStub.callCount, 2);
+  });
+
+  it('performActions touches the new place of the first origin if the page moves while the second one is translated', async function () {
+    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+    seedIdentityCalibration();
+    let top = 0;
+    executeAtomStub
+      .withArgs('execute_script')
+      .callsFake(async (_name: string, [, [element]]: any[]) =>
+        JSON.stringify(element).includes(':wdc:1') ? {x: 100, y: 500 - top} : {x: 300, y: 600 - top},
+      );
+    const translate = driver.translateWebCoords.bind(driver);
+    sandbox.stub(driver, 'translateWebCoords').callsFake(async (x, y) => {
+      top = x === 300 ? 200 : top;
+      return await translate(x, y);
+    });
+
+    await backend.performActions([
+      {
+        type: 'pointer',
+        id: 'finger1',
+        actions: [
+          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
+          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', duration: 250, origin: {ELEMENT: ':wdc:2'}, x: 0, y: 0},
+          {type: 'pointerUp', button: 0},
+        ],
+      },
+    ] as any);
+
+    const [from, , to] = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
+    assert.deepStrictEqual([from.y, to.y], [300, 400]);
+  });
 
   it('performActions resolves the origin of a touch after the text before it was typed', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
