@@ -103,7 +103,7 @@ export class DeviceDiscovery {
   }
 
   /**
-   * The lookup may select a simulator with another version than the requested one, e.g. 18.2 for `18`.
+   * The selected or created simulator may have another version than the requested one, e.g. 18.2 for `18`.
    * The session must then use the version of that simulator.
    */
   private async usePlatformVersionOf(simulator: Simulator): Promise<void> {
@@ -112,7 +112,7 @@ export class DeviceDiscovery {
     if (simulatorVersion && simulatorVersion !== this.platformVersion) {
       this.log.info(
         `The requested platformVersion is '${this.platformVersion}'. ` +
-          `Using the version of the selected simulator: '${simulatorVersion}'`,
+          `Using the version of the simulator: '${simulatorVersion}'`,
       );
       this.platformVersion = simulatorVersion;
     }
@@ -238,7 +238,7 @@ export class DeviceDiscovery {
     this.log.info('Using desired caps to create a new simulator');
     this.createdSimulator = true;
     const device = await this.config.createSimulator(this.resolvedSessionOpts);
-    await this.ensurePlatformVersion(device);
+    await this.usePlatformVersionOf(device);
     return this.toResult({device, realDevice: false, udid: device.udid});
   }
 

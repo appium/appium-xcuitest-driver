@@ -63,7 +63,9 @@ export async function createSim(this: DeviceDriver, opts: XCUITestDriverOpts = t
 
   const simName = `${APPIUM_SIM_PREFIX}-${util.uuidV4().toUpperCase()}-${deviceName}`;
   this.log.debug(`Creating a temporary Simulator device '${simName}'`);
-  const udid = await createSimulator(simName, deviceName, platformVersion, {platform, devicesSetPath});
+  // `createSimulator` finds no runtime for `18.4.1` if the installed one is `18.4`. A major only version stays as it is.
+  const runtimeVersion = platformVersion.replace(/^(\d+\.\d+)\..*$/, '$1');
+  const udid = await createSimulator(simName, deviceName, runtimeVersion, {platform, devicesSetPath});
   return await getSimulator(udid, {
     platform,
     checkExistence: false,

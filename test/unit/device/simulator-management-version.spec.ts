@@ -12,6 +12,7 @@ interface FakeSimulator {
 }
 
 let simulators: FakeSimulator[] = [];
+let createdVersions: string[] = [];
 
 function sim(udid: string, sdk: string, name = 'iPhone 16', platform = 'iOS'): FakeSimulator {
   return {udid, name, state: 'Shutdown', platform, sdk};
@@ -21,6 +22,10 @@ mock.module('appium-ios-simulator', {
   namedExports: {
     ...iosSimulatorModule,
     listSimulators: async () => simulators,
+    createSimulator: async (_name: string, _deviceName: string, platformVersion: string) => {
+      createdVersions.push(platformVersion);
+      return 'NEW-SIM';
+    },
     getSimulator: async (udid: string) => ({udid}),
   },
 });
@@ -101,6 +106,31 @@ describe('getExistingSim platformVersion matching', function () {
     simulators = [sim('SIM-TV', '18.0', 'Apple TV', 'tvOS')];
     assert.strictEqual(await lookup('18'), undefined);
   });
+});
+
+describe('createSim runtime version', function () {
+  const driver = {log: {debug: () => {}}} as any;
+
+  beforeEach(function () {
+    createdVersions = [];
+  });
+
+  for (const [platformVersion, expected] of [
+    ['18.4.1', '18.4'],
+    ['18.10.2', '18.10'],
+    ['18.4', '18.4'],
+    ['18', '18'],
+  ]) {
+    it(`is ${expected} for platformVersion ${platformVersion}`, async function () {
+      const result = await createSim.call(driver, {
+        platformVersion,
+        deviceName: 'iPhone 16',
+        platformName: 'iOS',
+      } as any);
+      assert.strictEqual(result.udid, 'NEW-SIM');
+      assert.deepStrictEqual(createdVersions, [expected]);
+    });
+  }
 });
 
 describe('createSim without deviceName', function () {

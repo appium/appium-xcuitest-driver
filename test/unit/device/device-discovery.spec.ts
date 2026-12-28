@@ -277,13 +277,13 @@ describe('device discovery', function () {
     });
 
     for (const enforceFreshSimulatorCreation of [true, false]) {
-      it(`stays as requested for a created simulator if enforceFreshSimulatorCreation is ${enforceFreshSimulatorCreation}`, async function () {
+      it(`comes from the created simulator if enforceFreshSimulatorCreation is ${enforceFreshSimulatorCreation}`, async function () {
         const result = await discover(
           {platformVersion: '18', enforceFreshSimulatorCreation},
           {createSimulator: async () => simulatorOf('18.2')},
         );
         assert.strictEqual(result.createdSimulator, true);
-        assert.strictEqual(result.platformVersion, '18');
+        assert.strictEqual(result.platformVersion, '18.2');
       });
     }
 
