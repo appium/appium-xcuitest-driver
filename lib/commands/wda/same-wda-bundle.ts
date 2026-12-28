@@ -2,6 +2,8 @@ import {lstat, readdir, readFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const MAX_FILE_BYTES = 64 * 1024 * 1024;
+const EXECUTABLE_FILE = 0o100755;
+const INSTALLED_LIBRARY = 0o100644;
 
 /**
  * Compare local Simulator bundles including plug-ins and file permissions.
@@ -28,7 +30,7 @@ async function matchesDirectory(left: string, right: string): Promise<boolean> {
     const a = path.join(left, name);
     const b = path.join(right, name);
     const [x, y] = await Promise.all([lstat(a), lstat(b)]);
-    if (x.mode !== y.mode) {
+    if (x.mode !== y.mode && !isInstalledLibrary(a, x.mode, y.mode)) {
       return false;
     }
     if (x.isDirectory() && y.isDirectory()) {
@@ -47,4 +49,19 @@ async function matchesDirectory(left: string, right: string): Promise<boolean> {
     }
   }
   return true;
+}
+
+// CoreSimulator drops execute bits on embedded libraries and XCTest plug-ins.
+// The runner executable itself must still match, as must every file's contents.
+function isInstalledLibrary(file: string, sourceMode: number, installedMode: number): boolean {
+  if (sourceMode !== EXECUTABLE_FILE || installedMode !== INSTALLED_LIBRARY) {
+    return false;
+  }
+  const parent = path.basename(path.dirname(file));
+  const name = path.basename(file);
+  return (
+    parent === `${name}.framework` ||
+    parent === `${name}.xctest` ||
+    (parent === 'Frameworks' && name.endsWith('.dylib'))
+  );
 }

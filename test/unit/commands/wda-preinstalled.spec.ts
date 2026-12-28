@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {chmod, mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {describe, it, type TestContext} from 'node:test';
@@ -7,6 +7,7 @@ import {describe, it, type TestContext} from 'node:test';
 import {WebDriverAgent} from 'appium-webdriveragent';
 import sinon from 'sinon';
 
+import {matchesWdaBundle} from '../../../lib/commands/wda/same-wda-bundle.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
 
 async function fixture(t: TestContext) {
@@ -51,6 +52,31 @@ async function fixture(t: TestContext) {
 }
 
 describe('preinstalled Simulator WDA', function () {
+  it('allows only the Simulator mode change on embedded binaries', {skip: process.platform === 'win32'}, async (t) => {
+    const {candidate, installed} = await fixture(t);
+    for (const relative of ['Frameworks/F.framework/F', 'Frameworks/lib.dylib', 'PlugIns/R.xctest/R']) {
+      for (const root of [candidate, installed]) {
+        const file = path.join(root, relative);
+        await mkdir(path.dirname(file), {recursive: true});
+        await writeFile(file, 'same');
+        await chmod(file, root === candidate ? 0o755 : 0o644);
+      }
+    }
+    assert.equal(await matchesWdaBundle(candidate, installed), true);
+    assert.equal(await matchesWdaBundle(installed, candidate), false);
+    const plugin = path.join(installed, 'PlugIns/R.xctest/R');
+    await writeFile(plugin, 'diff');
+    assert.equal(await matchesWdaBundle(candidate, installed), false);
+    await writeFile(plugin, 'same');
+    await chmod(plugin, 0o600);
+    assert.equal(await matchesWdaBundle(candidate, installed), false);
+    await chmod(plugin, 0o644);
+    for (const root of [candidate, installed]) {
+      await writeFile(path.join(root, 'Runner'), 'same', {mode: root === candidate ? 0o755 : 0o644});
+    }
+    assert.equal(await matchesWdaBundle(candidate, installed), false);
+  });
+
   it('keeps an identical bundle, cleans up other runners and still launches WDA', async function (t) {
     const {driver, device, launch, id} = await fixture(t);
     device.getUserInstalledBundleIdsByBundleName.resolves([id, 'another.runner']);
