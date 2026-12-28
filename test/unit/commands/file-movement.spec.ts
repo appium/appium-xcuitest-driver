@@ -61,6 +61,16 @@ describe('file-movement', function () {
       const mntRoot = await tempDir.openDir();
       await assert.rejects(parseContainerPath(driver, '@io.appium.example:documents', mntRoot));
     });
+    it('should accept container root with a trailing slash', async function () {
+      const {pathInContainer} = await parseContainerPath(driver, '@io.appium.example:documents/', '/tmp/app/');
+      assert.strictEqual(pathInContainer, '/tmp/app');
+    });
+    it('should reject sibling directories sharing the container root prefix', async function () {
+      await assert.rejects(
+        parseContainerPath(driver, '@io.appium.example:data/../app-secret/token.txt', '/tmp/app'),
+        /expected to be a subpath/,
+      );
+    });
   });
 
   describe('mobileDeleteFile', function () {
@@ -96,6 +106,12 @@ describe('file-movement', function () {
         assert.strictEqual(rimrafStub.notCalled, true);
       });
     }
+
+    it('should refuse to delete a file in a sibling directory sharing the simulator root prefix', async function () {
+      await assert.rejects(driver.mobileDeleteFile('../data-secret/token.txt'), /expected to be a subpath/);
+
+      assert.strictEqual(rimrafStub.notCalled, true);
+    });
   });
 
   describe('simulator pull, push and delete', function () {

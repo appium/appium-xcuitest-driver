@@ -258,10 +258,12 @@ function isDocumentsContainer(containerType?: string | null): boolean {
  * Verify that a path is a subpath of a root directory
  */
 function verifyIsSubPath(originalPath: string, root: string): void {
-  const normalizedRoot = path.normalize(root);
-  const normalizedPath = path.normalize(path.dirname(originalPath));
-  // If originalPath is root, `/`, originalPath should equal to normalizedRoot
-  if (normalizedRoot !== originalPath && !normalizedPath.startsWith(normalizedRoot)) {
+  const usePosix = root.startsWith('/');
+  const pathObj = usePosix ? path.posix : path;
+  const normalizedRoot = pathObj.resolve(root);
+  const normalizedPath = pathObj.resolve(originalPath);
+  const relativePath = pathObj.relative(normalizedRoot, normalizedPath);
+  if (relativePath === '..' || relativePath.startsWith(`..${pathObj.sep}`) || pathObj.isAbsolute(relativePath)) {
     throw new Error(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
   }
 }
