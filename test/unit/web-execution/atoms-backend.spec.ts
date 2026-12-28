@@ -521,6 +521,19 @@ describe('AtomsBackend', function () {
     assert.strictEqual(proxiedAction.y, 205);
   });
 
+  it('performActions moves to the center of a web element if the move has no coordinates', async function () {
+    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+    executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
+    seedIdentityCalibration();
+
+    await backend.performActions([
+      {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}}]},
+    ] as any);
+
+    const [{x, y}] = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
+    assert.deepStrictEqual({x, y}, {x: 120, y: 210});
+  });
+
   it('performActions throws MoveTargetOutOfBoundsError for a web-element origin currently out of view', async function () {
     sandbox.stub(driver, 'proxyCommand').resolves();
     // the in-view center point script returns null when the element's clipped rectangle is empty
@@ -756,7 +769,10 @@ describe('AtomsBackend', function () {
     });
 
     it('does not send the keys if the field of a label does not get the focus', async function () {
-      await assert.rejects(perform(createElement({control: field})), errors.ElementClickInterceptedError);
+      await assert.rejects(
+        perform(createElement({localName: 'label', control: field})),
+        errors.ElementClickInterceptedError,
+      );
       assert.strictEqual(sent.includes('key'), false);
     });
 
@@ -802,7 +818,7 @@ describe('AtomsBackend', function () {
         'the field of a label gets the focus',
         () => {
           onTap = field.focus;
-          return createElement({control: field});
+          return createElement({localName: 'label', control: field});
         },
       ],
       [
@@ -843,6 +859,7 @@ describe('AtomsBackend', function () {
 
     for (const [title, prepare, options] of [
       ['a button', () => createElement({matches: () => false})],
+      ['a custom element with its own control', () => createElement({matches: () => false, control: {}})],
       [
         'an editable body',
         () =>

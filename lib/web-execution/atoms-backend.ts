@@ -74,9 +74,8 @@ const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame wit
 // clipped to the current viewport - returning null when the clipped rectangle is empty (the
 // element is entirely out of view). Deliberately reads via getBoundingClientRect() rather than
 // the get_top_left_coordinates/get_size atoms, which scroll the element into view as a side
-// effect: resolveWebElementActionOrigins resolves every origin in a sequence up front, before WDA
-// drives any input, so a lookup that scrolls could shift the page and invalidate coordinates
-// already resolved for an earlier origin in that same sequence.
+// effect: all origins of one WDA request are resolved before it is sent, so a lookup that scrolls
+// could shift the page and invalidate coordinates already resolved for an earlier origin in it.
 const IN_VIEW_CENTER_POINT_SCRIPT = `
   var el = arguments[0];
   var rect = el.getBoundingClientRect();
@@ -103,7 +102,7 @@ const TAPPED_FIELD_MARKER = '__appiumTappedField';
 const NOTE_TAPPED_FIELD_SCRIPT = `
   var el = arguments[0];
   var rect = el.getBoundingClientRect();
-  var field = el.control || el;
+  var field = (el.localName === 'label' && el.control) || el;
   // Inside editable content only its host gets the focus. A text control in it has its own.
   while (!('readOnly' in field) && field.parentElement && field.parentElement.isContentEditable) {
     field = field.parentElement;
@@ -584,7 +583,7 @@ export class AtomsBackend implements WebExecutionBackend {
         if (!hasWebElementId(action?.origin)) {
           continue;
         }
-        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x, action.y);
+        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x ?? 0, action.y ?? 0);
         action.origin = 'viewport';
         action.x = x;
         action.y = y;
