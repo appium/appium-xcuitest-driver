@@ -150,11 +150,13 @@ the session will launch the WebDriverAgent process without `xcodebuild`.
 
 ## Set `appium:prebuiltWDAPath`
 
-If the `appium:prebuiltWDAPath` capability is provided with a `WebDriverAgentRunner-Runner.app` test bundle,
-the XCUITest driver will install the application and launch it every test session.
-Test bundles cannot be versioned using `CFBundleVersion` as vanilla applications do usually,
-which is why it is necessary to (re)install them for every test session.
-The test bundle should be signed properly for real devices.
+When you supply `appium:prebuiltWDAPath`, the driver launches the specified WDA for each session.
+On a Simulator, it skips reinstallation if it can verify that the installed bundle matches the supplied
+bundle, including nested plug-ins and file permissions. Runner versions alone can match across different builds.
+Skipping reinstallation preserves the runner's data container. Set `appium:useNewWDA` to `true` to force
+reinstallation. Requesting a full reset also forces installation.
+
+On real devices the driver installs the supplied bundle for each session. Sign the bundle for the target device.
 
 Usually you can find the WDA application bundle at the below location if you use Xcode to build it.
 

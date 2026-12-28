@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import type {StringRecord} from '@appium/types';
+import type {Simulator} from 'appium-ios-simulator';
 import {errors} from 'appium/driver.js';
 import {fs, timing, util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
@@ -24,6 +25,7 @@ import {
   XCUITEST_DRIVER_SYNC_NAME,
 } from './constants.js';
 import {getDerivedDataPath} from './derived-data.js';
+import {matchesWdaBundle} from './same-wda-bundle.js';
 
 declare module '../../driver.js' {
   interface XCUITestDriver {
@@ -73,6 +75,18 @@ async function preparePreinstalled(driver: XCUITestDriver): Promise<void> {
   const candidateBundleId = await driver.appInfosCache.extractBundleId(driver.opts.prebuiltWDAPath);
   await cleanupApps(driver, [candidateBundleId]);
   driver.wda.updatedWDABundleId = candidateBundleId.replace('.xctrunner', '');
+  if (!driver.isRealDevice() && !driver.opts.useNewWDA && !driver.opts.fullReset && !driver.opts.webDriverAgentUrl) {
+    try {
+      const installed = await (driver.device as Simulator).getAppContainer(candidateBundleId, 'app');
+      if (await matchesWdaBundle(driver.opts.prebuiltWDAPath, installed)) {
+        driver.log.info(`Skipping installation of identical WDA bundle '${candidateBundleId}' on Simulator`);
+        return;
+      }
+    } catch (err) {
+      driver.log.debug(`Cannot confirm installed WDA matches, proceeding with installation: ${String(err)}`);
+    }
+  }
+
   driver.log.info(
     `Installing prebuilt WDA at '${driver.opts.prebuiltWDAPath}'. Bundle identifier: ${candidateBundleId}.`,
   );
