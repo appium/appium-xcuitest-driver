@@ -624,6 +624,12 @@ describe('performActions', function () {
 
       assert.deepStrictEqual(requests, [[tap(1), [down, up]]]);
     });
+
+    it('sends a touch and a key in the same step as one request', async function () {
+      const requests = await perform([...tap(1), pause(), pause()], [...press('a'), pause(), ...press('b')]);
+
+      assert.deepStrictEqual(requests, [[tap(1), [...press('a'), ...press('b')]]]);
+    });
   });
 
   it('rejects an action sequence that references a web element when proxying to WDA', async function () {
