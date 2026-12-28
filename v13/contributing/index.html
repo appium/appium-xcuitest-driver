@@ -3036,12 +3036,14 @@ the tests locally. These include:</p>
 </ul>
 <h3 id="optional-codegraph-for-local-code-navigation">Optional: CodeGraph for local code navigation<a class="headerlink" href="#optional-codegraph-for-local-code-navigation" title="Permanent link">&para;</a></h3>
 <p>If you want a local semantic index for this repository, you can install <a href="https://github.com/colbymchenry/codegraph">CodeGraph</a> locally and initialize it in the repo:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://raw.githubusercontent.com/colbymchenry/codegraph/v1.5.0/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span>sh
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">"&lt;project folder&gt;"</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>codegraph<span class="w"> </span>install
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>curl<span class="w"> </span>-fsSL<span class="w"> </span>https://raw.githubusercontent.com/colbymchenry/codegraph/1dd70eb2f9987e2110f8962557f467f6107a94ae/install.sh<span class="w"> </span><span class="p">|</span><span class="w"> </span><span class="nv">CODEGRAPH_VERSION</span><span class="o">=</span>v1.6.7<span class="w"> </span>sh
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">export</span><span class="w"> </span><span class="nv">PATH</span><span class="o">=</span><span class="s2">"</span><span class="nv">$HOME</span><span class="s2">/.local/bin:</span><span class="nv">$PATH</span><span class="s2">"</span><span class="w"> </span><span class="c1"># add this to your shell profile too</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nb">cd</span><span class="w"> </span><span class="s2">"&lt;project folder&gt;"</span>
 </span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>codegraph<span class="w"> </span>init
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>codegraph<span class="w"> </span>--version<span class="w"> </span><span class="c1"># expected: 1.6.7</span>
 </span></code></pre></div>
-<p>CodeGraph builds a local knowledge graph of symbols and call paths so AI coding agents, like Cursor or Claude, can answer questions and navigate the codebase faster with fewer file reads and reduced token consumption.</p>
+<p>CodeGraph builds a local knowledge graph of symbols and call paths so AI coding agents can answer questions and navigate the codebase faster with fewer file reads and reduced token consumption.</p>
+<p>The repository already ships the agent configuration, so <code>codegraph install</code> is not needed. If your agent does not pick it up, run <code>codegraph install --print-config &lt;agent-id&gt;</code> and add the printed snippet to your user config. This writes no files, and an unknown ID lists the supported ones.</p>
 
 
 
@@ -3062,7 +3064,7 @@ the tests locally. These include:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="July 24, 2026 07:13:43 UTC"><span class="timeago" datetime="2026-07-24T07:13:43+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="July 24, 2026 07:13:43 UTC">2026-07-24</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 28, 2026 00:07:39 UTC"><span class="timeago" datetime="2026-12-28T00:07:39+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 28, 2026 00:07:39 UTC">2026-12-28</span>
   </span>
 
     
