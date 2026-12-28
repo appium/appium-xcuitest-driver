@@ -209,7 +209,12 @@ export async function doNativeFind(
       els = (await this.proxyCommand(endpoint, method, body)) as Element[] | Element;
     } catch (err: any) {
       // E.g. a find with more matches than the elements cache holds, if the policy is to throw
-      if (isErrorType(err, errors.InvalidArgumentError)) {
+      // A broken locator or a gone parent element must not look like "nothing matched"
+      if (
+        isErrorType(err, errors.InvalidArgumentError) ||
+        isErrorType(err, errors.InvalidSelectorError) ||
+        (ctx && isErrorType(err, errors.StaleElementReferenceError))
+      ) {
         throw err;
       }
       els = [] as Element[];

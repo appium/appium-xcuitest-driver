@@ -214,6 +214,18 @@ describe('general commands', function () {
       await assert.rejects(driver.doNativeFind('id', 'foo', false), errors.InvalidArgumentError);
     });
 
+    it('should report an invalid selector instead of no elements', async function () {
+      proxySpy.rejects(new errors.InvalidSelectorError('Unable to parse'));
+      await assert.rejects(driver.doNativeFind('class chain', 'foo[', true), errors.InvalidSelectorError);
+      await assert.rejects(driver.doNativeFind('class chain', 'foo[', false), errors.InvalidSelectorError);
+    });
+
+    it('should report a stale parent element instead of no elements', async function () {
+      proxySpy.rejects(new errors.StaleElementReferenceError());
+      await assert.rejects(driver.doNativeFind('id', 'foo', true, 'ctx'), errors.StaleElementReferenceError);
+      await assert.rejects(driver.doNativeFind('id', 'foo', false, 'ctx'), errors.StaleElementReferenceError);
+    });
+
     it('should treat other rejections as no elements found', async function () {
       proxySpy.rejects(new errors.NoSuchElementError());
       assert.deepStrictEqual(await driver.doNativeFind('id', 'foo', true), []);
