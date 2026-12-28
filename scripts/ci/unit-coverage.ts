@@ -1,4 +1,4 @@
-import {appendFileSync} from 'node:fs';
+import {appendFile} from 'node:fs/promises';
 import path from 'node:path';
 import {Readable} from 'node:stream';
 import {spec, type TestEvent} from 'node:test/reporters';
@@ -44,14 +44,14 @@ export function coverageTable(files: Coverage['files']): string {
  * table. The summary is also appended to the file in `GITHUB_STEP_SUMMARY`, if that is set.
  *
  * @param events - Events of the test run
- * @throws {Error} If the run ends without a coverage event, so that missing coverage fails the job
+ * @throws {Error} If the run ends without coverage of driver sources, so that missing coverage fails the job
  */
 export default async function* report(events: AsyncIterable<TestEvent>) {
-  let summary: string | undefined;
+  let files: Coverage['files'] | undefined;
   async function* results() {
     for await (const event of events) {
       if (event.type === 'test:coverage') {
-        summary = coverageTable(event.data.summary.files);
+        files = event.data.summary.files;
       } else {
         yield event;
       }
@@ -59,11 +59,13 @@ export default async function* report(events: AsyncIterable<TestEvent>) {
   }
 
   yield* Readable.from(results()).compose(new spec());
-  if (!summary) {
+  if (!files) {
     throw new Error('Missing node:test coverage report');
   }
+  // This can throw, so build the table only after the spec reporter has printed any failing tests.
+  const summary = coverageTable(files);
   yield summary;
   if (process.env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
   }
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import {afterEach, beforeEach, describe, it} from 'node:test';
 import type {TestEvent} from 'node:test/reporters';
 
-import report, {coverageTable} from '../../scripts/ci/unit-coverage.js';
+import report, {coverageTable} from '../../../scripts/ci/unit-coverage.js';
 
 function file(name: string, lines: number, covered: number) {
   return {
@@ -89,6 +89,29 @@ describe('report', () => {
     assert.ok(output.endsWith(table));
     assert.equal(output.split('Unit test coverage').length, 2);
     assert.equal(await readFile(summaryPath, 'utf8'), `earlier step\n${table}`);
+  });
+
+  it('prints failing tests before it reports that no driver sources were mapped', async () => {
+    async function* source() {
+      yield {
+        type: 'test:fail',
+        data: {
+          name: 'broken test',
+          nesting: 0,
+          testNumber: 1,
+          details: {duration_ms: 1, error: new Error('the assertion message')},
+        },
+      } as unknown as TestEvent;
+      yield {type: 'test:coverage', data: {nesting: 0, summary: {files: []}}} as unknown as TestEvent;
+    }
+    let output = '';
+    await assert.rejects(async () => {
+      for await (const chunk of report(source())) {
+        output += chunk;
+      }
+    }, /No driver sources/);
+    assert.match(output, /failing tests:[^]*broken test[^]*the assertion message/);
+    assert.equal(await readFile(summaryPath, 'utf8'), 'earlier step\n');
   });
 
   it('fails without writing a step summary when there is no coverage event', async () => {
