@@ -43,17 +43,21 @@ const defaultGetAndCheckXcodeVersion = async () => ({
     return '20.0';
   },
 });
+const defaultGetAndCheckIosSdkVersion = utilsIndexModule.getAndCheckIosSdkVersion;
 const defaultInstallToRealDevice = async () => {};
 const defaultInstallToSimulator = async () => {};
 const defaultInstallAUT = async () => {};
+const defaultGetExistingSim = async () => null;
 
 let currentCheckAppPresent: (...args: any[]) => any = defaultCheckAppPresent;
 let currentAssertWdaHostSessionCapsSupported: (...args: any[]) => any = defaultAssertWdaHostSessionCapsSupported;
 let currentAssertWdaHostPlatformSupported: (...args: any[]) => any = defaultAssertWdaHostPlatformSupported;
 let currentGetAndCheckXcodeVersion: (...args: any[]) => any = defaultGetAndCheckXcodeVersion;
+let currentGetAndCheckIosSdkVersion: (...args: any[]) => any = defaultGetAndCheckIosSdkVersion;
 let currentInstallToRealDevice: (...args: any[]) => any = defaultInstallToRealDevice;
 let currentInstallToSimulator: (...args: any[]) => any = defaultInstallToSimulator;
 let currentInstallAUT: (...args: any[]) => any = defaultInstallAUT;
+let currentGetExistingSim: (...args: any[]) => any = defaultGetExistingSim;
 
 mock.module(VALIDATION_PATH, {
   namedExports: {
@@ -71,6 +75,7 @@ mock.module(UTILS_INDEX_PATH, {
   namedExports: {
     ...utilsIndexModule,
     getAndCheckXcodeVersion: (...args: any[]) => currentGetAndCheckXcodeVersion(...args),
+    getAndCheckIosSdkVersion: (...args: any[]) => currentGetAndCheckIosSdkVersion(...args),
   },
 });
 mock.module('../../lib/device/wda-host-ops.js', {
@@ -90,6 +95,7 @@ mock.module(SIMULATOR_MANAGEMENT_PATH, {
   namedExports: {
     ...simulatorManagementModule,
     installToSimulator: (...args: any[]) => currentInstallToSimulator(...args),
+    getExistingSim: (...args: any[]) => currentGetExistingSim(...args),
   },
 });
 
@@ -134,9 +140,11 @@ describe('XCUITestDriver', function () {
     currentAssertWdaHostSessionCapsSupported = defaultAssertWdaHostSessionCapsSupported;
     currentAssertWdaHostPlatformSupported = defaultAssertWdaHostPlatformSupported;
     currentGetAndCheckXcodeVersion = defaultGetAndCheckXcodeVersion;
+    currentGetAndCheckIosSdkVersion = defaultGetAndCheckIosSdkVersion;
     currentInstallToRealDevice = defaultInstallToRealDevice;
     currentInstallToSimulator = defaultInstallToSimulator;
     currentInstallAUT = defaultInstallAUT;
+    currentGetExistingSim = defaultGetExistingSim;
   });
 
   describe('getDefaultUrl', function () {
@@ -221,6 +229,27 @@ describe('XCUITestDriver', function () {
         assert.strictEqual(result.realDevice, true);
         assert.strictEqual(result.udid, 'device-1');
         assert.ok(result.device instanceof RealDevice);
+      });
+    });
+  });
+
+  describe('platformVersion of a reused simulator', function () {
+    it('is set in the session options and in the returned capabilities', async function () {
+      await withPlatformAsync('darwin', async () => {
+        const driver = new XCUITestDriver({} as any);
+        driver.opts = {platformName: 'iOS', deviceName: 'iPhone 16', platformVersion: '18'} as any;
+        driver.caps = {platformVersion: '18'} as any;
+        driver.lifecycleData = {} as any;
+        currentGetExistingSim = async () => ({udid: 'SIM-18-2', getPlatformVersion: async () => '18.2'});
+        currentGetAndCheckIosSdkVersion = async () => '18.5';
+
+        const {device, realDevice} = await driver.determineDevice();
+        driver._device = device;
+        await driver.preparePlatformEnvironment();
+
+        assert.strictEqual(realDevice, false);
+        assert.strictEqual(driver.opts.platformVersion, '18.2');
+        assert.strictEqual(driver.caps.platformVersion, '18.2');
       });
     });
   });

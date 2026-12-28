@@ -229,4 +229,69 @@ describe('device discovery', function () {
       });
     }
   });
+
+  describe('platformVersion of the result', function () {
+    const simulatorOf = (version: string) => ({udid: 'SIM-UDID', getPlatformVersion: async () => version});
+
+    async function discover(
+      driverOpts: Partial<XCUITestDriverOpts>,
+      configOverrides: Record<string, unknown>,
+    ): Promise<DeviceDiscoveryResult> {
+      return await withPlatform<DeviceDiscoveryResult>('darwin', () =>
+        createDiscovery(driverOpts as XCUITestDriverOpts, undefined, configOverrides).determine(),
+      );
+    }
+
+    for (const [requested, actual] of [
+      ['18', '18.2'],
+      ['18.4.1', '18.4'],
+      ['12', '12.4'],
+      ['18.2', '18.2'],
+    ]) {
+      it(`is ${actual} when a ${actual} simulator is reused for ${requested}`, async function () {
+        const result = await discover(
+          {platformVersion: requested},
+          {getExistingSimulator: async () => simulatorOf(actual)},
+        );
+        assert.strictEqual(result.platformVersion, actual);
+      });
+    }
+
+    it('comes from the reused simulator when automatic udid detection falls back to it', async function () {
+      const result = await discover(
+        {udid: 'auto', platformVersion: '18'},
+        {
+          detectUdid: async () => {
+            throw new Error('No real devices');
+          },
+          getExistingSimulator: async () => simulatorOf('18.2'),
+        },
+      );
+      assert.strictEqual(result.realDevice, false);
+      assert.strictEqual(result.platformVersion, '18.2');
+    });
+
+    it('stays as requested when the reused simulator does not report a version', async function () {
+      const result = await discover({platformVersion: '18'}, {getExistingSimulator: async () => simulatorOf('')});
+      assert.strictEqual(result.platformVersion, '18');
+    });
+
+    for (const enforceFreshSimulatorCreation of [true, false]) {
+      it(`stays as requested for a created simulator if enforceFreshSimulatorCreation is ${enforceFreshSimulatorCreation}`, async function () {
+        const result = await discover(
+          {platformVersion: '18', enforceFreshSimulatorCreation},
+          {createSimulator: async () => simulatorOf('18.2')},
+        );
+        assert.strictEqual(result.createdSimulator, true);
+        assert.strictEqual(result.platformVersion, '18');
+      });
+    }
+
+    it('stays as requested for a real device', async function () {
+      connectedDevices = ['REAL'];
+      const result = await discover({udid: 'REAL', platformVersion: '18'}, {});
+      assert.strictEqual(result.realDevice, true);
+      assert.strictEqual(result.platformVersion, '18');
+    });
+  });
 });

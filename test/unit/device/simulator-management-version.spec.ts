@@ -25,7 +25,7 @@ mock.module('appium-ios-simulator', {
   },
 });
 
-const {getExistingSim} = await import('../../../lib/device/simulator-management.js');
+const {createSim, getExistingSim} = await import('../../../lib/device/simulator-management.js');
 
 describe('getExistingSim platformVersion matching', function () {
   const driver = {log: {debug: () => {}}} as any;
@@ -64,6 +64,22 @@ describe('getExistingSim platformVersion matching', function () {
     assert.strictEqual(await lookup('18', 'iPhone 16'), 'SIM-18-2');
   });
 
+  it('falls back to the lowest minor version, whatever the listing order is', async function () {
+    simulators = [sim('SIM-18-10', '18.10'), sim('SIM-18-5', '18.5'), sim('SIM-18-2', '18.2')];
+    assert.strictEqual(await lookup('18', 'iPhone 16'), 'SIM-18-2');
+    assert.strictEqual(await lookup('18'), 'SIM-18-2');
+  });
+
+  it('compares minor versions as numbers', async function () {
+    simulators = [sim('SIM-18-10', '18.10'), sim('SIM-18-9', '18.9')];
+    assert.strictEqual(await lookup('18', 'iPhone 16'), 'SIM-18-9');
+  });
+
+  it('keeps the listing order for simulators of the same version', async function () {
+    simulators = [sim('SIM-B', '18.2', 'iPhone 16 Pro'), sim('SIM-A', '18.2', 'iPhone 16')];
+    assert.strictEqual(await lookup('18'), 'SIM-B');
+  });
+
   it('reuses a simulator when the platform version includes a patch number', async function () {
     simulators = [sim('SIM-18-3', '18.3'), sim('SIM-18-4', '18.4')];
     assert.strictEqual(await lookup('18.4.1', 'iPhone 16'), 'SIM-18-4');
@@ -85,4 +101,31 @@ describe('getExistingSim platformVersion matching', function () {
     simulators = [sim('SIM-TV', '18.0', 'Apple TV', 'tvOS')];
     assert.strictEqual(await lookup('18'), undefined);
   });
+});
+
+describe('createSim without deviceName', function () {
+  const driver = {log: {debug: () => {}}} as any;
+
+  beforeEach(function () {
+    simulators = [
+      sim('SIM-17-5', '17.5', 'iPhone 15'),
+      sim('SIM-18-2', '18.2', 'iPhone 16'),
+      sim('SIM-18-4', '18.4', 'iPhone 16 Pro'),
+      sim('SIM-TV', '18.2', 'Apple TV', 'tvOS'),
+    ];
+  });
+
+  for (const [platformVersion, expected] of [
+    ['18', 'iPhone 16, iPhone 16 Pro'],
+    ['18.4.1', 'iPhone 16 Pro'],
+    ['18.2', 'iPhone 16'],
+    [undefined, 'iPhone 15, iPhone 16, iPhone 16 Pro'],
+  ]) {
+    it(`lists the available device names for platformVersion ${platformVersion}`, async function () {
+      await assert.rejects(createSim.call(driver, {platformVersion, platformName: 'iOS'} as any), (err: Error) => {
+        assert.strictEqual(err.message.split('Currently available device names: ')[1], expected);
+        return true;
+      });
+    });
+  }
 });

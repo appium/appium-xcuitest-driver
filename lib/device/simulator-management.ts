@@ -48,10 +48,8 @@ export async function createSim(this: DeviceDriver, opts: XCUITestDriverOpts = t
   if (!deviceName) {
     let deviceNames: string[] = [];
     try {
-      const devices = await listSimulators({devicesSetPath});
-      deviceNames = devices
-        .filter((d) => d.platform === platform && (!platformVersion || d.sdk === platformVersion))
-        .map((d) => d.name);
+      const devices = (await listSimulators({devicesSetPath})).filter((d) => d.platform === platform);
+      deviceNames = (platformVersion ? filterByPlatformVersion(devices, platformVersion) : devices).map((d) => d.name);
     } catch {}
     throw new Error(
       `'deviceName' must be provided in order to create a new Simulator for ${platform} platform. ` +
@@ -157,26 +155,6 @@ export async function getExistingSim(
     }
   }
   return null;
-}
-
-/**
- * Selects the simulators that run the given platform version.
- * Simulators are listed with a `major.minor` version, while the capability may also be given
- * as `major` or `major.minor.patch`. Exact matches go first, then the normalized version
- * (`18` -> `18.0`, `18.4.1` -> `18.4`), then any minor version when only the major number
- * is given. `createSimulator` picks a runtime for a major only version the same way.
- */
-function filterByPlatformVersion(devices: SimulatorListEntry[], platformVersion: string): SimulatorListEntry[] {
-  const versions = [platformVersion];
-  try {
-    versions.push(normalizePlatformVersion(platformVersion));
-  } catch {}
-  return [
-    ...new Set([
-      ...versions.flatMap((version) => devices.filter((d) => d.sdk === version)),
-      ...devices.filter((d) => d.sdk.startsWith(`${platformVersion}.`)),
-    ]),
-  ];
 }
 
 /**
@@ -355,4 +333,28 @@ export async function setLocalizationPrefs(this: DeviceDriver): Promise<boolean>
   this.log.debug(`About to update localization preferences: ${JSON.stringify(l10nConfig)}`);
   await (this.device as Simulator).configureLocalization(l10nConfig);
   return true;
+}
+
+/**
+ * Selects the simulators that run the given platform version.
+ * Simulators are listed with a `major.minor` version, while the capability may also be given
+ * as `major` or `major.minor.patch`. Exact matches go first, then the normalized version
+ * (`18` -> `18.0`, `18.4.1` -> `18.4`), then any minor version when only the major number
+ * is given. These last ones go from the lowest version to the highest. The driver normalizes `18`
+ * to `18.0`, so the lowest one is the closest. Installing a newer runtime does not change the pick.
+ */
+function filterByPlatformVersion(devices: SimulatorListEntry[], platformVersion: string): SimulatorListEntry[] {
+  const versions = [platformVersion];
+  try {
+    versions.push(normalizePlatformVersion(platformVersion));
+  } catch {}
+  return [
+    ...new Set([
+      ...versions.flatMap((version) => devices.filter((d) => d.sdk === version)),
+      ...devices
+        .filter((d) => d.sdk.startsWith(`${platformVersion}.`))
+        // numeric, so that 18.10 goes after 18.2
+        .sort((a, b) => a.sdk.localeCompare(b.sdk, 'en', {numeric: true})),
+    ]),
+  ];
 }

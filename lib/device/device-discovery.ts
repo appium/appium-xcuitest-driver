@@ -102,6 +102,22 @@ export class DeviceDiscovery {
     this.log.info(`No platformVersion specified. Using device version: '${this.platformVersion}'`);
   }
 
+  /**
+   * The lookup may select a simulator with another version than the requested one, e.g. 18.2 for `18`.
+   * The session must then use the version of that simulator.
+   */
+  private async usePlatformVersionOf(simulator: Simulator): Promise<void> {
+    await this.ensurePlatformVersion(simulator);
+    const simulatorVersion = await simulator.getPlatformVersion();
+    if (simulatorVersion && simulatorVersion !== this.platformVersion) {
+      this.log.info(
+        `The requested platformVersion is '${this.platformVersion}'. ` +
+          `Using the version of the selected simulator: '${simulatorVersion}'`,
+      );
+      this.platformVersion = simulatorVersion;
+    }
+  }
+
   private async createRealDeviceForUdid(udid: string): Promise<DeviceDiscoveryResult> {
     this.log.debug(`Creating iDevice object with udid '${udid}'`);
     const device = new RealDevice(udid, this.sessionOpts, this.log);
@@ -134,7 +150,7 @@ export class DeviceDiscovery {
           `Cannot detect udid for ${this.sessionOpts.deviceName} Simulator running iOS ${this.platformVersion}`,
         );
       }
-      await this.ensurePlatformVersion(device);
+      await this.usePlatformVersionOf(device);
       return this.toResult({device, realDevice: false, udid: device.udid});
     }
   }
@@ -214,7 +230,7 @@ export class DeviceDiscovery {
     } else {
       const device = await this.config.getExistingSimulator(this.resolvedSessionOpts);
       if (device) {
-        await this.ensurePlatformVersion(device);
+        await this.usePlatformVersionOf(device);
         return this.toResult({device, realDevice: false, udid: device.udid});
       }
     }
