@@ -941,10 +941,11 @@ describe('AtomsBackend', function () {
       assert.deepStrictEqual(page.window, createWindow());
     });
 
-    it('leaves nothing in the page if the tap is the last action', async function () {
-      await perform(field, {isTextLast: false});
-      assert.strictEqual(field.listeners.size, 0);
-      assert.deepStrictEqual(page.window, createWindow());
+    it('does not look at the field if no keys follow the tap', async function () {
+      const matches = sandbox.stub();
+      await perform(createElement({matches}), {isTextLast: false});
+      assert.strictEqual(sent.at(-1), 'pointer');
+      assert.strictEqual(matches.called, false);
     });
 
     it('leaves nothing in the page and keeps the error if the tap fails', async function () {

@@ -17,6 +17,12 @@ interface ActionsPhase {
   end: number;
 }
 
+/** Called directly before each request to WDA, also for keys. Returns the actions to send. */
+type PreparePhase = (
+  actions: ActionSequence[],
+  phase: {isKeys: boolean; areKeysNext: boolean},
+) => Promise<ActionSequence[]>;
+
 /**
  * Proxies a W3C action sequence to WDA's native `/actions` endpoint, which drives real touch
  * input against whatever's on screen - including the rendered content of a web view, as long as
@@ -27,26 +33,27 @@ interface ActionsPhase {
  *
  * Shared by the native-context path above and {@linkcode AtomsBackend}'s `performActions` -
  * atoms have no actions implementation of their own, but WDA can still drive on-screen web
- * content this way. `AtomsBackend` passes `resolveWebOrigins`, which turns web element origins into
- * native coordinates.
+ * content this way. `AtomsBackend` passes `preparePhase`, which turns web element origins into
+ * native coordinates, and checks before keys that the touch before them reached its text field.
  *
  * XCTest never types text that follows a touch in the same request, so touches and keys are sent separately.
- * `resolveWebOrigins` is called directly before each request, also for keys: the previous request can move
- * the content, and `AtomsBackend` checks there that the touch before the keys reached its text field.
+ * `preparePhase` is called for each request and not once for all, because the previous request can move
+ * the content.
  *
- * @throws {errors.InvalidArgumentError} If actions contain web elements and there is no `resolveWebOrigins`
+ * @throws {errors.InvalidArgumentError} If actions contain web elements and there is no `preparePhase`
  */
 export async function performActionsViaWDA(
   driver: ActionsDriver,
   actions: ActionSequence[],
-  resolveWebOrigins?: (actions: ActionSequence[]) => Promise<ActionSequence[]>,
+  preparePhase?: PreparePhase,
 ): Promise<void> {
-  if (!resolveWebOrigins) {
+  if (!preparePhase) {
     assertNoWebElements(actions);
   }
   const phases = splitTouchesAndKeys(actions);
   if (phases.length < 2) {
-    await sendActions(driver, (await resolveWebOrigins?.(actions)) ?? actions);
+    const phase = {isKeys: !!phases[0]?.isKeys, areKeysNext: false};
+    await sendActions(driver, (await preparePhase?.(actions, phase)) ?? actions);
     return;
   }
 
@@ -60,7 +67,8 @@ export async function performActionsViaWDA(
           actions: withStartPosition(getItems(source).slice(start, end), positions.get(source.id)),
         }) as ActionSequence,
     );
-    const phaseActions = (await resolveWebOrigins?.(startedActions)) ?? startedActions;
+    const areKeysNext = !!phases[index + 1]?.isKeys;
+    const phaseActions = (await preparePhase?.(startedActions, {isKeys, areKeysNext})) ?? startedActions;
     for (const [sourceIndex, source] of phaseActions.entries()) {
       if (!isKeys && startsFromPosition(getItems(sources[sourceIndex]).slice(end))) {
         const position = await getEndPosition(driver, getItems(source));
