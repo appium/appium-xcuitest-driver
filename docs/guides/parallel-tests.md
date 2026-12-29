@@ -10,6 +10,12 @@ per-process (multiple server processes running on different ports managing singl
 per-request basis (single server process managing multiple sessions, more preferable, uses less
 resources and ensures better control over running sessions).
 
+Use one session per device. When two requests on the same Appium server claim the same UDID,
+the latest claim takes precedence. If the previous session is still starting, it finishes its
+startup work and cleanup before handing over the device. Its creation request fails. A new
+request that times out waiting for release (15 seconds per wait) also fails. Wait for the
+previous request to finish before retrying.
+
 !!! note
 
     If you are _not_ going to run your tests in parallel, consider enabling the `--session-override`

@@ -100,6 +100,85 @@ describe('SessionClaimHandler', function () {
     } as unknown as XCUITestDriver;
   }
 
+  const caps = {firstMatch: [{}], alwaysMatch: {platformName: 'iOS', 'appium:udid': 'device-1'}};
+
+  function makeStartingDriver() {
+    const driver = new XCUITestDriver({} as any, false);
+    sandbox.stub(driver as any, 'determineDevice').resolves({device: {}, udid: 'device-1', realDevice: false} as any);
+    for (const step of [
+      'preparePlatformEnvironment',
+      'configureAUT',
+      'runReset',
+      'setupWda',
+      'setupDevice',
+      'installAppUnderTest',
+      'finalizeSessionStartup',
+    ]) {
+      sandbox.stub(driver as any, step).resolves();
+    }
+    sandbox.stub(driver.deviceConnectionsFactory, 'requestConnection').resolves();
+    sandbox.stub(driver.deviceConnectionsFactory, 'releaseConnection').resolves();
+    return driver;
+  }
+
+  it('rejects a replaced startup and cleans up before the next session starts WDA', async function () {
+    const first = makeStartingDriver();
+    const second = makeStartingDriver();
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const contended = Promise.withResolvers<void>();
+    mockIpc.subscribe(SessionClaimHandler.CONTENDED_TOPIC, 'test').once('message', () => contended.resolve());
+    sandbox.stub(first as any, 'setupSessionSettings').callsFake(async () => {
+      started.resolve();
+      await resume.promise;
+    });
+    const cleanup = sandbox.spy(first, 'deleteSession');
+    const nextSetup = (second as any).preparePlatformEnvironment as sinon.SinonStub;
+    const old = assert.rejects(first.createSession(caps), /replaced by a newer one/);
+    await started.promise;
+    const latest = second.createSession(caps);
+    await contended.promise;
+    await new Promise((resolve) => setImmediate(resolve));
+    sinon.assert.notCalled(cleanup);
+    sinon.assert.notCalled(nextSetup);
+    resume.resolve();
+    const [, [id]] = await Promise.all([old, latest]);
+    assert.equal(second.sessionId, id);
+    assert.equal(first.sessionId, null);
+    sinon.assert.calledOnce(cleanup);
+    sinon.assert.callOrder(first.deviceConnectionsFactory.releaseConnection as sinon.SinonStub, nextSetup);
+    await second.deleteSession();
+  });
+
+  it('allows only the latest simultaneous claim to prepare the device', async function () {
+    const drivers = [makeStartingDriver(), makeStartingDriver(), makeStartingDriver()];
+    const [first, second, third] = drivers.map((driver) => driver.createSession(caps));
+    await Promise.all([assert.rejects(first, /replaced/), assert.rejects(second, /replaced/), third]);
+    for (const driver of drivers.slice(0, 2)) {
+      sinon.assert.notCalled((driver as any).preparePlatformEnvironment);
+      sinon.assert.notCalled(driver.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+    }
+    sinon.assert.calledOnce((drivers[2] as any).preparePlatformEnvironment);
+    await drivers[2].deleteSession();
+  });
+
+  it('does not release existing connections if its startup outlasts the release wait', async function () {
+    sandbox.replace(SessionClaimHandler as any, 'RELEASE_WAIT_MS', 30);
+    const owner = makeDriver({sessionId: 'owner'});
+    const startup = sessionClaimHandler.beginStartup(owner);
+    await sessionClaimHandler.registerActiveSession(owner);
+    const driver = makeStartingDriver();
+    try {
+      await assert.rejects(driver.createSession(caps), /Timed out.*owner/);
+      assert.throws(startup.throwIfReplaced, /replaced/);
+      sinon.assert.notCalled(driver.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+      sinon.assert.notCalled((driver as any).preparePlatformEnvironment);
+      assert.equal(driver.sessionId, null);
+    } finally {
+      startup.finish();
+    }
+  });
+
   it('should terminate an existing session when another session publishes the same udid', async function () {
     const oldDriver = makeDriver({
       sessionId: 'old-session',

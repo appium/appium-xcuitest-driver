@@ -351,6 +351,8 @@ export class XCUITestDriver
   // a plain value, not a command function
   override supportedLogTypes = logCommands.supportedLogTypes;
 
+  private waitingForDevice = false;
+
   constructor(opts: XCUITestDriverOpts, shouldValidateCaps = true) {
     super(opts, shouldValidateCaps);
 
@@ -453,6 +455,7 @@ export class XCUITestDriver
   override async createSession(
     w3cCapabilities: W3CXCUITestDriverCaps,
   ): Promise<DefaultCreateSessionResult<XCUITestDriverConstraints>> {
+    const startup = sessionClaimHandler.beginStartup(this);
     try {
       // validateDesiredCaps only sees the selected candidate. Check otherApps on the alternatives too.
       const firstMatch = w3cCapabilities?.firstMatch;
@@ -485,17 +488,25 @@ export class XCUITestDriver
       await this.setupSessionSettings();
 
       await handleMjpegOptions(this);
+      startup.throwIfReplaced();
 
       return [sessionId, caps];
     } catch (e) {
       this.log.error((e as Error).stack ?? String(e));
       await this.deleteSession();
       throw e;
+    } finally {
+      startup.finish();
     }
   }
 
   override async deleteSession(sessionId?: string): Promise<void> {
     sessionClaimHandler.unregisterActiveSession(this);
+    if (this.waitingForDevice) {
+      // The owner still needs its WDA connections. Do not reset the device or release its ports.
+      this.waitingForDevice = false;
+      return await super.deleteSession(sessionId);
+    }
     // A new session on the same device waits for the teardown to complete before it starts
     await sessionClaimHandler.trackTeardown(this, async () => await this.teardownSession(sessionId));
   }
@@ -929,8 +940,9 @@ export class XCUITestDriver
       );
     }
 
-    await sessionClaimHandler.registerActiveSession(this);
+    this.waitingForDevice = true;
     await sessionClaimHandler.claimSessionUdid(this);
+    this.waitingForDevice = false;
 
     if (this.opts.simulatorDevicesSetPath) {
       if (realDevice) {
