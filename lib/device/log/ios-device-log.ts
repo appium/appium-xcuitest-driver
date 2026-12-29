@@ -20,7 +20,8 @@ export class IOSDeviceLog extends LineConsumingLog {
   private readonly showLogs: boolean;
   private readonly remoteXPCFacade: RemoteXPCFacade;
   private syslogService: SyslogService | null = null;
-  private isStopped = false;
+  /** Changes with each start and stop, so that an outdated start can be recognized */
+  private captureId = 0;
   private restartTimer?: NodeJS.Timeout;
   private restartDelayMs = MIN_RESTART_DELAY_MS;
 
@@ -40,12 +41,12 @@ export class IOSDeviceLog extends LineConsumingLog {
       return;
     }
 
-    this.isStopped = false;
+    const captureId = ++this.captureId;
     try {
       await this.remoteXPCFacade.requireService('syslog', async (Services, options) => {
         const {syslogService, serviceDescriptor} = await Services.startSyslogTextService(this.udid, options);
-        if (this.isStopped) {
-          throw new Error('The capture was stopped while it was starting');
+        if (this.captureId !== captureId) {
+          throw new Error('The capture was stopped or restarted while it was starting');
         }
         this.syslogService = syslogService;
         syslogService.on('message', this.onLog.bind(this));
@@ -62,14 +63,16 @@ export class IOSDeviceLog extends LineConsumingLog {
         });
       });
     } catch (err) {
-      await this.stopCapture();
+      if (this.captureId === captureId) {
+        await this.stopCapture();
+      }
       throw err;
     }
     this.log.info('Starting RemoteXPC syslog capture');
   }
 
   override async stopCapture(): Promise<void> {
-    this.isStopped = true;
+    this.captureId++;
     clearTimeout(this.restartTimer);
     const syslogService = this.syslogService;
     this.syslogService = null;

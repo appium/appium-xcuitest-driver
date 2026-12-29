@@ -195,6 +195,67 @@ describe('IOSDeviceLog', function () {
     await expectNoMoreAttempts(0);
   });
 
+  for (const outcome of ['succeeds', 'fails'] as const) {
+    it(`does not let a start that ${outcome} late replace or stop a newer capture`, async function () {
+      const staleService = service;
+      const lookup = Promise.withResolvers<unknown>();
+      openService.returns(lookup.promise);
+      const staleStart = log.startCapture();
+      await log.stopCapture();
+
+      service = new FakeSyslogService(sandbox);
+      openService.resolves({syslogService: service, serviceDescriptor: {}});
+      await log.startCapture();
+      if (outcome === 'succeeds') {
+        lookup.resolve({syslogService: staleService, serviceDescriptor: {}});
+      } else {
+        lookup.reject(new Error('Unavailable'));
+      }
+      await assert.rejects(staleStart);
+      assert.equal(staleService.start.callCount, 0);
+      assert.equal(service.stop.callCount, 0);
+      assert.equal(log.isCapturing, true);
+
+      await log.stopCapture();
+      assert.ok(service.stop.calledOnce);
+      assert.equal(log.isCapturing, false);
+    });
+  }
+
+  it('does not let a start that was stopped later on stop a newer capture', async function () {
+    const pending = Promise.withResolvers<void>();
+    service.start.onFirstCall().returns(pending.promise);
+    const staleStart = log.startCapture();
+    await clock.tickAsync(0);
+    assert.ok(service.start.calledOnce);
+    await log.stopCapture();
+
+    service = new FakeSyslogService(sandbox);
+    openService.resolves({syslogService: service, serviceDescriptor: {}});
+    await log.startCapture();
+    pending.reject(new Error('Capture stopped'));
+    await assert.rejects(staleStart);
+    assert.equal(service.stop.callCount, 0);
+    assert.equal(log.isCapturing, true);
+  });
+
+  it('only keeps the latest of two pending starts', async function () {
+    const staleService = service;
+    const lookup = Promise.withResolvers<unknown>();
+    openService.returns(lookup.promise);
+    const staleStart = log.startCapture();
+
+    service = new FakeSyslogService(sandbox);
+    openService.resolves({syslogService: service, serviceDescriptor: {}});
+    await log.startCapture();
+    lookup.resolve({syslogService: staleService, serviceDescriptor: {}});
+    await assert.rejects(staleStart);
+    assert.equal(staleService.start.callCount, 0);
+
+    await log.stopCapture();
+    assert.ok(service.stop.calledOnce);
+  });
+
   it('keeps the same capture open while restarting', async function () {
     await loseCapture();
     assert.equal(log.isCapturing, true);
