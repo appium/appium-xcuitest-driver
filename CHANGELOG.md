@@ -1,3 +1,9 @@
+## [13.17.3](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.2...v13.17.3) (2026-12-29)
+
+### Bug Fixes
+
+* keep a stopped log capture start from replacing or stopping a newer one ([#3236](https://github.com/appium/appium-xcuitest-driver/issues/3236)) ([2eb2dab](https://github.com/appium/appium-xcuitest-driver/commit/2eb2dab134472b0f42cd8625f28f8ed7c414955e))
+
 ## [13.17.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.1...v13.17.2) (2026-12-29)
 
 ### Bug Fixes
