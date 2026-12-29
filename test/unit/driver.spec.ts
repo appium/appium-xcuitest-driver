@@ -3,7 +3,7 @@ import net from 'node:net';
 import {describe, it, beforeEach, afterEach, mock} from 'node:test';
 
 import xcode from 'appium-xcode';
-import {WebDriverProxy} from 'appium/driver.js';
+import {errors, WebDriverProxy} from 'appium/driver.js';
 import sinon from 'sinon';
 
 import * as appModule from '../../lib/commands/helpers/app.js';
@@ -311,6 +311,27 @@ describe('XCUITestDriver', function () {
             return '20.0';
           },
         });
+      });
+
+      it('rejects invalid otherApps in an unselected firstMatch candidate', async function () {
+        const start = sandbox.stub(driver, 'start');
+        await assert.rejects(
+          driver.createSession({
+            alwaysMatch: caps.alwaysMatch,
+            firstMatch: [{}, {'appium:otherApps': 5}],
+          }),
+          (err: Error) => err instanceof errors.InvalidArgumentError && err.message.includes('otherApps'),
+        );
+        sinon.assert.notCalled(start);
+        assert.equal(driver.sessionId, null);
+      });
+
+      it('uses only the selected otherApps when multiple candidates are valid', async function () {
+        await driver.createSession({
+          alwaysMatch: caps.alwaysMatch,
+          firstMatch: [{'appium:otherApps': ['/one.app']}, {'appium:otherApps': '/two.app'}],
+        });
+        assert.deepEqual(driver.opts.otherApps, ['/one.app']);
       });
 
       it('should include server capabilities', {timeout: UNIT_LONG_TIMEOUT_MS}, async function () {
