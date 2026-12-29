@@ -1,3 +1,9 @@
+## [13.17.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.1...v13.17.2) (2026-12-29)
+
+### Bug Fixes
+
+* restart the device log capture after a lost connection ([#3233](https://github.com/appium/appium-xcuitest-driver/issues/3233)) ([cc9b306](https://github.com/appium/appium-xcuitest-driver/commit/cc9b30680f738b7073672bbcbf1501d7da167452))
+
 ## [13.17.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.0...v13.17.1) (2026-12-29)
 
 ### Bug Fixes
