@@ -1,3 +1,9 @@
+## [13.17.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.0...v13.17.1) (2026-12-29)
+
+### Bug Fixes
+
+* validate otherApps only for the selected capabilities ([#3234](https://github.com/appium/appium-xcuitest-driver/issues/3234)) ([8b2fd40](https://github.com/appium/appium-xcuitest-driver/commit/8b2fd4041961fe152664767ce4edd2ee75fefa46))
+
 ## [13.17.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.16.1...v13.17.0) (2026-12-29)
 
 ### Features
