@@ -129,8 +129,14 @@ export class SessionClaimHandler {
       SessionClaimHandler.CLAIMED_TOPIC,
       this.getPublisherId(driver),
     );
+    // Several claims can arrive before the first contention acknowledgement finishes.
+    // Share one shutdown and release notification for this active session.
+    const terminate = memoize(() => this.terminateSessionOnRequest(driver, udid));
     subscription.on('message', (message) => {
-      void this.dispatchSessionUdidMessage(driver, udid, sessionId, message);
+      void this.handleSessionUdidMessage(driver, udid, sessionId, message, terminate).catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        driver.log.warn(`Could not handle udid claim IPC message for session '${sessionId}': ${msg}`);
+      });
     });
     this.subscriptionsBySessionId.set(sessionId, subscription);
   }
@@ -258,25 +264,12 @@ export class SessionClaimHandler {
     this.subscriptionsBySessionId.clear();
   }
 
-  private async dispatchSessionUdidMessage(
-    driver: SessionClaimDriver,
-    udid: string,
-    sessionId: string,
-    message: IpcMessage<SessionUdidIpcMessage>,
-  ): Promise<void> {
-    try {
-      await this.handleSessionUdidMessage(driver, udid, sessionId, message);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      driver.log.warn(`Could not handle udid claim IPC message for session '${sessionId}': ${msg}`);
-    }
-  }
-
   private async handleSessionUdidMessage(
     driver: SessionClaimDriver,
     udid: string,
     sessionId: string,
     message: IpcMessage<SessionUdidIpcMessage>,
+    terminate: () => Promise<void>,
   ): Promise<void> {
     if (!this.isMatchingSessionUdidMessage(message, udid, sessionId)) {
       return;
@@ -306,7 +299,7 @@ export class SessionClaimHandler {
       await this.publishSessionUdidReleased(driver.log, udid, sessionId, this.getPublisherId(driver));
       return;
     }
-    await this.terminateSessionOnRequest(driver, udid);
+    await terminate();
   }
 
   private async publishSessionUdidContended(

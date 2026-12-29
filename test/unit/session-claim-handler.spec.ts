@@ -100,7 +100,10 @@ describe('SessionClaimHandler', function () {
     } as unknown as XCUITestDriver;
   }
 
-  const caps = {firstMatch: [{}], alwaysMatch: {platformName: 'iOS', 'appium:udid': 'device-1'}};
+  const caps = {
+    firstMatch: [{}],
+    alwaysMatch: {platformName: 'iOS', 'appium:udid': 'device-1', 'appium:webDriverAgentUrl': 'http://127.0.0.1:8100'},
+  };
 
   function makeStartingDriver() {
     const driver = new XCUITestDriver({} as any, false);
@@ -148,6 +151,18 @@ describe('SessionClaimHandler', function () {
     sinon.assert.calledOnce(cleanup);
     sinon.assert.callOrder(first.deviceConnectionsFactory.releaseConnection as sinon.SinonStub, nextSetup);
     await second.deleteSession();
+  });
+
+  it('tears down an active session only once when two replacements arrive together', async function () {
+    const owner = makeStartingDriver();
+    await owner.createSession(caps);
+    const cleanup = sandbox.spy(owner, 'deleteSession');
+    const middle = makeStartingDriver();
+    const last = makeStartingDriver();
+    await Promise.all([assert.rejects(middle.createSession(caps), /replaced/), last.createSession(caps)]);
+    await last.deleteSession();
+    sinon.assert.calledOnce(cleanup);
+    sinon.assert.calledOnce(owner.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
   });
 
   it('allows only the latest simultaneous claim to prepare the device', async function () {
