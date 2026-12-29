@@ -485,7 +485,7 @@ export class AtomsBackend implements WebExecutionBackend {
         if (!hasWebElementId(action?.origin)) {
           continue;
         }
-        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x, action.y);
+        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x ?? 0, action.y ?? 0);
         action.origin = 'viewport';
         action.x = x;
         action.y = y;
