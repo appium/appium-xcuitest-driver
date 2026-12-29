@@ -258,12 +258,10 @@ function isDocumentsContainer(containerType?: string | null): boolean {
  * Verify that a path is a subpath of a root directory
  */
 function verifyIsSubPath(originalPath: string, root: string): void {
-  const usePosix = root.startsWith('/');
-  const pathObj = usePosix ? path.posix : path;
-  const normalizedRoot = pathObj.resolve(root);
-  const normalizedPath = pathObj.resolve(originalPath);
-  const relativePath = pathObj.relative(normalizedRoot, normalizedPath);
-  if (relativePath === '..' || relativePath.startsWith(`..${pathObj.sep}`) || pathObj.isAbsolute(relativePath)) {
+  const normalizedRoot = path.posix.resolve(root);
+  const normalizedPath = path.posix.resolve(originalPath);
+  const relativePath = path.posix.relative(normalizedRoot, normalizedPath);
+  if (relativePath === '..' || relativePath.startsWith('../') || path.posix.isAbsolute(relativePath)) {
     throw new Error(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
   }
 }
@@ -473,7 +471,7 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
   } else {
     const simRoot = device.getDir();
     pathOnServer = path.posix.join(simRoot, remotePath);
-    if (path.normalize(pathOnServer) === path.normalize(simRoot)) {
+    if (path.posix.resolve(pathOnServer) === path.posix.resolve(simRoot)) {
       throw new errors.InvalidArgumentError(`Refusing to delete the Simulator root '${simRoot}'`);
     }
     verifyIsSubPath(pathOnServer, simRoot);

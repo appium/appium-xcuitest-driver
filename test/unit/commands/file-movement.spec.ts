@@ -99,9 +99,10 @@ describe('file-movement', function () {
       assert.strictEqual(rimrafStub.calledOnceWithExactly(`${simRoot}/Library/foo.txt`), true);
     });
 
-    for (const remotePath of ['', '.', 'x/..', '../data']) {
+    for (const remotePath of ['', '.', '/', 'x/..', 'Library/..', '../data']) {
       it(`should refuse to delete the simulator data directory for '${remotePath}'`, async function () {
         await assert.rejects(driver.mobileDeleteFile(remotePath), errors.InvalidArgumentError);
+        await assert.rejects(driver.mobileDeleteFolder(remotePath), errors.InvalidArgumentError);
 
         assert.strictEqual(rimrafStub.notCalled, true);
       });
