@@ -1,3 +1,9 @@
+## [13.17.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.16.1...v13.17.0) (2026-12-29)
+
+### Features
+
+* support native string arrays in appium:otherApps ([#3232](https://github.com/appium/appium-xcuitest-driver/issues/3232)) ([fb738f4](https://github.com/appium/appium-xcuitest-driver/commit/fb738f443dbd8fd0e28e854c414800cc86843496))
+
 ## [13.16.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.16.0...v13.16.1) (2026-12-28)
 
 ### Bug Fixes
