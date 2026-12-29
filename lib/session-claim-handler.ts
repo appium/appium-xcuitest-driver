@@ -1,4 +1,4 @@
-import {setImmediate as nextTurn, setTimeout as delay} from 'node:timers/promises';
+import {setImmediate as nextTurn} from 'node:timers/promises';
 
 import type {AppiumLogger, IAppiumIpc, IIpcSubscription, IpcMessage} from '@appium/types';
 import {errors} from 'appium/driver.js';
@@ -35,7 +35,6 @@ export class SessionClaimHandler {
   static readonly CONTENDED_TOPIC = 'xcuitest:sessionUdidContended';
   static readonly RELEASED_TOPIC = 'xcuitest:sessionUdidReleased';
 
-  private static readonly CONTENTION_PROBE_MS = 10;
   private readonly startups = new AsyncLock();
   private readonly waiting = new WeakSet<SessionClaimDriver>();
   private readonly pendingTeardownsByUdid = new Map<string, Map<Promise<void>, string | null>>();
@@ -107,7 +106,7 @@ export class SessionClaimHandler {
           remaining();
           await this.requestRelease(driver, udid, remaining, timedOut);
           await this.waitForPendingTeardowns(driver, udid, remaining, timedOut);
-          // The contention probe can consume the last of the budget even without an owner.
+          // Publishing the claim can consume the last of the budget even without an owner.
           remaining();
           this.waiting.delete(driver);
           await setup?.();
@@ -183,7 +182,7 @@ export class SessionClaimHandler {
     const terminate = memoize(() => this.terminateSessionOnRequest(driver, udid));
     const dispatch = async (message: IpcMessage<SessionUdidIpcMessage>) => {
       try {
-        await this.handleSessionUdidMessage(driver, udid, sessionId, message, terminate);
+        await this.handleSessionUdidMessage(ipc, driver, udid, sessionId, message, terminate);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         driver.log.warn(`Could not handle udid claim IPC message for session '${sessionId}': ${msg}`);
@@ -211,9 +210,9 @@ export class SessionClaimHandler {
     const released = new Set<string>();
     const subscriptions: IIpcSubscription<SessionUdidIpcMessage>[] = [];
     const ready = Promise.withResolvers<void>();
-    let probed = false;
+    let published = false;
     const checkRelease = () => {
-      if (probed && [...contending].every((id) => released.has(id))) {
+      if (published && [...contending].every((id) => released.has(id))) {
         ready.resolve();
       }
     };
@@ -231,11 +230,10 @@ export class SessionClaimHandler {
         udid,
         sessionId,
       });
-      await delay(SessionClaimHandler.CONTENTION_PROBE_MS);
       if (!contending.size) {
         return;
       }
-      probed = true;
+      published = true;
       checkRelease();
       await withTimeout(ready.promise, remaining(), timedOut);
       driver.log.debug(
@@ -280,6 +278,7 @@ export class SessionClaimHandler {
   }
 
   private async handleSessionUdidMessage(
+    ipc: IAppiumIpc,
     driver: SessionClaimDriver,
     udid: string,
     sessionId: string,
@@ -291,7 +290,12 @@ export class SessionClaimHandler {
     }
 
     try {
-      await this.publishSessionUdidContended(driver, udid, sessionId);
+      // AppiumIpc emits to subscribers synchronously. Acknowledge on the same bus before
+      // the first await so the claimant can count all owners as soon as publish returns.
+      await ipc.publish<SessionUdidIpcMessage>(SessionClaimHandler.CONTENDED_TOPIC, this.getPublisherId(driver), {
+        udid,
+        sessionId,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       driver.log.warn(`Could not publish udid contention message for session '${sessionId}': ${msg}`);
@@ -305,22 +309,6 @@ export class SessionClaimHandler {
         `Terminating the obsolete session.`,
     );
     await terminate();
-  }
-
-  private async publishSessionUdidContended(
-    driver: SessionClaimDriver,
-    udid: string,
-    sessionId: string,
-  ): Promise<void> {
-    const ipc = await this.getIpc();
-    if (!ipc || !udid || !sessionId) {
-      return;
-    }
-
-    await ipc.publish<SessionUdidIpcMessage>(SessionClaimHandler.CONTENDED_TOPIC, this.getPublisherId(driver), {
-      udid,
-      sessionId,
-    });
   }
 
   private async terminateSessionOnRequest(driver: SessionClaimDriver, udid: string): Promise<void> {

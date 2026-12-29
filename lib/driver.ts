@@ -352,6 +352,8 @@ export class XCUITestDriver
   // a plain value, not a command function
   override supportedLogTypes = logCommands.supportedLogTypes;
 
+  private deletion?: Promise<void>;
+
   constructor(opts: XCUITestDriverOpts, shouldValidateCaps = true) {
     super(opts, shouldValidateCaps);
 
@@ -454,6 +456,7 @@ export class XCUITestDriver
   override async createSession(
     w3cCapabilities: W3CXCUITestDriverCaps,
   ): Promise<DefaultCreateSessionResult<XCUITestDriverConstraints>> {
+    this.deletion = undefined;
     try {
       const [sessionId, initialCaps] = await super.createSession(w3cCapabilities);
       // BaseDriver assigns initial timeout capabilities directly, bypassing our setters.
@@ -489,6 +492,15 @@ export class XCUITestDriver
   }
 
   override async deleteSession(sessionId?: string): Promise<void> {
+    // A WDA DELETE timeout awaits startUnexpectedShutdown, which re-enters this method.
+    // The nested call cannot await its own parent. Other callers share the cleanup.
+    if (this.deletion && this.shutdownUnexpectedly) {
+      return;
+    }
+    return (this.deletion ??= this.deleteSessionOnce(sessionId));
+  }
+
+  private async deleteSessionOnce(sessionId?: string): Promise<void> {
     sessionClaimHandler.unregisterActiveSession(this);
     if (!sessionClaimHandler.ownsDevice(this)) {
       // The owner still needs its WDA connections. Do not reset the device or release its ports.
@@ -504,16 +516,32 @@ export class XCUITestDriver
     }
     // A new session on the same device waits for the teardown to complete before it starts
     await sessionClaimHandler.trackTeardown(this, async () => {
-      try {
-        await this.teardownSession(sessionId);
-      } finally {
-        // If the teardown fails halfway, the log capture would go on without a session
-        await this.stopLogCapture();
+      // Finish each independent cleanup step before handing the device over. Report failures after all steps settle.
+      const failures: unknown[] = [];
+      for (const cleanup of [
+        () => this.stopSessionServices(),
+        () => this.stop(),
+        () => this.resetSessionDevice(),
+        () => this.stopLogCapture(),
+        () => this.clearSessionState(),
+        () => super.deleteSession(sessionId),
+      ]) {
+        try {
+          await cleanup();
+        } catch (err) {
+          failures.push(err);
+        }
+      }
+      if (failures.length > 1) {
+        throw new AggregateError(failures, 'Multiple errors during session cleanup');
+      }
+      if (failures.length) {
+        throw failures[0];
       }
     });
   }
 
-  private async teardownSession(sessionId?: string): Promise<void> {
+  private async stopSessionServices(): Promise<void> {
     await removeAllSessionWebSocketHandlers.bind(this as any)();
 
     for (const recorder of [this._recentScreenRecorder, this._audioRecorder].filter((r): r is NonNullable<typeof r> =>
@@ -544,9 +572,9 @@ export class XCUITestDriver
         this.log.warn(`Cannot disable condition inducer: ${(err as Error).message}`);
       }
     }
+  }
 
-    await this.stop();
-
+  private async resetSessionDevice(): Promise<void> {
     if (this._remote) {
       this.log.debug('Found a remote debugger session. Removing...');
       await this.stopRemote();
@@ -571,9 +599,9 @@ export class XCUITestDriver
         this.log.warn(`Cannot reset the location service: ${(err as Error).message}`);
       }
     }
+  }
 
-    await this.stopLogCapture();
-
+  private clearSessionState(): void {
     if (this.mjpegStream) {
       this.log.info('Closing MJPEG stream');
       this.mjpegStream.stop();
@@ -582,8 +610,6 @@ export class XCUITestDriver
     this.resetProperties();
 
     this._remoteXPCFacade = null;
-
-    await super.deleteSession(sessionId);
   }
 
   private async stopLogCapture(): Promise<void> {
@@ -1165,8 +1191,11 @@ export class XCUITestDriver
     this.jwpProxyActive = false;
     this.proxyReqRes = null;
 
-    await this.stopWda();
-    await this.deviceConnectionsFactory.releaseConnection(this.opts.udid);
+    try {
+      await this.stopWda();
+    } finally {
+      await this.deviceConnectionsFactory.releaseConnection(this.opts.udid);
+    }
   }
 
   private async configureApp(): Promise<void> {

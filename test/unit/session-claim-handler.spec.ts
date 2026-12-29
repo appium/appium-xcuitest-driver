@@ -164,6 +164,69 @@ describe('SessionClaimHandler', function () {
 
   const withTimeout = (ms: number) => ({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': ms}});
 
+  it('claims an idle device without spending a short timeout on a fixed probe', async function () {
+    const driver = makeStartingDriver();
+    const clock = sandbox.useFakeTimers({toFake: ['performance']});
+    // Simulate the deadline passing on the next timer turn, after synchronous IPC delivery.
+    let timer: NodeJS.Timeout | undefined;
+    sandbox.stub(mockIpc, 'publish').callsFake(async () => {
+      timer = setTimeout(() => clock.tick(7), 0);
+    });
+    try {
+      await driver.createSession(withTimeout(7));
+      sinon.assert.calledOnce((driver as any).preparePlatformEnvironment);
+    } finally {
+      clearTimeout(timer);
+      await driver.deleteSession();
+    }
+  });
+
+  it('releases WDA and clears the old session before takeover even if recorder cleanup fails', async function () {
+    const owner = makeStartingDriver();
+    const next = makeStartingDriver();
+    await owner.createSession(caps);
+    const stop = sandbox.stub(owner, 'stopWda').resolves();
+    owner._recentScreenRecorder = {
+      interrupt: sandbox.stub().resolves(true),
+      cleanup: sandbox.stub().rejects(new Error('recording cleanup failed')),
+    } as any;
+    const prepare = (next as any).preparePlatformEnvironment as sinon.SinonStub;
+    prepare.callsFake(async () => {
+      assert.equal(owner.sessionId, null);
+    });
+    try {
+      await next.createSession(caps);
+      sinon.assert.callOrder(stop, owner.deviceConnectionsFactory.releaseConnection as sinon.SinonStub, prepare);
+      sinon.assert.calledOnce(stop);
+    } finally {
+      await next.deleteSession();
+    }
+  });
+
+  it('shares an in-progress teardown between concurrent deletes', async function () {
+    const driver = makeStartingDriver();
+    await driver.createSession(caps);
+    const cleanup = Promise.withResolvers<void>();
+    const stop = sandbox.stub(driver, 'stopWda').returns(cleanup.promise);
+    const first = driver.deleteSession();
+    const second = driver.deleteSession();
+    cleanup.resolve();
+    await Promise.all([first, second]);
+    sinon.assert.calledOnce(stop);
+    sinon.assert.calledOnce(driver.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+    assert.equal(driver.sessionId, null);
+  });
+
+  it('releases connections and clears the session even if WDA shutdown fails', async function () {
+    const owner = makeStartingDriver();
+    await owner.createSession(caps);
+    const failure = new Error('WDA shutdown failed');
+    sandbox.stub(owner, 'stopWda').rejects(failure);
+    await assert.rejects(owner.deleteSession(), (error) => error === failure);
+    sinon.assert.calledOnce(owner.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+    assert.equal(owner.sessionId, null);
+  });
+
   it('rejects a claim that expires during the probe even without a previous owner', async function () {
     const waiter = makeStartingDriver();
     const clock = sandbox.useFakeTimers({toFake: ['performance']});
