@@ -291,7 +291,7 @@ export const desiredCapConstraints = {
     isNumber: true,
   },
   otherApps: {
-    isString: true,
+    // Accept a string or an array of strings in validateDesiredCaps.
   },
   includeSafariInWebviews: {
     isBoolean: true,
@@ -386,4 +386,4 @@ export const desiredCapConstraints = {
 } as const satisfies Constraints;
 
 export type XCUITestDriverConstraints = typeof desiredCapConstraints;
-export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints>;
+export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints> & {otherApps?: string | string[]};

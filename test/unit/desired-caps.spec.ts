@@ -27,6 +27,23 @@ describe('desired capabilities', function () {
     );
   }
 
+  describe('otherApps', function () {
+    for (const otherApps of ['/a.app', '["/a.app", "/b.app"]', ['/a.app', '/b.app'], [], null]) {
+      it(`accepts ${JSON.stringify(otherApps)}`, function () {
+        assert.ok(validate({otherApps}));
+      });
+    }
+
+    for (const otherApps of [false, 0, {}, ' [invalid', ['/a.app', 1], [null], '["/a.app", 1]']) {
+      it(`rejects ${JSON.stringify(otherApps)}`, function () {
+        assert.throws(
+          () => validate({otherApps}),
+          (err: Error) => err instanceof errors.InvalidArgumentError && err.message.includes('otherApps'),
+        );
+      });
+    }
+  });
+
   describe('constraints', function () {
     for (const platformName of ['iOS', 'ios', 'tvOS', 'TVOS', 'watchOS', 'watchos']) {
       it(`should accept the supported platformName ${platformName}`, function () {

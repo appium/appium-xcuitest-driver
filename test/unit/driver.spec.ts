@@ -681,7 +681,7 @@ describe('XCUITestDriver', function () {
       );
     });
 
-    it('should install multiple apps from otherApps as JSON array on simulators', async function () {
+    it('should install multiple apps from a native otherApps array on simulators', async function () {
       const installToSimulatorStub = sandbox.stub();
       currentInstallToSimulator = installToSimulatorStub;
       sandbox.stub(driver, 'isRealDevice').returns(false);
@@ -696,7 +696,7 @@ describe('XCUITestDriver', function () {
         .resolves('bundle-id2');
       driver.opts.noReset = false;
       driver.lifecycleData = {createSim: false};
-      driver.opts.otherApps = '["/path/to/iosApp1.app","/path/to/iosApp2.app"]';
+      driver.opts.otherApps = ['/path/to/iosApp1.app', '/path/to/iosApp2.app'];
       await installAUTWithRealDeviceMocks(driver);
       assert.strictEqual((driver.isRealDevice as any).calledTwice, true);
       assert.strictEqual((driver.helpers.configureApp as any).calledTwice, true);

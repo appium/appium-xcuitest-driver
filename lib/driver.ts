@@ -294,6 +294,7 @@ export class XCUITestDriver
 
   static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
+  declare opts: XCUITestDriverOpts;
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
   contexts: string[] = [];
@@ -773,6 +774,22 @@ export class XCUITestDriver
       throw this.log.errorWithException(
         `'platformVersion' must be a valid version number. ` + `'${caps.platformVersion}' is given instead.`,
       );
+    }
+
+    let {otherApps} = caps;
+    if (typeof otherApps === 'string' && otherApps.trimStart().startsWith('[')) {
+      try {
+        otherApps = this.helpers.parseCapsArray(otherApps);
+      } catch (err) {
+        throw new errors.InvalidArgumentError(`Could not parse 'otherApps': ${(err as Error).message}`);
+      }
+    }
+    if (
+      otherApps != null &&
+      typeof otherApps !== 'string' &&
+      !(Array.isArray(otherApps) && otherApps.every((app) => typeof app === 'string'))
+    ) {
+      throw new errors.InvalidArgumentError("'otherApps' must be a string or an array of strings");
     }
 
     // additionalWebviewBundleIds is an array, JSON array, or string
