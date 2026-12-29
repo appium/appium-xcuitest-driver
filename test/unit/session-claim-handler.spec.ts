@@ -228,7 +228,35 @@ describe('SessionClaimHandler', function () {
   it('rejects invalid device claim timeouts before preparing the device', async function () {
     const waiter = makeStartingDriver();
     await assert.rejects(waiter.createSession(withTimeout(-1)), /deviceClaimTimeout/);
+    sinon.assert.notCalled((waiter as any).determineDevice);
     sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
+  });
+
+  it('removes a temporary simulator created before a failed claim', async function () {
+    const waiter = makeStartingDriver();
+    const remove = sandbox.stub().resolves();
+    (waiter as any).determineDevice.callsFake(async () => {
+      waiter.lifecycleData.createSim = true;
+      return {device: {delete: remove}, udid: 'fresh', realDevice: false};
+    });
+    sandbox.stub(waiter, 'isSimulator').returns(true);
+    sandbox.stub(mockIpc, 'publish').rejects(new Error('claim failed'));
+    await assert.rejects(waiter.createSession(caps), /claim failed/);
+    sinon.assert.calledOnce(remove);
+    sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+  });
+
+  it('deletes the owner before confirming release even if a shutdown listener throws', async function () {
+    const owner = makeDriver({sessionId: 'owner'});
+    owner.eventEmitter.once('onUnexpectedShutdown', () => {
+      throw new Error('listener failed');
+    });
+    await sessionClaimHandler.registerActiveSession(owner);
+    const publish = sandbox.spy(mockIpc, 'publish');
+    await sessionClaimHandler.claimSessionUdid(makeDriver());
+    sinon.assert.calledOnce(owner.deleteSession as sinon.SinonStub);
+    const release = publish.getCalls().find((call) => call.args[0] === SessionClaimHandler.RELEASED_TOPIC);
+    assert.ok(release && (owner.deleteSession as sinon.SinonStub).firstCall.calledBefore(release));
   });
 
   it('should terminate an existing session when another session publishes the same udid', async function () {

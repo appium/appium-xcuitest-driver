@@ -7,6 +7,9 @@ import {AsyncLock, LockTimeoutError, withTimeout} from 'asyncbox';
 
 import {memoize} from './utils/index.js';
 
+const DEFAULT_DEVICE_CLAIM_TIMEOUT_MS = 120000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
 /** The part of the driver that the session claim handler uses. */
 export interface SessionClaimDriver {
   readonly sessionId: string | null;
@@ -35,10 +38,19 @@ export class SessionClaimHandler {
   private static readonly CONTENTION_PROBE_MS = 10;
   private readonly startups = new AsyncLock();
   private readonly waiting = new WeakSet<SessionClaimDriver>();
-  private readonly pendingTeardownsByUdid = new Map<string, Set<Promise<void>>>();
+  private readonly pendingTeardownsByUdid = new Map<string, Map<Promise<void>, string | null>>();
   private readonly subscriptionsBySessionId = new Map<string, IIpcSubscription<SessionUdidIpcMessage>>();
 
   constructor(private readonly getIpc: IpcProvider) {}
+
+  /** Validate before discovery, which can allocate a temporary simulator. */
+  beginClaim(driver: SessionClaimDriver): void {
+    const {deviceClaimTimeout: timeout = DEFAULT_DEVICE_CLAIM_TIMEOUT_MS} = driver.opts;
+    this.waiting.add(driver);
+    if (!Number.isInteger(timeout) || timeout <= 0 || timeout > MAX_TIMER_MS) {
+      throw new errors.InvalidArgumentError('appium:deviceClaimTimeout must be an integer from 1 to 2147483647 ms');
+    }
+  }
 
   /** A failed waiter must not reset the owner's device or release its WDA connections. */
   ownsDevice(driver: SessionClaimDriver): boolean {
@@ -70,13 +82,10 @@ export class SessionClaimHandler {
 
   /** Keep the startup lock through settings and MJPEG initialization, but not the active session. */
   async claimSessionUdid(driver: SessionClaimDriver, setup?: () => Promise<void>): Promise<void> {
-    const {udid, deviceClaimTimeout: timeout = 120000} = driver.opts;
+    const {udid, deviceClaimTimeout: timeout = DEFAULT_DEVICE_CLAIM_TIMEOUT_MS} = driver.opts;
     if (!udid) {
+      this.waiting.delete(driver);
       return await setup?.();
-    }
-    this.waiting.add(driver);
-    if (!Number.isInteger(timeout) || timeout <= 0 || timeout > 2147483647) {
-      throw new errors.InvalidArgumentError('appium:deviceClaimTimeout must be an integer from 1 to 2147483647 ms');
     }
     const deadline = performance.now() + timeout;
     const timedOut = new errors.SessionNotCreatedError(
@@ -97,17 +106,14 @@ export class SessionClaimHandler {
           await nextTurn();
           remaining();
           await this.requestRelease(driver, udid, remaining, timedOut);
-          const pending = this.pendingTeardownsByUdid.get(udid.toLowerCase());
-          if (pending?.size) {
-            await withTimeout(Promise.all(pending), remaining(), timedOut);
-          }
+          await this.waitForPendingTeardowns(driver, udid, remaining, timedOut);
           this.waiting.delete(driver);
           await setup?.();
         },
         {timeout},
       );
     } catch (err) {
-      if (err instanceof LockTimeoutError) {
+      if (err instanceof LockTimeoutError && !this.ownsDevice(driver)) {
         throw timedOut;
       }
       throw err;
@@ -121,6 +127,7 @@ export class SessionClaimHandler {
       return await teardown();
     }
 
+    const sessionId = driver.sessionId;
     const promise = teardown();
     const tracked = (async () => {
       try {
@@ -129,8 +136,8 @@ export class SessionClaimHandler {
         // the failure is reported to the caller of trackTeardown()
       }
     })();
-    const pending = this.pendingTeardownsByUdid.get(udid) ?? new Set<Promise<void>>();
-    pending.add(tracked);
+    const pending = this.pendingTeardownsByUdid.get(udid) ?? new Map<Promise<void>, string | null>();
+    pending.set(tracked, sessionId);
     this.pendingTeardownsByUdid.set(udid, pending);
     try {
       await promise;
@@ -139,6 +146,26 @@ export class SessionClaimHandler {
       if (pending.size === 0 && this.pendingTeardownsByUdid.get(udid) === pending) {
         this.pendingTeardownsByUdid.delete(udid);
       }
+    }
+  }
+
+  private async waitForPendingTeardowns(
+    driver: SessionClaimDriver,
+    udid: string,
+    remaining: () => number,
+    timedOut: Error,
+  ): Promise<void> {
+    const pending = this.pendingTeardownsByUdid.get(udid.toLowerCase());
+    if (!pending?.size) {
+      return;
+    }
+    try {
+      await withTimeout(Promise.all(pending.keys()), remaining(), timedOut);
+    } catch (err) {
+      driver.log.warn(
+        `Timed out waiting for sessions [${[...pending.values()].join(', ')}] to finish quitting on udid '${udid}'`,
+      );
+      throw err;
     }
   }
 
@@ -308,6 +335,10 @@ export class SessionClaimHandler {
           `This session has been replaced by a newer one on the same device (udid '${udid}')`,
         ),
       );
+    } catch (err) {
+      log.warn(`Could not notify shutdown listeners: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
       await driver.deleteSession();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

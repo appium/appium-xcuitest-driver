@@ -467,7 +467,13 @@ export class XCUITestDriver
         this.validateDesiredCaps({...caps, ...this.cliArgs});
       }
 
-      await this.start();
+      sessionClaimHandler.beginClaim(this);
+      await this.resolveTargetDevice();
+      await sessionClaimHandler.claimSessionUdid(this, async () => {
+        await this.start();
+        await this.setupSessionSettings();
+        await handleMjpegOptions(this);
+      });
 
       // merge server capabilities + desired capabilities
       caps = {...defaultServerCaps, ...caps};
@@ -486,7 +492,15 @@ export class XCUITestDriver
     sessionClaimHandler.unregisterActiveSession(this);
     if (!sessionClaimHandler.ownsDevice(this)) {
       // The owner still needs its WDA connections. Do not reset the device or release its ports.
-      return await super.deleteSession(sessionId);
+      try {
+        // Discovery may already have created a fresh, unbooted simulator for this request.
+        if (this.lifecycleData.createSim && this.isSimulator()) {
+          await (this.device as Simulator).delete();
+        }
+      } finally {
+        await super.deleteSession(sessionId);
+      }
+      return;
     }
     // A new session on the same device waits for the teardown to complete before it starts
     await sessionClaimHandler.trackTeardown(this, async () => {
@@ -903,24 +917,18 @@ export class XCUITestDriver
   }
 
   private async start(): Promise<void> {
-    this.opts.noReset = !!this.opts.noReset;
-    this.opts.fullReset = !!this.opts.fullReset;
-
-    await this.resolveTargetDevice();
-    await sessionClaimHandler.claimSessionUdid(this, async () => {
-      await this.preparePlatformEnvironment();
-      await this.configureAUT();
-      await this.runReset();
-      this.setupWda();
-      await this.setupDevice();
-      await this.installAppUnderTest();
-      await this.finalizeSessionStartup();
-      await this.setupSessionSettings();
-      await handleMjpegOptions(this);
-    });
+    await this.preparePlatformEnvironment();
+    await this.configureAUT();
+    await this.runReset();
+    this.setupWda();
+    await this.setupDevice();
+    await this.installAppUnderTest();
+    await this.finalizeSessionStartup();
   }
 
   private async resolveTargetDevice(): Promise<void> {
+    this.opts.noReset = !!this.opts.noReset;
+    this.opts.fullReset = !!this.opts.fullReset;
     printUser();
     this._iosSdkVersion = null; // For WDA and xcodebuild
     assertWdaHostSessionCapsSupported(this.opts);
