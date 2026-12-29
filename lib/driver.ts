@@ -488,7 +488,14 @@ export class XCUITestDriver
   override async deleteSession(sessionId?: string): Promise<void> {
     sessionClaimHandler.unregisterActiveSession(this);
     // A new session on the same device waits for the teardown to complete before it starts
-    await sessionClaimHandler.trackTeardown(this, async () => await this.teardownSession(sessionId));
+    await sessionClaimHandler.trackTeardown(this, async () => {
+      try {
+        await this.teardownSession(sessionId);
+      } finally {
+        // If the teardown fails halfway, the log capture would go on without a session
+        await this.stopLogCapture();
+      }
+    });
   }
 
   private async teardownSession(sessionId?: string): Promise<void> {
@@ -550,6 +557,21 @@ export class XCUITestDriver
       }
     }
 
+    await this.stopLogCapture();
+
+    if (this.mjpegStream) {
+      this.log.info('Closing MJPEG stream');
+      this.mjpegStream.stop();
+    }
+
+    this.resetProperties();
+
+    this._remoteXPCFacade = null;
+
+    await super.deleteSession(sessionId);
+  }
+
+  private async stopLogCapture(): Promise<void> {
     await Promise.all(
       Object.values(this.logs).map(async (logObj) => {
         try {
@@ -562,17 +584,6 @@ export class XCUITestDriver
       this.log.unwrap().off('log', this._bidiServerLogListener);
     }
     this.logs = {} as DriverLogs;
-
-    if (this.mjpegStream) {
-      this.log.info('Closing MJPEG stream');
-      this.mjpegStream.stop();
-    }
-
-    this.resetProperties();
-
-    this._remoteXPCFacade = null;
-
-    await super.deleteSession(sessionId);
   }
 
   override async executeCommand(cmd: string, ...args: any[]): Promise<any> {

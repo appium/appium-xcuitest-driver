@@ -684,5 +684,16 @@ describe('XCUITestDriver', function () {
       await driver.deleteSession();
       assert.strictEqual(runReset.called, false);
     });
+
+    it('should stop the log capture even if the reset fails', async function () {
+      const syslog = {stopCapture: sandbox.stub().resolves(), removeAllListeners: sandbox.stub()};
+      driver.logs = {syslog} as any;
+      driver.opts.resetOnSessionStartOnly = false;
+      const failure = new Error('Reset failed');
+      runReset.rejects(failure);
+      await assert.rejects(driver.deleteSession(), (err) => err === failure);
+      assert.strictEqual(syslog.stopCapture.calledOnce, true);
+      assert.strictEqual(syslog.removeAllListeners.calledOnce, true);
+    });
   });
 });
