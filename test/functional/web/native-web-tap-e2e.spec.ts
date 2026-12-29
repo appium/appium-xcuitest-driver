@@ -6,7 +6,7 @@ import type {Browser} from 'webdriverio';
 
 import {amendCapabilities, getUICatalogCaps, isIosVersionAtLeast, SAFARI_CAPS, DEVICE_NAME} from '../desired.js';
 import {ciSkip} from '../helpers/ci.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 import {
   createGuineaPigServerSession,
   guineaPigAppBannerPage,
@@ -94,7 +94,7 @@ describe('native web tap -', function () {
 
     before(async function () {
       driver = await initSafariDriver({'appium:nativeWebTap': true});
-    });
+    }, SESSION_TEST_OPTIONS);
 
     after(async function () {
       await deleteSession();
@@ -271,7 +271,7 @@ describe('native web tap -', function () {
 
       before(async function () {
         driver = await initHybridWebviewDriver({'appium:nativeWebTapStrict': true});
-      });
+      }, SESSION_TEST_OPTIONS);
 
       after(async function () {
         await deleteSession();

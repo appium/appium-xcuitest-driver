@@ -8,9 +8,7 @@ import {parseArgs} from 'node:util';
 import {parseShard, planShards} from './shards.mjs';
 
 const IS_CI = Boolean(process.env.CI);
-// With preinstalled WDA, initSession can issue two five-minute session requests.
-// Leave a minute for app preparation in the same hook or test.
-const TEST_TIMEOUT_MS = (IS_CI && process.env.PREBUILT_WDA_PATH ? 11 : 5) * 60 * 1000;
+const TEST_TIMEOUT_MS = 5 * 60 * 1000;
 const MAX_CI_TIMEOUTS = 3;
 
 /**
@@ -125,14 +123,16 @@ if (positionals.length === 0) {
       }
       // A failed suite hook can cancel every test or fail after all tests have passed.
       process.exitCode = 1;
-      // Node reports a hook timeout as hookFailed with a string cause. Its cancelled children
-      // are separate failures, but only the hook itself counts towards the limit.
+      // Node uses a string cause for hook timeouts. WebDriver may time out first and throw
+      // an Error from either a hook or a test. Don't count cancelled children again.
       const error = /** @type {any} */ (details?.error);
       const timedOut =
         error?.failureType === 'testTimeoutFailure' ||
         (error?.failureType === 'hookFailed' &&
           typeof error.cause === 'string' &&
-          /^test timed out after \d+ms$/.test(error.cause));
+          /^test timed out after \d+ms$/.test(error.cause)) ||
+        ((error?.failureType === 'hookFailed' || error?.failureType === 'testCodeFailure') &&
+          error.cause?.message?.includes('Request timed out!'));
       if (IS_CI && timedOut && ++ciTimeouts === MAX_CI_TIMEOUTS) {
         console.error(`::error::${MAX_CI_TIMEOUTS} tests or hooks timed out, stopping the rest of the shard`);
         abortController.abort();

@@ -8,7 +8,7 @@ import {TESTAPP_BUNDLE_ID, UICATALOG_BUNDLE_ID} from '../../setup.js';
 import {amendCapabilities, getMultipleApps} from '../desired.js';
 import {ciSkip} from '../helpers/ci.js';
 import {PREDICATE_SEARCH} from '../helpers/element.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 const SETTINGS_BUNDLE_ID = 'com.apple.Preferences';
 const UICAT_CONTAINER = `@${UICATALOG_BUNDLE_ID}`;
@@ -25,7 +25,7 @@ describe('XCUITestDriver - device', function () {
       'appium:autoFillPasswords': true,
     });
     driver = await initSession(caps);
-  });
+  }, SESSION_TEST_OPTIONS);
   after(async function () {
     await deleteSession();
   });

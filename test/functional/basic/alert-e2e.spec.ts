@@ -6,7 +6,7 @@ import type {Browser} from 'webdriverio';
 
 import {getUICatalogCaps, isIosVersionAtLeast} from '../desired.js';
 import {ciSkip} from '../helpers/ci.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 // WDA's alert detection is currently unreliable on iOS 26+ (individual commands
 // intermittently stall for minutes once an alert is showing), which is tracked
@@ -21,7 +21,7 @@ describe(
     before(async function () {
       const uiCatalogCaps = await getUICatalogCaps();
       driver = await initSession(uiCatalogCaps);
-    });
+    }, SESSION_TEST_OPTIONS);
     after(async function () {
       await deleteSession();
     });

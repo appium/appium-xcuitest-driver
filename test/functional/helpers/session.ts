@@ -14,6 +14,10 @@ export const PORT = parseInt(String(process.env.APPIUM_TEST_SERVER_PORT), 10) ||
 // than balloon the whole suite's runtime.
 const E2E_TIMEOUT_MS = 60 * 1000 * 5;
 
+// Only the hook or test calling initSession needs time for two attempts and app preparation.
+export const SESSION_TEST_OPTIONS =
+  IS_CI && process.env.PREBUILT_WDA_PATH ? {timeout: 2 * E2E_TIMEOUT_MS + 60_000} : {};
+
 export type SessionCapabilities = Capabilities.RequestedStandaloneCapabilities;
 
 type RemoteSessionOptions = Omit<

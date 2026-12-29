@@ -7,7 +7,7 @@ import type {Browser} from 'webdriverio';
 
 import {getUICatalogCaps} from '../desired.js';
 import {ciSkip} from '../helpers/ci.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 const BTN_OK_CNCL = 'Okay / Cancel';
 
@@ -18,7 +18,7 @@ describe('XCUITestDriver - gestures', function () {
     before(async function () {
       const uiCatalogCaps = await getUICatalogCaps();
       driver = await initSession(uiCatalogCaps);
-    });
+    }, SESSION_TEST_OPTIONS);
     beforeEach(async function () {
       await driver.back();
       await retryInterval(5, 500, async function () {

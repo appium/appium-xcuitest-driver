@@ -12,7 +12,8 @@ async function runOnCI(body: string) {
   try {
     const source = `import {after, before, beforeEach, describe, it} from 'node:test';\n${body}`;
     await writeFile(path.join(dir, 'test.mjs'), source);
-    const result = spawnSync(process.execPath, [runner, 'test.mjs'], {
+    await writeFile(path.join(dir, 'z-next.mjs'), "console.log('second file ran');");
+    const result = spawnSync(process.execPath, [runner, 'test.mjs', 'z-next.mjs'], {
       cwd: dir,
       env: {...process.env, CI: 'true', NODE_TEST_CONTEXT: undefined},
       encoding: 'utf8',
@@ -54,6 +55,7 @@ describe('scripts/ci/run-e2e-tests', function () {
       it('next', () => {});
     `);
     assert.match(stdout, /next/);
+    assert.match(stdout, /second file ran/);
     assert.equal(status, 1);
   });
 
@@ -78,5 +80,23 @@ describe('scripts/ci/run-e2e-tests', function () {
     assert.equal(status, 1);
     assert.match(stdout, /still runs/);
     assert.match(stderr, /stopping the rest of the shard/);
+    assert.doesNotMatch(stdout, /second file ran/);
+  });
+
+  it('counts WebDriver request timeouts in hooks and tests towards the same limit', async function () {
+    const {status, stdout, stderr} = await runOnCI(`
+      const timeout = () => { throw new Error('WebDriverError: Request timed out! Consider increasing the "connectionRetryTimeout" option.'); };
+      describe('session', () => {
+        before(timeout);
+        it('cancelled', () => {});
+      });
+      it('command', timeout);
+      it('still runs', () => {});
+      it('third timeout', {timeout: 20}, () => new Promise(resolve => setTimeout(resolve, 500)));
+    `);
+    assert.equal(status, 1);
+    assert.match(stdout, /still runs/);
+    assert.match(stderr, /stopping the rest of the shard/);
+    assert.doesNotMatch(stdout, /second file ran/);
   });
 });

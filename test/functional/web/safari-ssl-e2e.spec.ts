@@ -10,7 +10,7 @@ import type {Browser} from 'webdriverio';
 
 import {amendCapabilities, SAFARI_CAPS} from '../desired.js';
 import {getFreePort} from '../helpers/ports.js';
-import {deleteSession, initSession} from '../helpers/session.js';
+import {deleteSession, initSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 import {doesIncludeCookie, doesNotIncludeCookie, newCookie, oldCookie1} from './helpers/index.js';
 
 let caps: Record<string, any>;
@@ -83,7 +83,7 @@ describe('Safari SSL', function () {
 
     before(async function () {
       driver = await initSession(caps);
-    });
+    }, SESSION_TEST_OPTIONS);
 
     it('should open pages with untrusted certs if the cert was provided in desired capabilities', async function () {
       // one page source can take >10 s on a slow runner (page initialization)

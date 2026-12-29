@@ -4,7 +4,7 @@ import {describe, it, after} from 'node:test';
 import axios from 'axios';
 
 import {amendCapabilities, getUICatalogCaps} from '../desired.js';
-import {initSession, deleteSession, HOST} from '../helpers/session.js';
+import {initSession, deleteSession, HOST, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 const CUSTOM_WDA_LOCAL_PORT = 6000;
 
@@ -13,7 +13,7 @@ describe('XCUITestDriver - wdaLocalPort', function () {
     await deleteSession();
   });
 
-  it('should run WebDriverAgent on the specified port', async function () {
+  it('should run WebDriverAgent on the specified port', SESSION_TEST_OPTIONS, async function () {
     const caps = amendCapabilities(await getUICatalogCaps(), {
       'appium:wdaLocalPort': CUSTOM_WDA_LOCAL_PORT,
     });

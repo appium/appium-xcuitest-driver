@@ -7,7 +7,7 @@ import type {Browser} from 'webdriverio';
 
 import {isEmpty} from '../../../lib/utils/index.js';
 import {SAFARI_CAPS, amendCapabilities, isIosVersionBelow} from '../desired.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 import {
   createGuineaPigServerSession,
   spinTitleEquals,
@@ -59,7 +59,7 @@ describe('Safari - basics -', function () {
         'appium:showSafariConsoleLog': true,
       }),
     );
-  });
+  }, SESSION_TEST_OPTIONS);
 
   after(async function () {
     await deleteSession();

@@ -5,7 +5,7 @@ import type {Browser} from 'webdriverio';
 
 import {SAFARI_CAPS, amendCapabilities} from '../desired.js';
 import {ciSkip} from '../helpers/ci.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 import {createGuineaPigServerSession, guineaPigPage, openPage} from './helpers/index.js';
 
 // Skipped on CI at the suite level so that no session is built for nothing.
@@ -23,7 +23,7 @@ describe(
         'appium:safariInitialUrl': guineaPigPage(baseUrl),
       });
       driver = await initSession(caps);
-    });
+    }, SESSION_TEST_OPTIONS);
 
     after(async function () {
       await deleteSession();
