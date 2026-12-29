@@ -10,11 +10,16 @@ per-process (multiple server processes running on different ports managing singl
 per-request basis (single server process managing multiple sessions, more preferable, uses less
 resources and ensures better control over running sessions).
 
-Use one session per device. When two requests on the same Appium server claim the same UDID,
-the latest claim takes precedence. If the previous session is still starting, it finishes its
-startup work and cleanup before handing over the device. Its creation request fails. A new
-request that times out waiting for release (15 seconds per wait) also fails. Wait for the
-previous request to finish before retrying.
+Within one driver process, session requests for the same UDID (case insensitive) wait in
+claim order. Each startup can finish before the next request replaces its session. A successful
+session can therefore be short-lived. Use a separate device for each concurrent test.
+
+`appium:deviceClaimTimeout` (default `120000` ms) limits the combined wait for earlier startups
+and device release. A request that expires in the queue cannot later stop the owner. Once
+shutdown starts it runs to completion, even if the requester times out. A timeout fails the waiting
+request instead of letting it use a busy device. If cleanup hangs, investigate the driver logs
+and recover the device before restarting the affected server. Separate Appium processes must
+coordinate access themselves.
 
 !!! note
 
