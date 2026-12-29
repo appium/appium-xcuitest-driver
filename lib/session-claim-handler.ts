@@ -132,11 +132,16 @@ export class SessionClaimHandler {
     // Several claims can arrive before the first contention acknowledgement finishes.
     // Share one shutdown and release notification for this active session.
     const terminate = memoize(() => this.terminateSessionOnRequest(driver, udid));
-    subscription.on('message', (message) => {
-      void this.handleSessionUdidMessage(driver, udid, sessionId, message, terminate).catch((err: unknown) => {
+    const dispatch = async (message: IpcMessage<SessionUdidIpcMessage>) => {
+      try {
+        await this.handleSessionUdidMessage(driver, udid, sessionId, message, terminate);
+      } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         driver.log.warn(`Could not handle udid claim IPC message for session '${sessionId}': ${msg}`);
-      });
+      }
+    };
+    subscription.on('message', (message) => {
+      void dispatch(message);
     });
     this.subscriptionsBySessionId.set(sessionId, subscription);
   }
