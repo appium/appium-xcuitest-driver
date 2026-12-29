@@ -47,7 +47,7 @@ import * as findCommands from './commands/find.js';
 import * as generalCommands from './commands/general.js';
 import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
-import {installAUT, onDownloadApp, onPostConfigureApp} from './commands/helpers/app.js';
+import {installAUT, onDownloadApp, onPostConfigureApp, parseOtherApps} from './commands/helpers/app.js';
 import {handleMjpegOptions, type MJpegStream} from './commands/helpers/mjpeg.js';
 import {getDriverInfo, printUser} from './commands/helpers/runtime.js';
 import {removeAllSessionWebSocketHandlers, shouldSetInitialSafariUrl} from './commands/helpers/session.js';
@@ -294,6 +294,7 @@ export class XCUITestDriver
 
   static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
+  declare opts: XCUITestDriverOpts;
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
   contexts: string[] = [];
@@ -453,6 +454,16 @@ export class XCUITestDriver
     w3cCapabilities: W3CXCUITestDriverCaps,
   ): Promise<DefaultCreateSessionResult<XCUITestDriverConstraints>> {
     try {
+      // validateDesiredCaps only sees the selected candidate. Check otherApps on the alternatives too.
+      const firstMatch = w3cCapabilities?.firstMatch;
+      if (Array.isArray(firstMatch) && firstMatch.length > 1) {
+        for (const candidate of firstMatch) {
+          const otherApps = candidate?.['appium:otherApps'];
+          if (otherApps != null) {
+            parseOtherApps(this, otherApps);
+          }
+        }
+      }
       const [sessionId, initialCaps] = await super.createSession(w3cCapabilities);
       // BaseDriver assigns initial timeout capabilities directly, bypassing our setters.
       // Sync the value used by the remote debugger before starting the backend.
@@ -773,6 +784,10 @@ export class XCUITestDriver
       throw this.log.errorWithException(
         `'platformVersion' must be a valid version number. ` + `'${caps.platformVersion}' is given instead.`,
       );
+    }
+
+    if (caps.otherApps != null) {
+      parseOtherApps(this, caps.otherApps);
     }
 
     // additionalWebviewBundleIds is an array, JSON array, or string
