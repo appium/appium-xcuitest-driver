@@ -13,7 +13,7 @@ import type {
   PostProcessResult,
 } from '@appium/types';
 import type {Simulator} from 'appium-ios-simulator';
-import type {BaseDriver} from 'appium/driver.js';
+import {type BaseDriver, errors} from 'appium/driver.js';
 import {fs, tempDir, timing, util, zip} from 'appium/support.js';
 import {exec} from 'teen_process';
 
@@ -386,17 +386,29 @@ async function verifyApplicationPlatform(driver: AppDriver): Promise<void> {
   );
 }
 
+/** Parse and validate otherApps without changing the capability returned to the client. */
+export function parseOtherApps(driver: Pick<AppDriver, 'helpers'>, value: unknown): string[] {
+  if (typeof value !== 'string' && !Array.isArray(value)) {
+    throw new errors.InvalidArgumentError("'otherApps' must be a string or an array of strings");
+  }
+  let apps: string[];
+  try {
+    apps = driver.helpers.parseCapsArray(value);
+  } catch (err) {
+    throw new errors.InvalidArgumentError(`Could not parse 'otherApps': ${(err as Error).message}`);
+  }
+  if (apps.some((app) => typeof app !== 'string')) {
+    throw new errors.InvalidArgumentError("All items in 'otherApps' must be strings");
+  }
+  return apps;
+}
+
 /**
  * Installs each app listed in the `otherApps` capability onto the device.
  */
 async function installOtherApps(driver: AppDriver, otherApps: string | string[]): Promise<void> {
-  let appsList: string[] | undefined;
-  try {
-    appsList = driver.helpers.parseCapsArray(otherApps);
-  } catch (e) {
-    throw driver.log.errorWithException(`Could not parse "otherApps" capability: ${(e as Error).message}`);
-  }
-  if (!appsList?.length) {
+  const appsList = parseOtherApps(driver, otherApps);
+  if (!appsList.length) {
     driver.log.info(`Got zero apps from 'otherApps' capability value. Doing nothing`);
     return;
   }

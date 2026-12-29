@@ -28,11 +28,26 @@ describe('desired capabilities', function () {
   }
 
   describe('otherApps', function () {
-    for (const otherApps of ['/a.app', '["/a.app", "/b.app"]', ['/a.app', '/b.app'], [], null]) {
+    for (const otherApps of ['', '/a.app', '["/a.app", "/b.app"]', ['/a.app', '/b.app'], [], null]) {
       it(`accepts ${JSON.stringify(otherApps)}`, function () {
         assert.ok(validate({otherApps}));
       });
     }
+
+    it('rejects invalid otherApps before creating a session', async function () {
+      await assert.rejects(
+        driver.createSession({
+          alwaysMatch: {
+            platformName: 'iOS',
+            'appium:automationName': 'XCUITest',
+            'appium:otherApps': ['/a.app', 1],
+          },
+          firstMatch: [{}],
+        }),
+        (err: Error) => err instanceof errors.InvalidArgumentError && err.message.includes('otherApps'),
+      );
+      assert.equal(driver.sessionId, null);
+    });
 
     for (const otherApps of [false, 0, {}, ' [invalid', ['/a.app', 1], [null], '["/a.app", 1]']) {
       it(`rejects ${JSON.stringify(otherApps)}`, function () {

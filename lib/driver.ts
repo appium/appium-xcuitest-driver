@@ -47,7 +47,7 @@ import * as findCommands from './commands/find.js';
 import * as generalCommands from './commands/general.js';
 import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
-import {installAUT, onDownloadApp, onPostConfigureApp} from './commands/helpers/app.js';
+import {installAUT, onDownloadApp, onPostConfigureApp, parseOtherApps} from './commands/helpers/app.js';
 import {handleMjpegOptions, type MJpegStream} from './commands/helpers/mjpeg.js';
 import {getDriverInfo, printUser} from './commands/helpers/runtime.js';
 import {removeAllSessionWebSocketHandlers, shouldSetInitialSafariUrl} from './commands/helpers/session.js';
@@ -776,20 +776,8 @@ export class XCUITestDriver
       );
     }
 
-    let {otherApps} = caps;
-    if (typeof otherApps === 'string' && otherApps.trimStart().startsWith('[')) {
-      try {
-        otherApps = this.helpers.parseCapsArray(otherApps);
-      } catch (err) {
-        throw new errors.InvalidArgumentError(`Could not parse 'otherApps': ${(err as Error).message}`);
-      }
-    }
-    if (
-      otherApps != null &&
-      typeof otherApps !== 'string' &&
-      !(Array.isArray(otherApps) && otherApps.every((app) => typeof app === 'string'))
-    ) {
-      throw new errors.InvalidArgumentError("'otherApps' must be a string or an array of strings");
+    if (caps.otherApps != null) {
+      parseOtherApps(this, caps.otherApps);
     }
 
     // additionalWebviewBundleIds is an array, JSON array, or string
