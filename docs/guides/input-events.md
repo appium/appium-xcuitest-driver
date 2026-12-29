@@ -56,6 +56,23 @@ paths. So, in order to generate two-finger symmetric swipe we need to supply the
 - Execute the events using `synthesizeWithError:` method of `XCSynthesizedEventRecord` instance and
   control the returned error
 
+## W3C Actions with Web Elements
+
+In a web view context using the default atoms backend, the driver resolves all web element origins
+in a W3C actions request to native screen coordinates before sending the request to WebDriverAgent.
+
+Because every origin is resolved up front, keep two limits in mind:
+
+- **Use separate commands when mixing taps and typing.** In one action list such as clicking a
+  username field, typing, clicking a password field, and typing again, opening the on-screen
+  keyboard can shift the page after the later origin has already been resolved. The second tap can
+  miss and its text can go into the first field. Send each tap and key sequence as separate
+  commands so each element origin is resolved against the current layout.
+- **Scroll obscured fields into view first.** W3C actions do not scroll elements into view. If a
+  web element is behind the on-screen keyboard, resolving its origin fails with
+  `move target out of bounds`, so scroll it into view (for example with `scrollIntoView()`) before
+  sending the action.
+
 ## Further Reading
 
 Unfortunately, there is no information on this topic at all (private API `¯\_(ツ)_/¯`). Consider
