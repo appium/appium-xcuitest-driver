@@ -294,6 +294,7 @@ export class XCUITestDriver
 
   static executeMethodMap = executeMethodMap satisfies ExecuteMethodMap<XCUITestDriver>;
 
+  /** @internal */
   declare opts: XCUITestDriverOpts;
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
@@ -454,16 +455,6 @@ export class XCUITestDriver
     w3cCapabilities: W3CXCUITestDriverCaps,
   ): Promise<DefaultCreateSessionResult<XCUITestDriverConstraints>> {
     try {
-      // validateDesiredCaps only sees the selected candidate. Check otherApps on the alternatives too.
-      const firstMatch = w3cCapabilities?.firstMatch;
-      if (Array.isArray(firstMatch) && firstMatch.length > 1) {
-        for (const candidate of firstMatch) {
-          const otherApps = candidate?.['appium:otherApps'];
-          if (otherApps != null) {
-            parseOtherApps(this, otherApps);
-          }
-        }
-      }
       const [sessionId, initialCaps] = await super.createSession(w3cCapabilities);
       // BaseDriver assigns initial timeout capabilities directly, bypassing our setters.
       // Sync the value used by the remote debugger before starting the backend.
