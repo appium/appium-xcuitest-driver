@@ -48,6 +48,7 @@ const defaultInstallToRealDevice = async () => {};
 const defaultInstallToSimulator = async () => {};
 const defaultInstallAUT = async () => {};
 const defaultGetExistingSim = async () => null;
+const defaultCreateSim = simulatorManagementModule.createSim;
 
 let currentCheckAppPresent: (...args: any[]) => any = defaultCheckAppPresent;
 let currentAssertWdaHostSessionCapsSupported: (...args: any[]) => any = defaultAssertWdaHostSessionCapsSupported;
@@ -58,6 +59,7 @@ let currentInstallToRealDevice: (...args: any[]) => any = defaultInstallToRealDe
 let currentInstallToSimulator: (...args: any[]) => any = defaultInstallToSimulator;
 let currentInstallAUT: (...args: any[]) => any = defaultInstallAUT;
 let currentGetExistingSim: (...args: any[]) => any = defaultGetExistingSim;
+let currentCreateSim: (...args: any[]) => any = defaultCreateSim;
 
 mock.module(VALIDATION_PATH, {
   namedExports: {
@@ -96,6 +98,7 @@ mock.module(SIMULATOR_MANAGEMENT_PATH, {
     ...simulatorManagementModule,
     installToSimulator: (...args: any[]) => currentInstallToSimulator(...args),
     getExistingSim: (...args: any[]) => currentGetExistingSim(...args),
+    createSim: (...args: any[]) => currentCreateSim(...args),
   },
 });
 
@@ -145,6 +148,7 @@ describe('XCUITestDriver', function () {
     currentInstallToSimulator = defaultInstallToSimulator;
     currentInstallAUT = defaultInstallAUT;
     currentGetExistingSim = defaultGetExistingSim;
+    currentCreateSim = defaultCreateSim;
   });
 
   describe('getDefaultUrl', function () {
@@ -250,6 +254,39 @@ describe('XCUITestDriver', function () {
         assert.strictEqual(realDevice, false);
         assert.strictEqual(driver.opts.platformVersion, '18.2');
         assert.strictEqual(driver.caps.platformVersion, '18.2');
+      });
+    });
+  });
+
+  describe('simulator created for a session that fails to read its version', function () {
+    it('is deleted once, and not again when the session is cleaned up', async function () {
+      await withPlatformAsync('darwin', async () => {
+        const driver = new XCUITestDriver({} as any);
+        driver.opts = {
+          platformName: 'iOS',
+          deviceName: 'iPhone 16',
+          platformVersion: '18',
+          enforceFreshSimulatorCreation: true,
+        } as any;
+        driver.lifecycleData = {} as any;
+        sandbox.stub(driver, 'stop').resolves();
+        // the fake below is not a BaseSimulator instance
+        sandbox.stub(driver, 'isSimulator').callsFake(() => Boolean(driver._device));
+        const versionError = new Error('CoreSimulator is not available');
+        const simulator = {
+          udid: 'NEW-UDID',
+          getPlatformVersion: sandbox.stub().rejects(versionError),
+          shutdown: sandbox.stub().resolves(),
+          delete: sandbox.stub().resolves(),
+        };
+        currentCreateSim = async () => simulator;
+        currentGetAndCheckIosSdkVersion = async () => '18.5';
+
+        await assert.rejects(driver.determineDevice(), (err) => err === versionError);
+        // createSession does this when the session startup fails
+        await driver.deleteSession();
+
+        assert.strictEqual(simulator.delete.callCount, 1);
       });
     });
   });

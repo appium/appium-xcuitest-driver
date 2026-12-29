@@ -31,7 +31,10 @@ resources and ensures better control over running sessions).
 - Either `udid`, which is the unique simulator UDID for each parallel session (it could be retrieved
   from `xcrun simctl list` command output), or a unique combination of `deviceName` and
   `platformVersion` capabilities to identify the appropriate simulator with the given name and
-  version number for each parallel session.
+  version number for each parallel session. Different versions may select the same simulator, like
+  `18` and `18.0`. A session that selects a simulator used by another session on the same server
+  terminates that session. Without `udid`, set `enforceFreshSimulatorCreation` to `true` to create
+  a new simulator for each session.
 - `wdaLocalPort` must be a unique port number for each parallel session. The default value is `8100`.
 - `derivedDataPath` set the unique derived data path root for each driver instance. This will help
   to avoid possible conflicts and to speed up the parallel execution.

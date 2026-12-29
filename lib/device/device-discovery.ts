@@ -53,7 +53,7 @@ export class DeviceDiscovery {
   }
 
   async determine(): Promise<DeviceDiscoveryResult> {
-    // in the one case where we create a sim, we will set this state
+    // createFreshSimulator() sets this state
     this.createdSimulator = false;
     this.iosSdkVersion = null;
     this.platformVersion = this.sessionOpts.platformVersion;
@@ -143,6 +143,9 @@ export class DeviceDiscovery {
         }`,
       );
       await this.setupSimulatorPlatformVersion();
+      if (this.sessionOpts.enforceFreshSimulatorCreation) {
+        return await this.createFreshSimulator();
+      }
 
       const device = await this.config.getExistingSimulator(this.resolvedSessionOpts);
       if (!device) {
@@ -235,10 +238,25 @@ export class DeviceDiscovery {
       }
     }
 
+    return await this.createFreshSimulator();
+  }
+
+  private async createFreshSimulator(): Promise<DeviceDiscoveryResult> {
     this.log.info('Using desired caps to create a new simulator');
     this.createdSimulator = true;
     const device = await this.config.createSimulator(this.resolvedSessionOpts);
-    await this.usePlatformVersionOf(device);
+    try {
+      await this.usePlatformVersionOf(device);
+    } catch (err) {
+      // The driver never gets this simulator, so the session teardown cannot delete it
+      this.log.debug(`Deleting the created simulator '${device.udid}', because its version cannot be read`);
+      try {
+        await device.delete();
+      } catch (deleteErr) {
+        this.log.warn(`Cannot delete the simulator '${device.udid}': ${(deleteErr as Error).message}`);
+      }
+      throw err;
+    }
     return this.toResult({device, realDevice: false, udid: device.udid});
   }
 
