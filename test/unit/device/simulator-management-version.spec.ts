@@ -106,6 +106,101 @@ describe('getExistingSim platformVersion matching', function () {
     simulators = [sim('SIM-TV', '18.0', 'Apple TV', 'tvOS')];
     assert.strictEqual(await lookup('18'), undefined);
   });
+
+  for (const platformVersion of ['18-beta', '18.0.2.3', '18.0.x', '18.0-beta', 'v18', '18.', ' 18', 'iOS 18']) {
+    it(`does not reuse another version for platformVersion '${platformVersion}'`, async function () {
+      simulators = [sim('SIM-18-0', '18.0'), sim('SIM-18-2', '18.2')];
+      assert.strictEqual(await lookup(platformVersion, 'iPhone 16'), undefined);
+      assert.strictEqual(await lookup(platformVersion), undefined);
+    });
+  }
+
+  it('still matches a platform version that is not numeric if it is exact', async function () {
+    simulators = [sim('SIM-18-0', '18.0'), sim('SIM-BETA', '18-beta')];
+    assert.strictEqual(await lookup('18-beta', 'iPhone 16'), 'SIM-BETA');
+  });
+});
+
+describe('getExistingSim with a runtime made for one device model', function () {
+  const driver = {log: {debug: () => {}}} as any;
+  const DUO_SDK = '27.2-iPhone19-4';
+
+  async function lookup(platformVersion: string, deviceName?: string): Promise<string | undefined> {
+    const result = await getExistingSim.call(driver, {platformVersion, deviceName, platformName: 'iOS'} as any);
+    return result?.udid;
+  }
+
+  for (const platformVersion of ['27', '27.2', '27.2.1', DUO_SDK]) {
+    it(`finds the simulator for platformVersion ${platformVersion}`, async function () {
+      simulators = [sim('SIM-27-2', '27.2'), sim('SIM-DUO', DUO_SDK, 'iPhone Duo')];
+      assert.strictEqual(await lookup(platformVersion, 'iPhone Duo'), 'SIM-DUO');
+    });
+  }
+
+  it('finds the simulator if the rest of the runtime name is separated by dots', async function () {
+    simulators = [sim('SIM-DUO', '27.2.iPhone19.4', 'iPhone Duo')];
+    assert.strictEqual(await lookup('27.2', 'iPhone Duo'), 'SIM-DUO');
+    assert.strictEqual(await lookup('27', 'iPhone Duo'), 'SIM-DUO');
+    assert.strictEqual(await lookup('27.20', 'iPhone Duo'), undefined);
+  });
+
+  it('keeps 27.2 apart from 27.20', async function () {
+    simulators = [sim('SIM-DUO-27-20', '27.20-iPhone19-4', 'iPhone Duo'), sim('SIM-27-20', '27.20', 'iPhone Duo')];
+    assert.strictEqual(await lookup('27.2', 'iPhone Duo'), undefined);
+    assert.strictEqual(await lookup('27.2.1', 'iPhone Duo'), undefined);
+    assert.strictEqual(await lookup('27.20', 'iPhone Duo'), 'SIM-27-20');
+
+    simulators = [sim('SIM-DUO', DUO_SDK, 'iPhone Duo')];
+    assert.strictEqual(await lookup('27.20', 'iPhone Duo'), undefined);
+    assert.strictEqual(await lookup('27.1', 'iPhone Duo'), undefined);
+    assert.strictEqual(await lookup('2', 'iPhone Duo'), undefined);
+  });
+
+  it('prefers the common runtime of the same version', async function () {
+    simulators = [sim('SIM-DUO', DUO_SDK), sim('SIM-27-2', '27.2')];
+    assert.strictEqual(await lookup('27.2', 'iPhone 16'), 'SIM-27-2');
+    assert.strictEqual(await lookup('27.2.1', 'iPhone 16'), 'SIM-27-2');
+    assert.strictEqual(await lookup('27', 'iPhone 16'), 'SIM-27-2');
+  });
+
+  it('goes after a lower minor version when only the major version is given', async function () {
+    simulators = [sim('SIM-27-10', '27.10'), sim('SIM-DUO', DUO_SDK), sim('SIM-27-1', '27.1')];
+    assert.strictEqual(await lookup('27'), 'SIM-27-1');
+    simulators = [sim('SIM-27-10', '27.10'), sim('SIM-DUO', DUO_SDK)];
+    assert.strictEqual(await lookup('27'), 'SIM-DUO');
+  });
+});
+
+describe('getExistingSim with temporary simulators', function () {
+  const driver = {log: {debug: () => {}}} as any;
+  const TEMPORARY_NAME = 'appiumTest-0F4B8C7A-2D1E-4A6B-9C3D-5E7F8A9B0C1D-iPhone 16';
+
+  async function lookup(opts: {platformVersion: string; deviceName?: string; udid?: string}) {
+    const result = await getExistingSim.call(driver, {...opts, platformName: 'iOS'} as any);
+    return result?.udid;
+  }
+
+  it('skips a temporary simulator if deviceName is not set', async function () {
+    simulators = [sim('SIM-TEMPORARY', '18.2', TEMPORARY_NAME), sim('SIM-18-5', '18.5')];
+    assert.strictEqual(await lookup({platformVersion: '18'}), 'SIM-18-5');
+    assert.strictEqual(await lookup({platformVersion: '18.2'}), undefined);
+    assert.strictEqual(await lookup({platformVersion: '18.2.1'}), undefined);
+  });
+
+  it('selects a temporary simulator by its udid', async function () {
+    simulators = [sim('SIM-TEMPORARY', '18.2', TEMPORARY_NAME), sim('SIM-18-5', '18.5')];
+    assert.strictEqual(await lookup({platformVersion: '18', udid: 'sim-temporary'}), 'SIM-TEMPORARY');
+  });
+
+  it('selects a temporary simulator by its full name', async function () {
+    simulators = [sim('SIM-TEMPORARY', '18.2', TEMPORARY_NAME), sim('SIM-18-5', '18.5')];
+    assert.strictEqual(await lookup({platformVersion: '18', deviceName: TEMPORARY_NAME}), 'SIM-TEMPORARY');
+  });
+
+  it('does not skip a simulator whose name only starts like a temporary one', async function () {
+    simulators = [sim('SIM-OWN', '18.2', 'appiumTest-iPhone 16'), sim('SIM-18-5', '18.5')];
+    assert.strictEqual(await lookup({platformVersion: '18'}), 'SIM-OWN');
+  });
 });
 
 describe('createSim runtime version', function () {
@@ -120,6 +215,9 @@ describe('createSim runtime version', function () {
     ['18.10.2', '18.10'],
     ['18.4', '18.4'],
     ['18', '18'],
+    ['18.4.beta', '18.4.beta'],
+    ['18.0.2.3', '18.0.2.3'],
+    ['18.4.1-beta', '18.4.1-beta'],
   ]) {
     it(`is ${expected} for platformVersion ${platformVersion}`, async function () {
       const result = await createSim.call(driver, {
