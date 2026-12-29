@@ -164,6 +164,18 @@ describe('SessionClaimHandler', function () {
 
   const withTimeout = (ms: number) => ({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': ms}});
 
+  it('rejects a claim that expires during the probe even without a previous owner', async function () {
+    const waiter = makeStartingDriver();
+    const clock = sandbox.useFakeTimers({toFake: ['performance']});
+    sandbox.stub(mockIpc, 'publish').callsFake(async () => {
+      clock.tick(100);
+    });
+    await assert.rejects(waiter.createSession(withTimeout(100)), /Timed out after 100ms/);
+    sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
+    sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+    assert.equal(waiter.sessionId, null);
+  });
+
   it('removes an expired request without affecting the starting owner', async function () {
     const owner = makeStartingDriver();
     const waiter = makeStartingDriver();

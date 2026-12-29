@@ -107,6 +107,8 @@ export class SessionClaimHandler {
           remaining();
           await this.requestRelease(driver, udid, remaining, timedOut);
           await this.waitForPendingTeardowns(driver, udid, remaining, timedOut);
+          // The contention probe can consume the last of the budget even without an owner.
+          remaining();
           this.waiting.delete(driver);
           await setup?.();
         },
