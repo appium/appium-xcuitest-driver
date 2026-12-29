@@ -68,6 +68,51 @@ the tested application to a new state completes, or the cool off timeout occurs.
 
 Setting this value to `0` disables animation checks completely.
 
+## autoAlertIgnorePredicate
+
+| Type | Default |
+| -- | -- |
+| `string` | `""` |
+
+Selector used to match against alert elements that should remain open during automatic
+alert handling. Note that automatic handling must still be enabled separately.
+
+The filter accepts a subset of [iOS predicate syntax](./ios-predicate.md).
+An empty string disables it.
+
+- Compare `type`, `name`, `label`, `value` (text) or the raw `identifier` with a string using
+  `==`, `!=`, `BEGINSWITH`, `ENDSWITH` or `CONTAINS`. Use `IN` with a list of strings.
+- Compare `enabled` or `selected` with `true` or `false` using `==` or `!=`.
+- Combine direct comparisons with `AND`, `OR` and `NOT`. For example,
+  `type == 'XCUIElementTypeSheet' AND enabled == true` leaves enabled sheets open.
+
+WebDriverAgent rejects other attributes such as `visible`, nested paths, functions,
+`MATCHES` and standalone constants such as `TRUEPREDICATE`.
+
+WebDriverAgent evaluates the predicate against the detected alert's snapshot before applying
+[`appium:autoAcceptAlerts`](./capabilities.md#webdriveragent),
+[`appium:autoDismissAlerts`](./capabilities.md#webdriveragent), or
+[`autoClickAlertSelector`](#autoclickalertselector).
+A match skips all three, including for system and limited-access prompts. If parsing or
+validation fails during a settings update, the previous filter remains in effect.
+If WebDriverAgent rejects the filter in the initial session request, session creation
+fails without retrying WDA startup.
+
+For a Safari web dialog, the predicate sees the inner dialog element
+(`XCUIElementTypeOther`). A filter on `XCUIElementTypeScrollView` will not match the
+dialog because the scroll view is only its container.
+
+WebDriverAgent checks native alerts first, then eligible sheets, then Safari web dialogs.
+On iPhone, all sheets are eligible. On iPad, WebDriverAgent skips sheets inside a popover
+(those with a `PopoverDismissRegion` ancestor). It neither handles those sheets automatically
+nor evaluates the predicate for them.
+
+When the filter matches, the monitor continues checking other active apps and can still
+handle a limited-access prompt. It does not repeat the same query to find a lower-priority
+candidate, such as a Safari dialog behind a sheet. Explicit W3C accept and dismiss commands
+and [`mobile: alert`](./execute-methods.md#mobile-alert) still handle eligible action sheets
+even when the filter matches.
+
 ## autoClickAlertSelector
 
 | Type | Default |
@@ -75,7 +120,8 @@ Setting this value to `0` disables animation checks completely.
 | `string` | Not specified |
 
 Custom selector for an alert button. This can be used to automatically locate an element inside an
-alert hierarchy, and tap it as soon as a new alert is detected.
+alert hierarchy, including an eligible action sheet, and tap it as soon as a new alert is detected.
+The selector only runs if [`autoAlertIgnorePredicate`](#autoalertignorepredicate) did not match.
 
 The selector should be a valid [class chain](../guides/ios-class-chain.md)
 expression, where the search root is the alert element itself, for example, ```**/XCUIElementTypeButton[`label CONTAINS[c] 'click'`]```.
