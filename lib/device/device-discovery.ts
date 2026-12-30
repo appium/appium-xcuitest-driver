@@ -53,7 +53,7 @@ export class DeviceDiscovery {
   }
 
   async determine(): Promise<DeviceDiscoveryResult> {
-    // in the one case where we create a sim, we will set this state
+    // createFreshSimulator() sets this state
     this.createdSimulator = false;
     this.iosSdkVersion = null;
     this.platformVersion = this.sessionOpts.platformVersion;
@@ -102,6 +102,22 @@ export class DeviceDiscovery {
     this.log.info(`No platformVersion specified. Using device version: '${this.platformVersion}'`);
   }
 
+  /**
+   * The selected or created simulator may have another version than the requested one, e.g. 18.2 for `18`.
+   * The session must then use the version of that simulator.
+   */
+  private async usePlatformVersionOf(simulator: Simulator): Promise<void> {
+    await this.ensurePlatformVersion(simulator);
+    const simulatorVersion = await simulator.getPlatformVersion();
+    if (simulatorVersion && simulatorVersion !== this.platformVersion) {
+      this.log.info(
+        `The requested platformVersion is '${this.platformVersion}'. ` +
+          `Using the version of the simulator: '${simulatorVersion}'`,
+      );
+      this.platformVersion = simulatorVersion;
+    }
+  }
+
   private async createRealDeviceForUdid(udid: string): Promise<DeviceDiscoveryResult> {
     this.log.debug(`Creating iDevice object with udid '${udid}'`);
     const device = new RealDevice(udid, this.sessionOpts, this.log);
@@ -127,6 +143,9 @@ export class DeviceDiscovery {
         }`,
       );
       await this.setupSimulatorPlatformVersion();
+      if (this.sessionOpts.enforceFreshSimulatorCreation) {
+        return await this.createFreshSimulator();
+      }
 
       const device = await this.config.getExistingSimulator(this.resolvedSessionOpts);
       if (!device) {
@@ -134,7 +153,7 @@ export class DeviceDiscovery {
           `Cannot detect udid for ${this.sessionOpts.deviceName} Simulator running iOS ${this.platformVersion}`,
         );
       }
-      await this.ensurePlatformVersion(device);
+      await this.usePlatformVersionOf(device);
       return this.toResult({device, realDevice: false, udid: device.udid});
     }
   }
@@ -214,15 +233,30 @@ export class DeviceDiscovery {
     } else {
       const device = await this.config.getExistingSimulator(this.resolvedSessionOpts);
       if (device) {
-        await this.ensurePlatformVersion(device);
+        await this.usePlatformVersionOf(device);
         return this.toResult({device, realDevice: false, udid: device.udid});
       }
     }
 
+    return await this.createFreshSimulator();
+  }
+
+  private async createFreshSimulator(): Promise<DeviceDiscoveryResult> {
     this.log.info('Using desired caps to create a new simulator');
     this.createdSimulator = true;
     const device = await this.config.createSimulator(this.resolvedSessionOpts);
-    await this.ensurePlatformVersion(device);
+    try {
+      await this.usePlatformVersionOf(device);
+    } catch (err) {
+      // The driver never gets this simulator, so the session teardown cannot delete it
+      this.log.debug(`Deleting the created simulator '${device.udid}', because its version cannot be read`);
+      try {
+        await device.delete();
+      } catch (deleteErr) {
+        this.log.warn(`Cannot delete the simulator '${device.udid}': ${(deleteErr as Error).message}`);
+      }
+      throw err;
+    }
     return this.toResult({device, realDevice: false, udid: device.udid});
   }
 

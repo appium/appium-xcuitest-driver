@@ -16,6 +16,12 @@ import type {DeviceDriver} from './device-driver.js';
 import {buildSafariPreferences} from './safari-preferences.js';
 
 const APPIUM_SIM_PREFIX = 'appiumTest';
+// The name that `createSim` gives to a temporary simulator
+const TEMPORARY_SIM_NAME_PATTERN = new RegExp(`^${APPIUM_SIM_PREFIX}-[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}-`, 'i');
+// `18`, `18.4` or `18.4.1`
+const NUMERIC_VERSION_PATTERN = /^(\d+)(?:\.(\d+))?(?:\.\d+)?$/;
+// `27.2`, or `27.2-iPhone19-4` if the runtime is made for one device model
+const SDK_VERSION_PATTERN = /^(\d+\.\d+)(?:[-.]|$)/;
 
 export interface SimulatorLookupOptions {
   /** The name of the device to lookup */
@@ -48,10 +54,11 @@ export async function createSim(this: DeviceDriver, opts: XCUITestDriverOpts = t
   if (!deviceName) {
     let deviceNames: string[] = [];
     try {
-      const devices = await listSimulators({devicesSetPath});
-      deviceNames = devices
-        .filter((d) => d.platform === platform && (!platformVersion || d.sdk === platformVersion))
-        .map((d) => d.name);
+      // A temporary simulator is deleted when the session that created it ends
+      const devices = (await listSimulators({devicesSetPath})).filter(
+        (d) => d.platform === platform && !TEMPORARY_SIM_NAME_PATTERN.test(d.name),
+      );
+      deviceNames = (platformVersion ? filterByPlatformVersion(devices, platformVersion) : devices).map((d) => d.name);
     } catch {}
     throw new Error(
       `'deviceName' must be provided in order to create a new Simulator for ${platform} platform. ` +
@@ -65,7 +72,9 @@ export async function createSim(this: DeviceDriver, opts: XCUITestDriverOpts = t
 
   const simName = `${APPIUM_SIM_PREFIX}-${util.uuidV4().toUpperCase()}-${deviceName}`;
   this.log.debug(`Creating a temporary Simulator device '${simName}'`);
-  const udid = await createSimulator(simName, deviceName, platformVersion, {platform, devicesSetPath});
+  // `createSimulator` finds no runtime for `18.4.1` if the installed one is `18.4`. Any other version stays as it is.
+  const runtimeVersion = platformVersion.replace(/^(\d+\.\d+)\.\d+$/, '$1');
+  const udid = await createSimulator(simName, deviceName, runtimeVersion, {platform, devicesSetPath});
   return await getSimulator(udid, {
     platform,
     checkExistence: false,
@@ -136,15 +145,17 @@ export async function getExistingSim(
     return null;
   }
 
-  const devices = (await listSimulators({devicesSetPath})).filter(
-    (d) => d.platform === platform && d.sdk === platformVersion,
+  const devices = filterByPlatformVersion(
+    (await listSimulators({devicesSetPath})).filter((d) => d.platform === platform),
+    platformVersion,
   );
   this.log.debug(
     `Looking for an existing Simulator with platformName: ${platform}, ` +
       `platformVersion: ${platformVersion}, deviceName: ${deviceName}`,
   );
   for (const device of devices) {
-    if ((deviceName && device.name === deviceName) || !deviceName) {
+    // A temporary simulator belongs to the session that created it, which deletes it at the end
+    if (deviceName ? device.name === deviceName : !TEMPORARY_SIM_NAME_PATTERN.test(device.name)) {
       if (!deviceName) {
         this.log.debug(
           `The 'deviceName' capability value is empty. ` +
@@ -334,4 +345,33 @@ export async function setLocalizationPrefs(this: DeviceDriver): Promise<boolean>
   this.log.debug(`About to update localization preferences: ${JSON.stringify(l10nConfig)}`);
   await (this.device as Simulator).configureLocalization(l10nConfig);
   return true;
+}
+
+/**
+ * Selects the simulators that run the given platform version.
+ * Simulators are listed with a `major.minor` version, while the capability may also be given
+ * as `major` or `major.minor.patch`. Exact matches go first, then the normalized version
+ * (`18` -> `18.0`, `18.4.1` -> `18.4`), then any minor version when only the major number
+ * is given. These last ones go from the lowest version to the highest. The driver normalizes `18`
+ * to `18.0`, so the lowest one is the closest. Installing a newer runtime does not change the pick.
+ * A runtime made for one device model, like `27.2-iPhone19-4`, counts as `27.2`.
+ * Any other value, like `18-beta`, only matches exactly, because `fullReset` erases the match.
+ */
+function filterByPlatformVersion(devices: SimulatorListEntry[], platformVersion: string): SimulatorListEntry[] {
+  const exactMatches = devices.filter((d) => d.sdk === platformVersion);
+  const [, major, minor] = NUMERIC_VERSION_PATTERN.exec(platformVersion) ?? [];
+  if (!major) {
+    return exactMatches;
+  }
+  const toMajorMinor = (d: SimulatorListEntry) => SDK_VERSION_PATTERN.exec(d.sdk)?.[1];
+  // numeric, so that 18.10 goes after 18.2
+  const compareSdks = (a: SimulatorListEntry, b: SimulatorListEntry) =>
+    a.sdk.localeCompare(b.sdk, 'en', {numeric: true});
+  return [
+    ...new Set([
+      ...exactMatches,
+      ...devices.filter((d) => toMajorMinor(d) === `${major}.${minor ?? 0}`).sort(compareSdks),
+      ...(minor ? [] : devices.filter((d) => toMajorMinor(d)?.startsWith(`${major}.`)).sort(compareSdks)),
+    ]),
+  ];
 }
