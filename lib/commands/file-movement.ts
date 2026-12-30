@@ -57,6 +57,11 @@ const CONTAINER_DOCUMENTS_PATH = 'Documents';
 const OBJECT_NOT_FOUND_ERROR_MESSAGE = 'OBJECT_NOT_FOUND';
 // A link to the log folder of a Simulator, relative to its data root
 const SIMULATOR_LOGS_PATH = 'Library/Logs';
+const APP_BUNDLE_CONTAINER_TYPE = 'app';
+// Identifies a data or a group container to the system
+const CONTAINER_METADATA_NAME = '.com.apple.mobile_container_manager.metadata.plist';
+// Apps expect these to exist, and the system does not recreate them on launch
+const CONTAINER_STANDARD_FOLDERS = ['Documents', 'Library/Caches', 'Library/Preferences', 'SystemData', 'tmp'];
 
 //#endregion
 
@@ -353,6 +358,24 @@ async function isSameItem(itemPath: string, otherPath: string): Promise<boolean>
 }
 
 /**
+ * Delete the content of a folder, except for the items with the given names
+ */
+async function emptyFolder(folderPath: string, keptNames: string[] = []): Promise<void> {
+  const names = (await fs.readdir(folderPath)).filter((name) => !keptNames.includes(name));
+  await Promise.all(names.map((name) => fs.rimraf(path.join(folderPath, name))));
+}
+
+/**
+ * Bring a data or a group container of an application to its initial state
+ */
+async function resetContainer(containerRoot: string): Promise<void> {
+  const folders = CONTAINER_STANDARD_FOLDERS.map((name) => path.join(containerRoot, name));
+  const existence = await Promise.all(folders.map(isFolder));
+  await emptyFolder(containerRoot, [CONTAINER_METADATA_NAME]);
+  await Promise.all(folders.filter((_, idx) => existence[idx]).map((folder) => fs.mkdirp(folder)));
+}
+
+/**
  * Create AFC client for file operations
  */
 async function createAfcClient(driver: XCUITestDriver, opts: CreateAfcClientOptions = {}): Promise<AfcClient> {
@@ -555,7 +578,11 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
   const device = this.device as Simulator;
   if (CONTAINER_PATH_PATTERN.test(remotePath)) {
     let containerRoot = '';
-    const {bundleId, pathInContainer: dstPath} = await parseContainerPath(
+    const {
+      bundleId,
+      pathInContainer: dstPath,
+      containerType,
+    } = await parseContainerPath(
       this,
       remotePath,
       async (appBundle, containerType) => {
@@ -565,7 +592,14 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
       {keepLink: true},
     );
     if (dstPath === (await resolveRealPath(containerRoot))) {
-      throw new errors.InvalidArgumentError(`Refusing to delete the application container root '${containerRoot}'`);
+      // Emptying the application bundle would only break the application
+      const isAppBundle = (containerType ?? APP_BUNDLE_CONTAINER_TYPE).toLowerCase() === APP_BUNDLE_CONTAINER_TYPE;
+      if (isAppBundle || !isFolderRequired) {
+        throw new errors.InvalidArgumentError(`Refusing to delete the application container root '${containerRoot}'`);
+      }
+      this.log.info(`Deleting the content of the '${containerType}' container of '${bundleId}' at '${dstPath}'`);
+      await resetContainer(dstPath);
+      return;
     }
     this.log.info(`Parsed bundle identifier '${bundleId}' from '${remotePath}'. ` + `'${dstPath}' will be deleted`);
     pathOnServer = dstPath;
@@ -587,7 +621,7 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
     if (isFolderRequired && isLogsLink) {
       // Empty the log folder, so neither it nor the link to it gets lost
       this.log.info(`Deleting the content of '${logDir}'`);
-      await Promise.all((await fs.readdir(logDir)).map((name) => fs.rimraf(path.join(logDir, name))));
+      await emptyFolder(logDir);
       return;
     }
     this.log.info(`Got the full path: ${pathOnServer}`);

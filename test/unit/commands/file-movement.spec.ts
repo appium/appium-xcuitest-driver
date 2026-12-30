@@ -197,12 +197,40 @@ describe('file-movement', function () {
       assert.deepStrictEqual(await fs.readdir(appRoot), ['data.db']);
     });
 
-    it('should not delete the app container itself', async function () {
+    it('should not delete or empty the app bundle', async function () {
       await fs.symlink(tmpRoot, path.join(appRoot, 'up-link'));
 
-      for (const name of ['', '.', 'x/..', 'up-link/app']) {
-        await assert.rejects(driver.mobileDeleteFolder(`${CONTAINER}/${name}`), errors.InvalidArgumentError);
+      for (const type of ['', ':app']) {
+        for (const name of ['', '.', 'x/..', 'up-link/app']) {
+          await assert.rejects(driver.mobileDeleteFolder(`${CONTAINER}${type}/${name}`), errors.InvalidArgumentError);
+        }
       }
+      assert.deepStrictEqual(await fs.readdir(appRoot), ['up-link']);
+    });
+
+    for (const type of ['data', 'group.io.appium.example']) {
+      it(`should empty the ${type} container instead of deleting it`, async function () {
+        const metadata = '.com.apple.mobile_container_manager.metadata.plist';
+        const outside = path.join(tmpRoot, 'outside');
+        await fs.mkdirp(path.join(outside, 'kept'));
+        for (const name of [metadata, 'file.txt', 'Documents/a.txt', 'Library/Caches/b', 'Library/Other/c']) {
+          await fs.mkdirp(path.dirname(path.join(appRoot, name)));
+          await fs.writeFile(path.join(appRoot, name), 'data');
+        }
+        await fs.symlink(outside, path.join(appRoot, 'tmp'));
+
+        await driver.mobileDeleteFolder(`${CONTAINER}:${type}/`);
+
+        assert.deepStrictEqual((await fs.readdir(appRoot)).sort(), [metadata, 'Documents', 'Library', 'tmp']);
+        assert.deepStrictEqual(await fs.readdir(path.join(appRoot, 'Documents')), []);
+        assert.deepStrictEqual(await fs.readdir(path.join(appRoot, 'Library')), ['Caches']);
+        assert.strictEqual((await fs.lstat(path.join(appRoot, 'tmp'))).isDirectory(), true);
+        assert.deepStrictEqual(await fs.readdir(outside), ['kept']);
+      });
+    }
+
+    it('should not delete a container root as a file', async function () {
+      await assert.rejects(driver.mobileDeleteFile(`${CONTAINER}:data/.`), errors.InvalidArgumentError);
       assert.strictEqual(await fs.exists(appRoot), true);
     });
 
