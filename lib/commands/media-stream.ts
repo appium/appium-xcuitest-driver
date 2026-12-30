@@ -256,7 +256,15 @@ function unsupported(
 
 /** Stops all streams of the session; used on session deletion. */
 export async function stopAllMediaStreams(this: XCUITestDriver): Promise<void> {
-  await Promise.all([...(this._mediaStreams?.values() ?? [])].map((s) => s.stop('session ended')));
+  await Promise.all(
+    [...(this._mediaStreams ?? [])].map(async ([id, stream]) => {
+      try {
+        await stream.stop('session ended');
+      } catch (err) {
+        this.log.warn(`Cannot stop media stream ${id}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }),
+  );
   this._mediaStreams = undefined;
   this._endedMediaStreams = undefined;
 }

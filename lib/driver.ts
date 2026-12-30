@@ -518,20 +518,20 @@ export class XCUITestDriver
     await sessionClaimHandler.trackTeardown(this, async () => {
       // Finish each independent cleanup step before handing the device over. Report failures after all steps settle.
       const failures: unknown[] = [];
-      for (const cleanup of [
-        () => this.stopSessionServices(),
-        () => this.stop(),
-        () => this.resetSessionDevice(),
-        () => this.stopLogCapture(),
-        () => this.clearSessionState(),
-        () => super.deleteSession(sessionId),
-      ]) {
+      const cleanup = async (step: string, action: () => unknown) => {
         try {
-          await cleanup();
+          await action();
         } catch (err) {
+          this.log.warn(`Failed to ${step}: ${err instanceof Error ? err.message : String(err)}`);
           failures.push(err);
         }
-      }
+      };
+      await this.stopSessionServices(cleanup);
+      await cleanup('stop WDA', () => this.stop());
+      await cleanup('reset the device', () => this.resetSessionDevice());
+      await cleanup('stop log capture', () => this.stopLogCapture());
+      await cleanup('clear session state', () => this.clearSessionState());
+      await cleanup('delete the base session', () => super.deleteSession(sessionId));
       if (failures.length > 1) {
         throw new AggregateError(failures, 'Multiple errors during session cleanup');
       }
@@ -541,29 +541,28 @@ export class XCUITestDriver
     });
   }
 
-  private async stopSessionServices(): Promise<void> {
-    await removeAllSessionWebSocketHandlers.bind(this as any)();
-
-    for (const recorder of [this._recentScreenRecorder, this._audioRecorder].filter((r): r is NonNullable<typeof r> =>
-      Boolean(r),
-    )) {
-      await recorder.interrupt(true);
-      await recorder.cleanup();
+  private async stopSessionServices(cleanup: (step: string, action: () => unknown) => Promise<void>): Promise<void> {
+    await cleanup('remove WebSocket handlers', () => removeAllSessionWebSocketHandlers.call(this as any));
+    for (const [name, recorder] of [
+      ['screen', this._recentScreenRecorder],
+      ['audio', this._audioRecorder],
+    ] as const) {
+      if (recorder) {
+        await cleanup(`interrupt the ${name} recorder`, () => recorder.interrupt(true));
+        await cleanup(`clean up the ${name} recorder`, () => recorder.cleanup());
+      }
     }
-    try {
-      await mediaStreamCommands.stopAllMediaStreams.call(this);
-    } catch (err) {
-      this.log.warn(`Cannot stop the media streams: ${(err as Error).message}`);
-    }
-    await this._networkMonitorSession?.interrupt();
+    await cleanup('stop media streams', () => mediaStreamCommands.stopAllMediaStreams.call(this));
+    await cleanup('stop the network monitor', () => this._networkMonitorSession?.interrupt());
     this._networkMonitorSession = null;
-    await this._systemMonitorSession?.interrupt();
+    await cleanup('stop the system monitor', () => this._systemMonitorSession?.interrupt());
     this._systemMonitorSession = null;
-
-    if (!isEmpty(this._perfRecorders)) {
-      await Promise.all(this._perfRecorders.map((x) => x.stop(true)));
-      this._perfRecorders = [];
-    }
+    await Promise.all(
+      this._perfRecorders.map((recorder, index) =>
+        cleanup(`stop performance recorder ${index}`, () => recorder.stop(true)),
+      ),
+    );
+    this._perfRecorders = [];
 
     if (this._conditionInducer) {
       try {

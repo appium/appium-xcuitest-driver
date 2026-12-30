@@ -213,6 +213,76 @@ describe('SessionClaimHandler', function () {
     }
   });
 
+  it('logs each cleanup failure and returns both causes to the deleting client', async function () {
+    const owner = makeStartingDriver();
+    await owner.createSession(caps);
+    const warn = sandbox.spy(owner.log, 'warn');
+    const recording = new Error('recording cleanup failed');
+    const wda = new Error('WDA shutdown failed');
+    owner._recentScreenRecorder = {
+      interrupt: sandbox.stub().resolves(true),
+      cleanup: sandbox.stub().rejects(recording),
+    } as any;
+    sandbox.stub(owner, 'stopWda').rejects(wda);
+    await assert.rejects(owner.deleteSession(), (err) => {
+      assert.ok(err instanceof AggregateError);
+      assert.deepEqual(err.errors, [recording, wda]);
+      return true;
+    });
+    sinon.assert.calledWithMatch(warn, /recording cleanup failed/);
+    sinon.assert.calledWithMatch(warn, /WDA shutdown failed/);
+    assert.equal(owner.sessionId, null);
+  });
+
+  it('finishes independent services before handoff despite recorder and monitor failures', async function () {
+    const owner = makeStartingDriver();
+    const next = makeStartingDriver();
+    await owner.createSession(caps);
+    const audio = sandbox.stub().resolves();
+    const stream = sandbox.stub().resolves();
+    const system = sandbox.stub().resolves();
+    const perf = sandbox.stub().resolves();
+    const disable = sandbox.stub(owner, 'disableConditionInducer').resolves();
+    owner._recentScreenRecorder = {
+      interrupt: sandbox.stub().resolves(true),
+      cleanup: sandbox.stub().rejects(new Error('screen cleanup failed')),
+    } as any;
+    owner._audioRecorder = {interrupt: sandbox.stub().resolves(true), cleanup: audio} as any;
+    owner._mediaStreams = new Map([['video', {stop: stream} as any]]);
+    owner._networkMonitorSession = {interrupt: sandbox.stub().rejects(new Error('network stop failed'))} as any;
+    owner._systemMonitorSession = {interrupt: system} as any;
+    owner._perfRecorders = [{stop: sandbox.stub().rejects(new Error('perf stop failed'))}, {stop: perf}] as any;
+    owner._conditionInducer = {} as any;
+    try {
+      await next.createSession(caps);
+      sinon.assert.callOrder(audio, stream, system, perf, disable, (next as any).preparePlatformEnvironment);
+      assert.equal(owner.sessionId, null);
+    } finally {
+      await next.deleteSession();
+    }
+  });
+
+  it('waits for the remaining media streams after one fails to stop', async function () {
+    const owner = makeStartingDriver();
+    await owner.createSession(caps);
+    const events: string[] = [];
+    owner._mediaStreams = new Map([
+      ['first', {stop: sandbox.stub().rejects(new Error('stream stop failed'))} as any],
+      [
+        'second',
+        {
+          stop: async () => {
+            await new Promise((resolve) => setImmediate(resolve));
+            events.push('stopped');
+          },
+        } as any,
+      ],
+    ]);
+    await owner.deleteSession();
+    events.push('deleted');
+    assert.deepEqual(events, ['stopped', 'deleted']);
+  });
+
   it('shares an in-progress teardown between concurrent deletes', async function () {
     const driver = makeStartingDriver();
     await driver.createSession(caps);
