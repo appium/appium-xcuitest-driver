@@ -107,15 +107,17 @@ The source of the downloaded WDA app depends on the WDA version:
 
 
 The matching release must include an archive for the requested platform, device kind, and
-simulator architecture. The download fails if such an asset does not exist - the script does not
-substitute a different WDA version.
+simulator architecture. By default, the download fails if such an asset does not exist. Set
+`--fallback-queue-max-len` to a positive integer to try lower WDA versions when the archive
+returns HTTP 404. The script tries up to that many published versions allowed by the driver's
+`package.json`, starting with the newest.
 
 In order to run tests with a prebuilt WDA application, refer to the [Run Prebuilt WDA guide](../guides/run-prebuilt-wda.md).
 
 ### Usage
 
 ```
-appium driver run xcuitest download-wda -- --outdir=<outdir> --platform=<platform> --kind=<real|sim>
+appium driver run xcuitest download-wda -- --outdir=<outdir> --platform=<platform> --kind=<real|sim> --fallback-queue-max-len=<number>
 ```
 
 |<div style="width:6em">Argument</div>|Description|Type|Default|
@@ -123,6 +125,7 @@ appium driver run xcuitest download-wda -- --outdir=<outdir> --platform=<platfor
 |`--outdir`|Target directory where the WDA app should be downloaded. The directory must not exist. Relative paths are resolved starting from the XCUITest driver install directory.|string| - |
 |`--platform`|Target platform of the WDA app. Supported values are `ios`, `tvos` and `watchos` (case-insensitive)|string| - |
 |`--kind`|Kind of the WDA app to download. Supported values are `real` and `sim`. Note that watchOS only supports `sim`, since real watchOS device testing is not supported.|string|`real`|
+|`--fallback-queue-max-len`|Maximum number of lower, allowed WDA versions to try if the requested archive returns HTTP 404. Must be a non-negative integer; `0` disables fallback.|integer|`0`|
 
 #### Optional Arguments
 
@@ -144,6 +147,13 @@ appium driver run xcuitest download-wda -- --outdir=<outdir> --platform=<platfor
 
     ```
     appium driver run xcuitest download-wda -- --platform=tvos --outdir=/path/to/dir --kind=sim
+    ```
+
+- Download the iOS real device version, trying up to 10 lower allowed WDA versions if the
+  installed version's archive returns HTTP 404:
+
+    ```
+    appium driver run xcuitest download-wda -- --platform=ios --outdir=wda --fallback-queue-max-len=10
     ```
 
 ## `download-wda-sim`
