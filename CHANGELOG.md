@@ -1,3 +1,9 @@
+## [13.17.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.3...v13.17.4) (2026-12-30)
+
+### Bug Fixes
+
+* serialize session startup on the same UDID ([#3235](https://github.com/appium/appium-xcuitest-driver/issues/3235)) ([da4e0c2](https://github.com/appium/appium-xcuitest-driver/commit/da4e0c249699ab090350b6b3e6ff8019d8220aab))
+
 ## [13.17.3](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.2...v13.17.3) (2026-12-29)
 
 ### Bug Fixes
