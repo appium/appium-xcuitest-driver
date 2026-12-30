@@ -172,9 +172,6 @@ export const desiredCapConstraints = {
   useNewWDA: {
     isBoolean: true,
   },
-  deviceClaimTimeout: {
-    isNumber: true,
-  },
   wdaLaunchTimeout: {
     isNumber: true,
   },

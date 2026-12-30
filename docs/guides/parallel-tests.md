@@ -14,8 +14,8 @@ Within one driver process, session requests for the same UDID (case insensitive)
 claim order. Each startup can finish before the next request replaces its session. A successful
 session can therefore be short-lived. Use a separate device for each concurrent test.
 
-`appium:deviceClaimTimeout` (default `120000` ms) limits the combined wait for earlier startups
-and device release. A request that expires in the queue cannot later stop the owner. Once
+Each request has 15 seconds in total to wait for earlier startups and device release. This limit
+does not apply to its own startup. A request that expires in the queue cannot later stop the owner. Once
 shutdown starts it runs to completion, even if the requester times out. A timeout fails the waiting
 request instead of letting it use a busy device. If cleanup hangs, investigate the driver logs
 and recover the device before restarting the affected server. Separate Appium processes must

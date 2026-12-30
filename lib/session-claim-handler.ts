@@ -7,13 +7,12 @@ import {AsyncLock, LockTimeoutError, withTimeout} from 'asyncbox';
 
 import {memoize} from './utils/index.js';
 
-const DEFAULT_DEVICE_CLAIM_TIMEOUT_MS = 120000;
-const MAX_TIMER_MS = 2 ** 31 - 1;
+const DEVICE_CLAIM_TIMEOUT_MS = 15000;
 
 /** The part of the driver that the session claim handler uses. */
 export interface SessionClaimDriver {
   readonly sessionId: string | null;
-  readonly opts: {readonly udid?: string; readonly deviceClaimTimeout?: number};
+  readonly opts: {readonly udid?: string};
   readonly log: AppiumLogger;
   readonly eventEmitter: {emit(eventName: string, ...args: any[]): boolean};
   deleteSession(): Promise<void>;
@@ -42,13 +41,9 @@ export class SessionClaimHandler {
 
   constructor(private readonly getIpc: IpcProvider) {}
 
-  /** Validate before discovery, which can allocate a temporary simulator. */
+  /** Mark the driver as waiting before discovery can allocate a temporary simulator. */
   beginClaim(driver: SessionClaimDriver): void {
-    const {deviceClaimTimeout: timeout = DEFAULT_DEVICE_CLAIM_TIMEOUT_MS} = driver.opts;
     this.waiting.add(driver);
-    if (!Number.isInteger(timeout) || timeout <= 0 || timeout > MAX_TIMER_MS) {
-      throw new errors.InvalidArgumentError('appium:deviceClaimTimeout must be an integer from 1 to 2147483647 ms');
-    }
   }
 
   /** A failed waiter must not reset the owner's device or release its WDA connections. */
@@ -81,14 +76,14 @@ export class SessionClaimHandler {
 
   /** Keep the startup lock through settings and MJPEG initialization, but not the active session. */
   async claimSessionUdid(driver: SessionClaimDriver, setup?: () => Promise<void>): Promise<void> {
-    const {udid, deviceClaimTimeout: timeout = DEFAULT_DEVICE_CLAIM_TIMEOUT_MS} = driver.opts;
+    const {udid} = driver.opts;
     if (!udid) {
       this.waiting.delete(driver);
       return await setup?.();
     }
-    const deadline = performance.now() + timeout;
+    const deadline = performance.now() + DEVICE_CLAIM_TIMEOUT_MS;
     const timedOut = new errors.SessionNotCreatedError(
-      `Timed out after ${timeout}ms waiting for device '${udid}' to be released`,
+      `Timed out after ${DEVICE_CLAIM_TIMEOUT_MS}ms waiting for device '${udid}' to be released`,
     );
     const remaining = () => {
       const ms = Math.ceil(deadline - performance.now());
@@ -111,7 +106,7 @@ export class SessionClaimHandler {
           this.waiting.delete(driver);
           await setup?.();
         },
-        {timeout},
+        {timeout: DEVICE_CLAIM_TIMEOUT_MS},
       );
     } catch (err) {
       if (err instanceof LockTimeoutError && !this.ownsDevice(driver)) {

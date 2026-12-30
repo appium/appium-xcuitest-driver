@@ -162,18 +162,16 @@ describe('SessionClaimHandler', function () {
     sinon.assert.calledOnce(owner.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
   });
 
-  const withTimeout = (ms: number) => ({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:deviceClaimTimeout': ms}});
-
-  it('claims an idle device without spending a short timeout on a fixed probe', async function () {
+  it('claims an idle device without a fixed probe delay', async function () {
     const driver = makeStartingDriver();
     const clock = sandbox.useFakeTimers({toFake: ['performance']});
     // Simulate the deadline passing on the next timer turn, after synchronous IPC delivery.
     let timer: NodeJS.Timeout | undefined;
     sandbox.stub(mockIpc, 'publish').callsFake(async () => {
-      timer = setTimeout(() => clock.tick(7), 0);
+      timer = setTimeout(() => clock.tick(15000), 0);
     });
     try {
-      await driver.createSession(withTimeout(7));
+      await driver.createSession(caps);
       sinon.assert.calledOnce((driver as any).preparePlatformEnvironment);
     } finally {
       clearTimeout(timer);
@@ -231,9 +229,9 @@ describe('SessionClaimHandler', function () {
     const waiter = makeStartingDriver();
     const clock = sandbox.useFakeTimers({toFake: ['performance']});
     sandbox.stub(mockIpc, 'publish').callsFake(async () => {
-      clock.tick(100);
+      clock.tick(15000);
     });
-    await assert.rejects(waiter.createSession(withTimeout(100)), /Timed out after 100ms/);
+    await assert.rejects(waiter.createSession(caps), /Timed out after 15000ms/);
     sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
     sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
     assert.equal(waiter.sessionId, null);
@@ -250,8 +248,12 @@ describe('SessionClaimHandler', function () {
     });
     const first = owner.createSession(caps);
     await started.promise;
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      await assert.rejects(waiter.createSession(withTimeout(25)), /Timed out after 25ms/);
+      const pending = assert.rejects(waiter.createSession(caps), /Timed out after 15000ms/);
+      await new Promise((resolve) => setImmediate(resolve));
+      await clock.tickAsync(15000);
+      await pending;
       sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
       assert.equal(waiter.sessionId, null);
     } finally {
@@ -271,11 +273,15 @@ describe('SessionClaimHandler', function () {
     await sessionClaimHandler.registerActiveSession(owner);
     const waiter = makeStartingDriver();
     const log = sandbox.spy(waiter.log, 'warn');
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      await assert.rejects(
-        waiter.createSession(withTimeout(50)),
-        (err: Error) => /Timed out after 50ms/.test(err.message) && !err.message.includes('private-owner-id'),
+      const pending = assert.rejects(
+        waiter.createSession(caps),
+        (err: Error) => /Timed out after 15000ms/.test(err.message) && !err.message.includes('private-owner-id'),
       );
+      await new Promise((resolve) => setImmediate(resolve));
+      await clock.tickAsync(15000);
+      await pending;
       sinon.assert.calledWithMatch(log, /private-owner-id/);
       sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
     } finally {
@@ -288,8 +294,12 @@ describe('SessionClaimHandler', function () {
     const cleanup = Promise.withResolvers<void>();
     const previous = sessionClaimHandler.trackTeardown(makeDriver(), () => cleanup.promise);
     const waiter = makeStartingDriver();
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      await assert.rejects(waiter.createSession(withTimeout(40)), /Timed out after 40ms/);
+      const pending = assert.rejects(waiter.createSession(caps), /Timed out after 15000ms/);
+      await new Promise((resolve) => setImmediate(resolve));
+      await clock.tickAsync(15000);
+      await pending;
       sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
     } finally {
       cleanup.resolve();
@@ -300,11 +310,45 @@ describe('SessionClaimHandler', function () {
     await next.deleteSession();
   });
 
-  it('rejects invalid device claim timeouts before preparing the device', async function () {
+  it('shares 15 seconds across startup and cleanup of the previous session', async function () {
+    const owner = makeStartingDriver();
     const waiter = makeStartingDriver();
-    await assert.rejects(waiter.createSession(withTimeout(-1)), /deviceClaimTimeout/);
-    sinon.assert.notCalled((waiter as any).determineDevice);
-    sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const cleaning = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    sandbox.stub(owner as any, 'setupSessionSettings').callsFake(async () => {
+      started.resolve();
+      await resume.promise;
+    });
+    (owner.deviceConnectionsFactory.releaseConnection as sinon.SinonStub).callsFake(async () => {
+      cleaning.resolve();
+      await finish.promise;
+    });
+    const first = owner.createSession(caps);
+    await started.promise;
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
+    let expired = false;
+    const rejected = assert.rejects(waiter.createSession(caps), /Timed out after 15000ms/).then(() => {
+      expired = true;
+    });
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      await clock.tickAsync(10000);
+      resume.resolve();
+      await first;
+      await cleaning.promise;
+      await clock.tickAsync(4999);
+      assert.equal(expired, false);
+      await clock.tickAsync(1);
+      assert.equal(expired, true);
+      await rejected;
+      sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
+    } finally {
+      resume.resolve();
+      finish.resolve();
+      await owner.deleteSession();
+    }
   });
 
   it('removes a temporary simulator created before a failed claim', async function () {
