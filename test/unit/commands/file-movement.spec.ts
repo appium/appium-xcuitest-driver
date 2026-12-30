@@ -187,11 +187,23 @@ describe('file-movement', function () {
       await fs.writeFile(file, 'data');
       await fs.symlink(file, path.join(simRoot, 'data-link'));
 
-      for (const remotePath of ['data.db', 'data-link']) {
+      await fs.writeFile(path.join(appRoot, 'data.db'), 'data');
+
+      for (const remotePath of ['data.db', 'data-link', `${CONTAINER}/data.db`]) {
         await assert.rejects(driver.pullFolder(remotePath), /does not exist/);
         await assert.rejects(driver.mobileDeleteFolder(remotePath), errors.InvalidArgumentError);
       }
       assert.deepStrictEqual((await fs.readdir(simRoot)).sort(), ['data-link', 'data.db']);
+      assert.deepStrictEqual(await fs.readdir(appRoot), ['data.db']);
+    });
+
+    it('should not delete the app container itself', async function () {
+      await fs.symlink(tmpRoot, path.join(appRoot, 'up-link'));
+
+      for (const name of ['', '.', 'x/..', 'up-link/app']) {
+        await assert.rejects(driver.mobileDeleteFolder(`${CONTAINER}/${name}`), errors.InvalidArgumentError);
+      }
+      assert.strictEqual(await fs.exists(appRoot), true);
     });
 
     it('should not pull the whole simulator data root', async function () {

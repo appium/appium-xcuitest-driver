@@ -1085,7 +1085,8 @@ remotePath | string | yes | Same as for [pullFile](#mobile-pullfile) extension |
 
 ### mobile: deleteFolder
 
-Deletes the given folder from the device under test.
+Deletes the given folder from the device under test. On Simulators, the root of an application
+container cannot be deleted.
 
 #### Arguments
 

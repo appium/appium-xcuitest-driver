@@ -465,8 +465,6 @@ async function pushFileToRealDevice(this: XCUITestDriver, remotePath: string, ba
  */
 async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFile: boolean): Promise<string> {
   let pathOnServer: string;
-  // Path resolution drops the trailing slash, which limits the match to folders
-  let isFolderRequired = false;
   const device = this.device as Simulator;
   if (CONTAINER_PATH_PATTERN.test(remotePath)) {
     const {bundleId, pathInContainer: dstPath} = await parseContainerPath(
@@ -479,7 +477,6 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
     );
     pathOnServer = dstPath;
   } else {
-    isFolderRequired = remotePath.endsWith('/');
     const simRoot = device.getDir();
     pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
       // Library/Logs of a Simulator is a link to its log folder
@@ -490,7 +487,7 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
     }
     this.log.info(`Got the full item path: ${pathOnServer}`);
   }
-  if (!(await (isFolderRequired ? isFolder(pathOnServer) : fs.exists(pathOnServer)))) {
+  if (!(await (isFile ? fs.exists(pathOnServer) : isFolder(pathOnServer)))) {
     throw this.log.errorWithException(`The remote ${isFile ? 'file' : 'folder'} at '${pathOnServer}' does not exist`);
   }
   const buffer = isFile
@@ -553,20 +550,27 @@ async function pullFromRealDevice(this: XCUITestDriver, remotePath: string, isFi
  */
 async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Promise<void> {
   let pathOnServer: string;
-  let isFolderRequired = false;
+  // Path resolution drops the trailing slash, which limits the match to folders
+  const isFolderRequired = remotePath.endsWith('/');
   const device = this.device as Simulator;
   if (CONTAINER_PATH_PATTERN.test(remotePath)) {
+    let containerRoot = '';
     const {bundleId, pathInContainer: dstPath} = await parseContainerPath(
       this,
       remotePath,
-      async (appBundle, containerType) => await device.getAppContainer(appBundle, containerType ?? undefined),
+      async (appBundle, containerType) => {
+        containerRoot = await device.getAppContainer(appBundle, containerType ?? undefined);
+        return containerRoot;
+      },
       {keepLink: true},
     );
+    if (dstPath === (await resolveRealPath(containerRoot))) {
+      throw new errors.InvalidArgumentError(`Refusing to delete the application container root '${containerRoot}'`);
+    }
     this.log.info(`Parsed bundle identifier '${bundleId}' from '${remotePath}'. ` + `'${dstPath}' will be deleted`);
     pathOnServer = dstPath;
   } else {
     const simRoot = device.getDir();
-    isFolderRequired = remotePath.endsWith('/');
     const logDir = device.getLogDir();
     pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
       keepLink: true,
