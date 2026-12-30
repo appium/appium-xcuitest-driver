@@ -124,6 +124,18 @@ describe('SessionClaimHandler', function () {
     return driver;
   }
 
+  it('does not release device connections when merged options fail validation', async function () {
+    const driver = makeStartingDriver();
+    Object.assign(driver.cliArgs, {otherApps: ['/valid.app', 1]});
+    await assert.rejects(
+      driver.createSession({...caps, alwaysMatch: {...caps.alwaysMatch, 'appium:otherApps': ['/valid.app']}}),
+      /otherApps/,
+    );
+    sinon.assert.notCalled((driver as any).determineDevice);
+    sinon.assert.notCalled(driver.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
+    assert.equal(driver.sessionId, null);
+  });
+
   it('finishes startup before the next session replaces it and starts WDA', async function () {
     const first = makeStartingDriver();
     const second = makeStartingDriver();
@@ -237,6 +249,17 @@ describe('SessionClaimHandler', function () {
     assert.equal(waiter.sessionId, null);
   });
 
+  async function expectClaimTimeout(driver: XCUITestDriver, check?: (err: Error) => boolean) {
+    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
+    const pending = assert.rejects(
+      driver.createSession(caps),
+      (err: Error) => /Timed out after 15000ms/.test(err.message) && (check?.(err) ?? true),
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+    await clock.tickAsync(15000);
+    await pending;
+  }
+
   it('removes an expired request without affecting the starting owner', async function () {
     const owner = makeStartingDriver();
     const waiter = makeStartingDriver();
@@ -248,12 +271,8 @@ describe('SessionClaimHandler', function () {
     });
     const first = owner.createSession(caps);
     await started.promise;
-    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      const pending = assert.rejects(waiter.createSession(caps), /Timed out after 15000ms/);
-      await new Promise((resolve) => setImmediate(resolve));
-      await clock.tickAsync(15000);
-      await pending;
+      await expectClaimTimeout(waiter);
       sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
       assert.equal(waiter.sessionId, null);
     } finally {
@@ -273,15 +292,8 @@ describe('SessionClaimHandler', function () {
     await sessionClaimHandler.registerActiveSession(owner);
     const waiter = makeStartingDriver();
     const log = sandbox.spy(waiter.log, 'warn');
-    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      const pending = assert.rejects(
-        waiter.createSession(caps),
-        (err: Error) => /Timed out after 15000ms/.test(err.message) && !err.message.includes('private-owner-id'),
-      );
-      await new Promise((resolve) => setImmediate(resolve));
-      await clock.tickAsync(15000);
-      await pending;
+      await expectClaimTimeout(waiter, (err) => !err.message.includes('private-owner-id'));
       sinon.assert.calledWithMatch(log, /private-owner-id/);
       sinon.assert.notCalled(waiter.deviceConnectionsFactory.releaseConnection as sinon.SinonStub);
     } finally {
@@ -294,12 +306,8 @@ describe('SessionClaimHandler', function () {
     const cleanup = Promise.withResolvers<void>();
     const previous = sessionClaimHandler.trackTeardown(makeDriver(), () => cleanup.promise);
     const waiter = makeStartingDriver();
-    const clock = sandbox.useFakeTimers({toFake: ['performance', 'setTimeout', 'clearTimeout']});
     try {
-      const pending = assert.rejects(waiter.createSession(caps), /Timed out after 15000ms/);
-      await new Promise((resolve) => setImmediate(resolve));
-      await clock.tickAsync(15000);
-      await pending;
+      await expectClaimTimeout(waiter);
       sinon.assert.notCalled((waiter as any).preparePlatformEnvironment);
     } finally {
       cleanup.resolve();

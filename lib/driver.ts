@@ -457,6 +457,7 @@ export class XCUITestDriver
     w3cCapabilities: W3CXCUITestDriverCaps,
   ): Promise<DefaultCreateSessionResult<XCUITestDriverConstraints>> {
     this.deletion = undefined;
+    sessionClaimHandler.beginClaim(this);
     try {
       const [sessionId, initialCaps] = await super.createSession(w3cCapabilities);
       // BaseDriver assigns initial timeout capabilities directly, bypassing our setters.
@@ -470,7 +471,6 @@ export class XCUITestDriver
         this.validateDesiredCaps({...caps, ...this.cliArgs});
       }
 
-      sessionClaimHandler.beginClaim(this);
       await this.resolveTargetDevice();
       await sessionClaimHandler.claimSessionUdid(this, async () => {
         await this.start();

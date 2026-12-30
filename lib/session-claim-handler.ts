@@ -41,7 +41,7 @@ export class SessionClaimHandler {
 
   constructor(private readonly getIpc: IpcProvider) {}
 
-  /** Mark the driver as waiting before discovery can allocate a temporary simulator. */
+  /** A validation or discovery failure must not tear down another session's device. */
   beginClaim(driver: SessionClaimDriver): void {
     this.waiting.add(driver);
   }
@@ -125,20 +125,13 @@ export class SessionClaimHandler {
 
     const sessionId = driver.sessionId;
     const promise = teardown();
-    const tracked = (async () => {
-      try {
-        await promise;
-      } catch {
-        // the failure is reported to the caller of trackTeardown()
-      }
-    })();
     const pending = this.pendingTeardownsByUdid.get(udid) ?? new Map<Promise<void>, string | null>();
-    pending.set(tracked, sessionId);
+    pending.set(promise, sessionId);
     this.pendingTeardownsByUdid.set(udid, pending);
     try {
       await promise;
     } finally {
-      pending.delete(tracked);
+      pending.delete(promise);
       if (pending.size === 0 && this.pendingTeardownsByUdid.get(udid) === pending) {
         this.pendingTeardownsByUdid.delete(udid);
       }
@@ -156,7 +149,8 @@ export class SessionClaimHandler {
       return;
     }
     try {
-      await withTimeout(Promise.all(pending.keys()), remaining(), timedOut);
+      // Only the deleting session should receive its cleanup errors.
+      await withTimeout(Promise.allSettled(pending.keys()), remaining(), timedOut);
     } catch (err) {
       driver.log.warn(
         `Timed out waiting for sessions [${[...pending.values()].join(', ')}] to finish quitting on udid '${udid}'`,
