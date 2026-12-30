@@ -38,6 +38,13 @@ interface CreateAfcClientOptions {
   containerType?: string | null;
 }
 
+interface ResolveOptions {
+  /** Do not follow a link in the last path segment */
+  keepLink?: boolean;
+  /** Folders outside of the root, which links are still allowed to point to */
+  linkedRoots?: string[];
+}
+
 //#endregion
 
 //#region Constants
@@ -48,6 +55,8 @@ const CONTAINER_PATH_PATTERN = new RegExp(`^${CONTAINER_PATH_MARKER}([^/]+)/(.*)
 const CONTAINER_TYPE_SEPARATOR = ':';
 const CONTAINER_DOCUMENTS_PATH = 'Documents';
 const OBJECT_NOT_FOUND_ERROR_MESSAGE = 'OBJECT_NOT_FOUND';
+// A link to the log folder of a Simulator, relative to its data root
+const SIMULATOR_LOGS_PATH = 'Library/Logs';
 
 //#endregion
 
@@ -59,11 +68,13 @@ const OBJECT_NOT_FOUND_ERROR_MESSAGE = 'OBJECT_NOT_FOUND';
  * @param driver - The driver instance
  * @param remotePath - Path string matching `CONTAINER_PATH_PATTERN`, e.g. `@bundle.id:container/relative/path`
  * @param containerRootSupplier - Container root path supplier or explicit root
+ * @param options - Applied to the resolved path if the container root is known
  */
 export async function parseContainerPath(
   driver: XCUITestDriver,
   remotePath: string,
   containerRootSupplier?: ContainerRootSupplier | string,
+  options: ResolveOptions = {},
 ): Promise<ContainerObject> {
   const match = CONTAINER_PATH_PATTERN.exec(remotePath);
   if (!match) {
@@ -95,8 +106,11 @@ export async function parseContainerPath(
     typeof containerRootSupplier === 'function'
       ? await containerRootSupplier(bundleId, containerType)
       : containerRootSupplier;
-  const pathInContainer = path.posix.resolve(containerRoot, relativePath);
-  verifyIsSubPath(pathInContainer, containerRoot);
+  const pathInContainer = await resolveWithinRoot(
+    path.posix.resolve(containerRoot, relativePath),
+    containerRoot,
+    options,
+  );
   return {bundleId, pathInContainer, containerType};
 }
 
@@ -255,15 +269,55 @@ function isDocumentsContainer(containerType?: string | null): boolean {
 }
 
 /**
- * Verify that a path is a subpath of a root directory
+ * Resolve links in `itemPath` and verify that the result is still inside `root`
  */
-function verifyIsSubPath(originalPath: string, root: string): void {
-  const normalizedRoot = path.normalize(root);
-  const normalizedPath = path.normalize(path.dirname(originalPath));
-  // If originalPath is root, `/`, originalPath should equal to normalizedRoot
-  if (normalizedRoot !== originalPath && !normalizedPath.startsWith(normalizedRoot)) {
-    throw new Error(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
+async function resolveWithinRoot(itemPath: string, root: string, options: ResolveOptions = {}): Promise<string> {
+  const {keepLink = false, linkedRoots = []} = options;
+  const normalizedPath = path.posix.resolve(itemPath);
+  const normalizedRoot = path.posix.resolve(root);
+  const outsideError = () =>
+    new errors.InvalidArgumentError(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
+  if (!util.isSubPath(normalizedPath, normalizedRoot, true)) {
+    throw outsideError();
   }
+  const realPath =
+    keepLink && normalizedPath !== normalizedRoot
+      ? path.posix.join(await resolveRealPath(path.posix.dirname(normalizedPath)), path.posix.basename(normalizedPath))
+      : await resolveRealPath(normalizedPath);
+  const realRoots = await Promise.all([normalizedRoot, ...linkedRoots].map(resolveRealPath));
+  if (!realRoots.some((realRoot) => util.isSubPath(realPath, realRoot, true))) {
+    throw outsideError();
+  }
+  return realPath;
+}
+
+/**
+ * Same as `fs.realpath`, but the trailing part of the path does not have to exist
+ */
+async function resolveRealPath(itemPath: string): Promise<string> {
+  try {
+    return await fs.realpath(itemPath);
+  } catch (e) {
+    if (!['ENOENT', 'ENOTDIR'].includes((e as NodeJS.ErrnoException).code ?? '')) {
+      throw e;
+    }
+  }
+  // Writing would follow a dangling link to a location which cannot be verified
+  if (await isSymlink(itemPath)) {
+    throw new errors.InvalidArgumentError(`'${itemPath}' is a link to a missing item`);
+  }
+  const parent = path.posix.dirname(itemPath);
+  return parent === itemPath ? itemPath : path.posix.join(await resolveRealPath(parent), path.posix.basename(itemPath));
+}
+
+/**
+ * Check if the item exists and is a symbolic link
+ */
+async function isSymlink(itemPath: string): Promise<boolean> {
+  return await fs.lstat(itemPath).then(
+    (stats) => stats.isSymbolicLink(),
+    () => false,
+  );
 }
 
 /**
@@ -392,8 +446,13 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
     pathOnServer = dstPath;
   } else {
     const simRoot = device.getDir();
-    pathOnServer = path.posix.join(simRoot, remotePath);
-    verifyIsSubPath(pathOnServer, simRoot);
+    pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
+      // Library/Logs of a Simulator is a link to its log folder
+      linkedRoots: [device.getLogDir()],
+    });
+    if (pathOnServer === (await resolveRealPath(simRoot))) {
+      throw new errors.InvalidArgumentError(`Refusing to pull the Simulator root '${simRoot}'`);
+    }
     this.log.info(`Got the full item path: ${pathOnServer}`);
   }
   if (!(await fs.exists(pathOnServer))) {
@@ -465,19 +524,29 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
       this,
       remotePath,
       async (appBundle, containerType) => await device.getAppContainer(appBundle, containerType ?? undefined),
+      {keepLink: true},
     );
     this.log.info(`Parsed bundle identifier '${bundleId}' from '${remotePath}'. ` + `'${dstPath}' will be deleted`);
     pathOnServer = dstPath;
   } else {
     const simRoot = device.getDir();
-    pathOnServer = path.posix.join(simRoot, remotePath);
-    if (path.normalize(pathOnServer) === path.normalize(simRoot)) {
+    const linkedRoots = [device.getLogDir()];
+    pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
+      keepLink: true,
+      linkedRoots,
+    });
+    const realSimRoot = await resolveRealPath(simRoot);
+    if (pathOnServer === realSimRoot) {
       throw new errors.InvalidArgumentError(`Refusing to delete the Simulator root '${simRoot}'`);
     }
-    verifyIsSubPath(pathOnServer, simRoot);
+    // Deleting this folder is expected to clear the logs rather than to remove the link
+    if (remotePath.endsWith('/') && pathOnServer === path.posix.join(realSimRoot, SIMULATOR_LOGS_PATH)) {
+      pathOnServer = await resolveWithinRoot(pathOnServer, realSimRoot, {linkedRoots});
+    }
     this.log.info(`Got the full path: ${pathOnServer}`);
   }
-  if (!(await fs.exists(pathOnServer))) {
+  // `exists` follows links, while a dangling link must still be deletable
+  if (!(await fs.exists(pathOnServer)) && !(await isSymlink(pathOnServer))) {
     throw new errors.InvalidArgumentError(`The remote path at '${pathOnServer}' does not exist`);
   }
   await fs.rimraf(pathOnServer);

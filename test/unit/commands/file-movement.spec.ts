@@ -30,7 +30,7 @@ describe('file-movement', function () {
       );
 
       assert.strictEqual(bundleId, 'io.appium.example');
-      assert.strictEqual(pathInContainer, `${mntRoot}/Documents/file.txt`);
+      assert.strictEqual(pathInContainer, `${await fs.realpath(mntRoot)}/Documents/file.txt`);
       assert.strictEqual(containerType, 'app');
     });
     it('should parse with container root', async function () {
@@ -42,7 +42,7 @@ describe('file-movement', function () {
       );
 
       assert.strictEqual(bundleId, 'io.appium.example');
-      assert.strictEqual(pathInContainer, mntRoot);
+      assert.strictEqual(pathInContainer, await fs.realpath(mntRoot));
       assert.strictEqual(containerType, 'documents');
     });
     it('should parse without container', async function () {
@@ -54,7 +54,7 @@ describe('file-movement', function () {
       );
 
       assert.strictEqual(bundleId, 'io.appium.example');
-      assert.strictEqual(pathInContainer, `${mntRoot}/Documents/file.txt`);
+      assert.strictEqual(pathInContainer, `${await fs.realpath(mntRoot)}/Documents/file.txt`);
       assert.strictEqual(containerType, null);
     });
     it('should raise an error if no container path', async function () {
@@ -73,7 +73,7 @@ describe('file-movement', function () {
       sandbox = sinon.createSandbox();
       driver = new XCUITestDriver({} as any);
       driver.isSimulator = () => true;
-      driver._device = {getDir: () => simRoot} as any;
+      driver._device = {getDir: () => simRoot, getLogDir: () => '/Users/me/Library/Logs/CoreSimulator/UDID'} as any;
       sandbox.stub(fs, 'exists').resolves(true);
       rimrafStub = sandbox.stub(fs, 'rimraf').resolves();
     });
@@ -105,6 +105,7 @@ describe('file-movement', function () {
     let simRoot: string;
     let appRoot: string;
     let tmpRoot: string;
+    let logRoot: string;
 
     const toBase64 = (text: string) => Buffer.from(text).toString('base64');
     const fromBase64 = (data: string) => Buffer.from(data, 'base64').toString();
@@ -113,12 +114,15 @@ describe('file-movement', function () {
       tmpRoot = await tempDir.openDir();
       simRoot = path.join(tmpRoot, 'data');
       appRoot = path.join(tmpRoot, 'app');
+      logRoot = path.join(tmpRoot, 'logs');
       await fs.mkdir(simRoot);
       await fs.mkdir(appRoot);
+      await fs.mkdir(logRoot);
       driver = new XCUITestDriver({} as any);
       driver.isSimulator = () => true;
       driver._device = {
         getDir: () => simRoot,
+        getLogDir: () => logRoot,
         getAppContainer: async (bundleId: string) => {
           assert.strictEqual(bundleId, BUNDLE_ID);
           return appRoot;
@@ -178,6 +182,12 @@ describe('file-movement', function () {
       await assert.rejects(driver.pullFolder(tmpRoot), /does not exist/);
     });
 
+    it('should not pull the whole simulator data root', async function () {
+      for (const remotePath of ['', '.', 'x/..', '../data']) {
+        await assert.rejects(driver.pullFolder(remotePath), errors.InvalidArgumentError);
+      }
+    });
+
     it('should pull the content of a folder as a zip archive', async function () {
       const folder = path.join(simRoot, 'Library', 'AddressBook');
       await fs.mkdirp(folder);
@@ -192,6 +202,136 @@ describe('file-movement', function () {
 
       assert.deepStrictEqual((await fs.readdir(extractedPath)).sort(), ['a.txt', 'b.txt']);
       assert.strictEqual(await fs.readFile(path.join(extractedPath, 'a.txt'), 'utf8'), 'a');
+    });
+
+    describe('folders sharing a name prefix with the root', function () {
+      let simSibling: string;
+
+      beforeEach(async function () {
+        simSibling = path.join(tmpRoot, 'data-backup', 'keep.txt');
+        await fs.mkdirp(path.dirname(simSibling));
+        await fs.writeFile(simSibling, 'keep');
+      });
+
+      it('should not be pulled from or deleted', async function () {
+        await assert.rejects(driver.pullFile('../data-backup/keep.txt'), errors.InvalidArgumentError);
+        await assert.rejects(driver.mobileDeleteFile('../data-backup/keep.txt'), errors.InvalidArgumentError);
+
+        assert.strictEqual(await fs.exists(simSibling), true);
+      });
+
+      it('should not be pushed into', async function () {
+        const remotePath = `${CONTAINER}/../app-x/planted.txt`;
+        await assert.rejects(driver.pushFile(remotePath, toBase64('data')), errors.InvalidArgumentError);
+
+        assert.strictEqual(await fs.exists(path.join(tmpRoot, 'app-x')), false);
+      });
+    });
+
+    describe('links', function () {
+      let outside: string;
+      let secret: string;
+
+      beforeEach(async function () {
+        outside = path.join(tmpRoot, 'outside');
+        secret = path.join(outside, 'secret.txt');
+        await fs.mkdir(outside);
+        await fs.writeFile(secret, 'secret');
+        await fs.symlink(outside, path.join(appRoot, 'dir-link'));
+        await fs.symlink(secret, path.join(appRoot, 'file-link'));
+        await fs.symlink(outside, path.join(simRoot, 'dir-link'));
+      });
+
+      it('should not be followed out of the root on pull', async function () {
+        for (const remotePath of [
+          `${CONTAINER}/file-link`,
+          `${CONTAINER}/dir-link/secret.txt`,
+          'dir-link/secret.txt',
+        ]) {
+          await assert.rejects(driver.pullFile(remotePath), errors.InvalidArgumentError);
+        }
+        await assert.rejects(driver.pullFolder(`${CONTAINER}/dir-link`), errors.InvalidArgumentError);
+      });
+
+      it('should not be followed out of the root on push', async function () {
+        await fs.symlink(path.join(outside, 'created'), path.join(appRoot, 'dangling-link'));
+
+        await fs.symlink(path.join(outside, 'missing'), path.join(appRoot, 'dangling-dir'));
+
+        for (const name of ['file-link', 'dir-link/new.txt', 'dangling-link', 'dangling-dir/new.txt']) {
+          await assert.rejects(driver.pushFile(`${CONTAINER}/${name}`, toBase64('data')), errors.InvalidArgumentError);
+        }
+        assert.deepStrictEqual(await fs.readdir(outside), ['secret.txt']);
+        assert.strictEqual(await fs.readFile(secret, 'utf8'), 'secret');
+      });
+
+      it('should not be followed out of the root on delete', async function () {
+        for (const remotePath of [`${CONTAINER}/dir-link/secret.txt`, 'dir-link/secret.txt']) {
+          await assert.rejects(driver.mobileDeleteFile(remotePath), errors.InvalidArgumentError);
+        }
+        assert.strictEqual(await fs.exists(secret), true);
+      });
+
+      it('should be deleted without their target', async function () {
+        await driver.mobileDeleteFile(`${CONTAINER}/file-link`);
+        await driver.mobileDeleteFolder(`${CONTAINER}/dir-link`);
+        await driver.mobileDeleteFolder('dir-link');
+
+        assert.deepStrictEqual(await fs.readdir(appRoot), []);
+        assert.deepStrictEqual(await fs.readdir(simRoot), []);
+        assert.strictEqual(await fs.readFile(secret, 'utf8'), 'secret');
+      });
+
+      it('should be deleted when dangling', async function () {
+        const link = path.join(appRoot, 'dangling-link');
+        await fs.symlink(path.join(outside, 'missing'), link);
+
+        await driver.mobileDeleteFile(`${CONTAINER}/dangling-link`);
+
+        assert.ok(!(await fs.readdir(appRoot)).includes('dangling-link'));
+      });
+
+      it('should not be followed by pulling their parent folder', async function () {
+        const linkTypes: boolean[] = [];
+        const zipPath = path.join(tmpRoot, 'links.zip');
+        await fs.writeFile(zipPath, Buffer.from(await driver.pullFolder(`${CONTAINER}/`), 'base64'));
+        await zip.readEntries(zipPath, async ({entry}) => {
+          linkTypes.push(((entry.externalFileAttributes >>> 16) & 0o170000) === 0o120000);
+        });
+
+        // Both entries are stored as links, so no content from their targets is included
+        assert.deepStrictEqual(linkTypes, [true, true]);
+      });
+
+      it('should not allow deleting the simulator data root', async function () {
+        await fs.symlink(tmpRoot, path.join(simRoot, 'up-link'));
+
+        await assert.rejects(driver.mobileDeleteFolder('up-link/data'), errors.InvalidArgumentError);
+        assert.strictEqual(await fs.exists(simRoot), true);
+      });
+
+      it('should be followed inside the root', async function () {
+        await fs.mkdir(path.join(appRoot, 'real'));
+        await fs.symlink('real', path.join(appRoot, 'inner-link'));
+
+        await driver.pushFile(`${CONTAINER}/inner-link/a.txt`, toBase64('a'));
+
+        assert.strictEqual(await fs.readFile(path.join(appRoot, 'real', 'a.txt'), 'utf8'), 'a');
+        assert.strictEqual(fromBase64(await driver.pullFile(`${CONTAINER}/inner-link/a.txt`)), 'a');
+      });
+
+      it('should be followed to the simulator log folder', async function () {
+        await fs.writeFile(path.join(logRoot, 'system.log'), 'log');
+        await fs.mkdir(path.join(simRoot, 'Library'));
+        await fs.symlink(logRoot, path.join(simRoot, 'Library', 'Logs'));
+
+        assert.strictEqual(fromBase64(await driver.pullFile('Library/Logs/system.log')), 'log');
+
+        await driver.mobileDeleteFolder('Library/Logs');
+
+        assert.strictEqual(await fs.exists(logRoot), false);
+        assert.deepStrictEqual(await fs.readdir(path.join(simRoot, 'Library')), ['Logs']);
+      });
     });
   });
 });
