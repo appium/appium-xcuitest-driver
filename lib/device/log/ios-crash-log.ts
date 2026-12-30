@@ -80,7 +80,7 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
 
   /** Records the current crash file snapshot so only new reports appear in {@link IOSCrashLog.getLogs}. */
   override async startCapture(): Promise<void> {
-    this._recentCrashFiles = await this._listCrashFiles();
+    this._recentCrashFiles = await this._listCrashFiles({initialSnapshot: true});
     this._started = true;
   }
 
@@ -106,8 +106,8 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
     }
 
     this.log.debug(`Found ${util.pluralize('fresh crash report', diffFiles.length, true)}`);
-    await this._serializeCrashes(diffFiles);
-    this._recentCrashFiles = crashFiles;
+    const failedReads = await this._serializeCrashes(diffFiles);
+    this._recentCrashFiles = crashFiles.filter((file) => !failedReads.has(file));
     return super.getLogs();
   }
 
@@ -120,8 +120,9 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
     return toLogEntry(message, timestamp);
   }
 
-  /** Reads crash file contents and {@link IOSLog.broadcast}s them as `[text, mtime]` tuples. */
-  private async _serializeCrashes(paths: string[]): Promise<void> {
+  /** Broadcasts crash reports and returns paths to retry if still listed on the next poll. */
+  private async _serializeCrashes(paths: string[]): Promise<Set<string>> {
+    const failedReads = new Set<string>();
     const tmpRoot = await tempDir.openDir();
     try {
       for (const filePath of paths) {
@@ -138,12 +139,24 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
           }
           fullPath = path.join(tmpRoot, fileName);
         }
-        const {ctime} = await fs.stat(fullPath);
-        this.broadcast([await fs.readFile(fullPath, 'utf8'), ctime.getTime()]);
+        // A report can disappear after discovery, even after other reports have been broadcast.
+        let entry: TSerializedEntry;
+        try {
+          const {ctime} = await fs.stat(fullPath);
+          entry = [await fs.readFile(fullPath, 'utf8'), ctime.getTime()];
+        } catch (e) {
+          failedReads.add(filePath);
+          this.log.warn(
+            `Cannot read the crash report '${filePath}'. Skipping it for this poll. Original error: ${(e as Error).message}`,
+          );
+          continue;
+        }
+        this.broadcast(entry);
       }
     } finally {
       await fs.rimraf(tmpRoot);
     }
+    return failedReads;
   }
 
   /**
@@ -199,7 +212,7 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
   }
 
   /** Glob diagnostic reports and keep files whose content references the simulator UDID. */
-  private async _gatherFromSimulator(): Promise<string[]> {
+  private async _gatherFromSimulator(initialSnapshot: boolean): Promise<string[]> {
     if (!this._logDir || !this._sim || !(await fs.exists(this._logDir))) {
       this.log.debug(`Crash reports root '${this._logDir}' does not exist. Got nothing to gather.`);
       return [];
@@ -216,14 +229,15 @@ export class IOSCrashLog extends IOSLog<TSerializedEntry, TSerializedEntry> {
         return await grepFile(filePath, simUdid, {caseInsensitive: true});
       } catch (err) {
         this.log.warn(err);
-        return false;
+        // Keep pre-session and previously seen paths in the snapshot. New ones still need a UDID match.
+        return initialSnapshot || this._recentCrashFiles.includes(filePath);
       }
     });
   }
 
   /** Dispatches to real-device RemoteXPC listing or simulator filesystem globbing. */
-  private async _listCrashFiles(): Promise<string[]> {
-    return this._isRealDevice() ? await this._gatherFromRealDevice() : await this._gatherFromSimulator();
+  private async _listCrashFiles({initialSnapshot = false} = {}): Promise<string[]> {
+    return this._isRealDevice() ? await this._gatherFromRealDevice() : await this._gatherFromSimulator(initialSnapshot);
   }
 
   private _isRealDevice(): boolean {

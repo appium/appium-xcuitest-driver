@@ -1,11 +1,13 @@
-import {setTimeout as delay} from 'node:timers/promises';
+import {setImmediate as nextTurn} from 'node:timers/promises';
 
 import type {AppiumLogger, IAppiumIpc, IIpcSubscription, IpcMessage} from '@appium/types';
 import {errors} from 'appium/driver.js';
 import {node, util} from 'appium/support.js';
-import {waitForCondition} from 'asyncbox';
+import {AsyncLock, LockTimeoutError, withTimeout} from 'asyncbox';
 
 import {memoize} from './utils/index.js';
+
+const DEVICE_CLAIM_TIMEOUT_MS = 15000;
 
 /** The part of the driver that the session claim handler uses. */
 export interface SessionClaimDriver {
@@ -32,13 +34,22 @@ export class SessionClaimHandler {
   static readonly CONTENDED_TOPIC = 'xcuitest:sessionUdidContended';
   static readonly RELEASED_TOPIC = 'xcuitest:sessionUdidReleased';
 
-  private static readonly CONTENTION_PROBE_MS = 10;
-  private static readonly RELEASE_WAIT_MS = 15000;
-
-  private readonly pendingTeardownsByUdid = new Map<string, Set<Promise<void>>>();
+  private readonly startups = new AsyncLock();
+  private readonly waiting = new WeakSet<SessionClaimDriver>();
+  private readonly pendingTeardownsByUdid = new Map<string, Map<Promise<void>, string | null>>();
   private readonly subscriptionsBySessionId = new Map<string, IIpcSubscription<SessionUdidIpcMessage>>();
 
   constructor(private readonly getIpc: IpcProvider) {}
+
+  /** A validation or discovery failure must not tear down another session's device. */
+  beginClaim(driver: SessionClaimDriver): void {
+    this.waiting.add(driver);
+  }
+
+  /** A failed waiter must not reset the owner's device or release its WDA connections. */
+  ownsDevice(driver: SessionClaimDriver): boolean {
+    return !this.waiting.has(driver);
+  }
 
   /** Subscribe the current session to udid claim messages from other sessions. */
   async registerActiveSession(driver: SessionClaimDriver): Promise<void> {
@@ -49,16 +60,7 @@ export class SessionClaimHandler {
       return;
     }
 
-    this.unregisterActiveSession(driver);
-
-    const subscription = ipc.subscribe<SessionUdidIpcMessage>(
-      SessionClaimHandler.CLAIMED_TOPIC,
-      this.getPublisherId(driver),
-    );
-    subscription.on('message', (message) => {
-      void this.dispatchSessionUdidMessage(driver, udid, sessionId, message);
-    });
-    this.subscriptionsBySessionId.set(sessionId, subscription);
+    this.subscribeToClaims(driver, ipc, udid, sessionId);
   }
 
   /** Unsubscribe the current session from udid claim messages. */
@@ -72,12 +74,45 @@ export class SessionClaimHandler {
     this.subscriptionsBySessionId.delete(sessionId);
   }
 
-  /** Publish this session's udid so any existing session on the same device can terminate. */
-  async claimSessionUdid(driver: SessionClaimDriver): Promise<void> {
-    await this.requestRelease(driver);
-    const udid = driver.opts.udid;
-    if (udid) {
-      await this.waitForPendingTeardowns(driver, udid);
+  /** Keep the startup lock through settings and MJPEG initialization, but not the active session. */
+  async claimSessionUdid(driver: SessionClaimDriver, setup?: () => Promise<void>): Promise<void> {
+    const {udid} = driver.opts;
+    if (!udid) {
+      this.waiting.delete(driver);
+      return await setup?.();
+    }
+    const deadline = performance.now() + DEVICE_CLAIM_TIMEOUT_MS;
+    const timedOut = new errors.SessionNotCreatedError(
+      `Timed out after ${DEVICE_CLAIM_TIMEOUT_MS}ms waiting for device '${udid}' to be released`,
+    );
+    const remaining = () => {
+      const ms = Math.ceil(deadline - performance.now());
+      if (ms <= 0) {
+        throw timedOut;
+      }
+      return ms;
+    };
+    try {
+      await this.startups.acquire(
+        udid.toLowerCase(),
+        async () => {
+          // Let Appium register the previous session, or let its failed startup enter teardown.
+          await nextTurn();
+          remaining();
+          await this.requestRelease(driver, udid, remaining, timedOut);
+          await this.waitForPendingTeardowns(driver, udid, remaining, timedOut);
+          // Publishing the claim can consume the last of the budget even without an owner.
+          remaining();
+          this.waiting.delete(driver);
+          await setup?.();
+        },
+        {timeout: DEVICE_CLAIM_TIMEOUT_MS},
+      );
+    } catch (err) {
+      if (err instanceof LockTimeoutError && !this.ownsDevice(driver)) {
+        throw timedOut;
+      }
+      throw err;
     }
   }
 
@@ -88,126 +123,138 @@ export class SessionClaimHandler {
       return await teardown();
     }
 
+    const sessionId = driver.sessionId;
     const promise = teardown();
-    const tracked = (async () => {
-      try {
-        await promise;
-      } catch {
-        // the failure is reported to the caller of trackTeardown()
-      }
-    })();
-    const pending = this.pendingTeardownsByUdid.get(udid) ?? new Set<Promise<void>>();
-    pending.add(tracked);
+    const pending = this.pendingTeardownsByUdid.get(udid) ?? new Map<Promise<void>, string | null>();
+    pending.set(promise, sessionId);
     this.pendingTeardownsByUdid.set(udid, pending);
     try {
       await promise;
     } finally {
-      pending.delete(tracked);
+      pending.delete(promise);
       if (pending.size === 0 && this.pendingTeardownsByUdid.get(udid) === pending) {
         this.pendingTeardownsByUdid.delete(udid);
       }
     }
   }
 
-  private async waitForPendingTeardowns(driver: SessionClaimDriver, udid: string): Promise<void> {
+  private async waitForPendingTeardowns(
+    driver: SessionClaimDriver,
+    udid: string,
+    remaining: () => number,
+    timedOut: Error,
+  ): Promise<void> {
     const pending = this.pendingTeardownsByUdid.get(udid.toLowerCase());
     if (!pending?.size) {
       return;
     }
-
-    driver.log.debug(`Waiting for ${util.pluralize('session', pending.size, true)} to finish quitting`);
-    const timer = new AbortController();
-    const timedOut = Symbol('timedOut');
-    const timeout = (async () => {
-      try {
-        return await delay(SessionClaimHandler.RELEASE_WAIT_MS, timedOut, {signal: timer.signal});
-      } catch {
-        return undefined; // aborted
-      }
-    })();
     try {
-      if ((await Promise.race([Promise.all(pending), timeout])) === timedOut) {
-        driver.log.warn(
-          `Timed out after ${SessionClaimHandler.RELEASE_WAIT_MS}ms waiting for the previous session ` +
-            `to finish quitting. Proceeding with session startup.`,
-        );
-      }
-    } finally {
-      timer.abort();
+      // Only the deleting session should receive its cleanup errors.
+      await withTimeout(Promise.allSettled(pending.keys()), remaining(), timedOut);
+    } catch (err) {
+      driver.log.warn(
+        `Timed out waiting for sessions [${[...pending.values()].join(', ')}] to finish quitting on udid '${udid}'`,
+      );
+      throw err;
     }
   }
 
-  private async requestRelease(driver: SessionClaimDriver): Promise<void> {
+  private subscribeToClaims(driver: SessionClaimDriver, ipc: IAppiumIpc, udid: string, sessionId: string): void {
+    this.unregisterActiveSession(driver);
+
+    const subscription = ipc.subscribe<SessionUdidIpcMessage>(
+      SessionClaimHandler.CLAIMED_TOPIC,
+      this.getPublisherId(driver),
+    );
+    // Several claims can arrive before the first contention acknowledgement finishes.
+    // Share one shutdown and release notification for this active session.
+    const terminate = memoize(() => this.terminateSessionOnRequest(driver, udid));
+    const dispatch = async (message: IpcMessage<SessionUdidIpcMessage>) => {
+      try {
+        await this.handleSessionUdidMessage(ipc, driver, udid, sessionId, message, terminate);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        driver.log.warn(`Could not handle udid claim IPC message for session '${sessionId}': ${msg}`);
+      }
+    };
+    subscription.on('message', (message) => {
+      void dispatch(message);
+    });
+    this.subscriptionsBySessionId.set(sessionId, subscription);
+  }
+
+  private async requestRelease(
+    driver: SessionClaimDriver,
+    udid: string,
+    remaining: () => number,
+    timedOut: Error,
+  ): Promise<void> {
     const ipc = await this.getIpc();
-    if (!ipc) {
-      driver.log.debug('Driver-instance IPC is unavailable. Skipping publication of the session udid.');
-      return;
-    }
-
-    const udid = driver.opts.udid;
     const sessionId = driver.sessionId;
-    if (!udid || !sessionId) {
-      driver.log.debug('The session udid is not known yet. Skipping udid publication.');
+    if (!ipc || !sessionId) {
+      driver.log.debug('Driver-instance IPC or session ID unavailable. Skipping udid publication.');
       return;
     }
-
-    const contendingSessionIds = new Set<string>();
-    const releasedSessionIds = new Set<string>();
+    const contending = new Set<string>();
+    const released = new Set<string>();
     const subscriptions: IIpcSubscription<SessionUdidIpcMessage>[] = [];
-
+    const ready = Promise.withResolvers<void>();
+    let published = false;
+    const checkRelease = () => {
+      if (published && [...contending].every((id) => released.has(id))) {
+        ready.resolve();
+      }
+    };
     try {
-      const contendedSubscription = ipc.subscribe<SessionUdidIpcMessage>(
-        SessionClaimHandler.CONTENDED_TOPIC,
-        this.getPublisherId(driver),
+      this.listenForClaim(ipc, driver, subscriptions, SessionClaimHandler.CONTENDED_TOPIC, udid, sessionId, (id) =>
+        contending.add(id),
       );
-      subscriptions.push(contendedSubscription);
-      const releasedSubscription = ipc.subscribe<SessionUdidIpcMessage>(
-        SessionClaimHandler.RELEASED_TOPIC,
-        this.getPublisherId(driver),
-      );
-      subscriptions.push(releasedSubscription);
-      contendedSubscription.on('message', (message) => {
-        if (this.isMatchingSessionUdidMessage(message, udid, sessionId)) {
-          contendingSessionIds.add(message.data.sessionId);
-        }
+      this.listenForClaim(ipc, driver, subscriptions, SessionClaimHandler.RELEASED_TOPIC, udid, sessionId, (id) => {
+        released.add(id);
+        checkRelease();
       });
-      releasedSubscription.on('message', (message) => {
-        if (this.isMatchingSessionUdidMessage(message, udid, sessionId)) {
-          releasedSessionIds.add(message.data.sessionId);
-        }
-      });
-
+      remaining();
+      this.subscribeToClaims(driver, ipc, udid, sessionId);
       await ipc.publish<SessionUdidIpcMessage>(SessionClaimHandler.CLAIMED_TOPIC, this.getPublisherId(driver), {
         udid,
         sessionId,
       });
-      await delay(SessionClaimHandler.CONTENTION_PROBE_MS);
-
-      if (contendingSessionIds.size === 0) {
+      if (!contending.size) {
         return;
       }
-
-      try {
-        await waitForCondition(() => [...contendingSessionIds].every((id) => releasedSessionIds.has(id)), {
-          waitMs: SessionClaimHandler.RELEASE_WAIT_MS,
-          intervalMs: 50,
-        });
-        driver.log.debug(
-          `Received release confirmation from ` +
-            `${util.pluralize('session', contendingSessionIds.size, true)} for udid '${udid}'`,
-        );
-      } catch {
-        const pendingSessionIds = [...contendingSessionIds].filter((id) => !releasedSessionIds.has(id));
-        driver.log.warn(
-          `Timed out after ${SessionClaimHandler.RELEASE_WAIT_MS}ms waiting for ` +
-            `${util.pluralize('session', pendingSessionIds.length, true)} ` +
-            `[${pendingSessionIds.join(', ')}] to release udid '${udid}'. ` +
-            `Proceeding with session startup.`,
-        );
+      published = true;
+      checkRelease();
+      await withTimeout(ready.promise, remaining(), timedOut);
+      driver.log.debug(
+        `Received release confirmation from ${util.pluralize('session', contending.size, true)} for udid '${udid}'`,
+      );
+    } catch (err) {
+      if (err === timedOut) {
+        const ids = [...contending].filter((id) => !released.has(id));
+        driver.log.warn(`Timed out waiting for sessions [${ids.join(', ')}] to release udid '${udid}'`);
       }
+      throw err;
     } finally {
       subscriptions.forEach((sub) => sub.unsubscribe());
     }
+  }
+
+  private listenForClaim(
+    ipc: IAppiumIpc,
+    driver: SessionClaimDriver,
+    subscriptions: IIpcSubscription<SessionUdidIpcMessage>[],
+    topic: string,
+    udid: string,
+    sessionId: string,
+    onMatch: (id: string) => void,
+  ): void {
+    const subscription = ipc.subscribe<SessionUdidIpcMessage>(topic, this.getPublisherId(driver));
+    subscriptions.push(subscription);
+    subscription.on('message', (message) => {
+      if (this.isMatchingSessionUdidMessage(message, udid, sessionId)) {
+        onMatch(message.data.sessionId);
+      }
+    });
   }
 
   /** @internal Exposed for unit tests. */
@@ -219,57 +266,38 @@ export class SessionClaimHandler {
     this.subscriptionsBySessionId.clear();
   }
 
-  private async dispatchSessionUdidMessage(
+  private async handleSessionUdidMessage(
+    ipc: IAppiumIpc,
     driver: SessionClaimDriver,
     udid: string,
     sessionId: string,
     message: IpcMessage<SessionUdidIpcMessage>,
+    terminate: () => Promise<void>,
   ): Promise<void> {
-    try {
-      await this.handleSessionUdidMessage(driver, udid, message);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      driver.log.warn(`Could not handle udid claim IPC message for session '${sessionId}': ${msg}`);
-    }
-  }
-
-  private async handleSessionUdidMessage(
-    driver: SessionClaimDriver,
-    udid: string,
-    message: IpcMessage<SessionUdidIpcMessage>,
-  ): Promise<void> {
-    if (!this.isMatchingSessionUdidMessage(message, udid, driver.sessionId ?? undefined)) {
+    if (!this.isMatchingSessionUdidMessage(message, udid, sessionId)) {
       return;
     }
 
     try {
-      await this.publishSessionUdidContended(driver, udid);
+      // AppiumIpc emits to subscribers synchronously. Acknowledge on the same bus before
+      // the first await so the claimant can count all owners as soon as publish returns.
+      await ipc.publish<SessionUdidIpcMessage>(SessionClaimHandler.CONTENDED_TOPIC, this.getPublisherId(driver), {
+        udid,
+        sessionId,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      driver.log.warn(`Could not publish udid contention message for session '${driver.sessionId}': ${msg}`);
+      driver.log.warn(`Could not publish udid contention message for session '${sessionId}': ${msg}`);
     }
 
     driver.log.warn(
       `Session '${message.data.sessionId}' is starting on udid '${udid}', which is already in use ` +
-        `by another session identified by ${driver.sessionId}. Running multiple parallel sessions on the same ` +
+        `by another session identified by ${sessionId}. Running multiple parallel sessions on the same ` +
         `device is highly discouraged. Consider enabling the Appium server's '--session-override' flag ` +
         `and make sure to properly quit the previous session before starting a new one. ` +
         `Terminating the obsolete session.`,
     );
-    await this.terminateSessionOnRequest(driver, udid);
-  }
-
-  private async publishSessionUdidContended(driver: SessionClaimDriver, udid: string): Promise<void> {
-    const ipc = await this.getIpc();
-    const sessionId = driver.sessionId ?? undefined;
-    if (!ipc || !udid || !sessionId) {
-      return;
-    }
-
-    await ipc.publish<SessionUdidIpcMessage>(SessionClaimHandler.CONTENDED_TOPIC, this.getPublisherId(driver), {
-      udid,
-      sessionId,
-    });
+    await terminate();
   }
 
   private async terminateSessionOnRequest(driver: SessionClaimDriver, udid: string): Promise<void> {
@@ -286,6 +314,10 @@ export class SessionClaimHandler {
           `This session has been replaced by a newer one on the same device (udid '${udid}')`,
         ),
       );
+    } catch (err) {
+      log.warn(`Could not notify shutdown listeners: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    try {
       await driver.deleteSession();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

@@ -3,6 +3,9 @@ import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 
 import type {XCUITestDriver} from '../driver.js';
+import {triggerInputEvent} from '../page-scripts/element.js';
+import {toFunctionBody} from '../page-scripts/serialize.js';
+import {readScrollOffset} from '../page-scripts/window.js';
 import {prepareInputValue} from '../utils/index.js';
 import type {AtomsElement} from './types.js';
 
@@ -198,11 +201,9 @@ export async function getLocation(this: XCUITestDriver, elementId: Element | str
   if (this.isWebContext()) {
     const loc = await this._webExecutionBackend.getRect(el);
     if (this.opts.absoluteWebLocations) {
-      const script =
-        'return [' +
-        'Math.max(window.pageXOffset,document.documentElement.scrollLeft,document.body.scrollLeft),' +
-        'Math.max(window.pageYOffset,document.documentElement.scrollTop,document.body.scrollTop)];';
-      const [xOffset, yOffset] = (await this.execute(script)) as [number, number];
+      const [xOffset, yOffset] = await this.execute<ReturnType<typeof readScrollOffset>>(
+        toFunctionBody(readScrollOffset),
+      );
       loc.x += xOffset;
       loc.y += yOffset;
     }
@@ -291,18 +292,7 @@ export async function setValueWithWebAtom(
     return;
   }
 
-  function triggerInputEvent(input: EventTarget & {_valueTracker?: any}) {
-    const lastValue = '';
-    const event = new Event('input', {bubbles: true});
-    const tracker = input._valueTracker;
-    if (tracker) {
-      tracker.setValue(lastValue);
-    }
-    input.dispatchEvent(event);
-  }
-
-  const scriptAsString = `return (${triggerInputEvent.toString()}).apply(null, arguments)`;
-  await this.executeAtom('execute_script', [scriptAsString, [atomsElement]]);
+  await this.executeAtom('execute_script', [toFunctionBody(triggerInputEvent), [atomsElement]]);
 }
 
 /**

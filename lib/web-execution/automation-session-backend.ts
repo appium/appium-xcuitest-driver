@@ -229,6 +229,13 @@ export class AutomationSessionBackend implements WebExecutionBackend {
     return await this.session.screenshot();
   }
 
+  async fullPageScreenshot(): Promise<string> {
+    throw new errors.NotImplementedError(
+      `Full-page screenshots ('webScreenshotMode' set to 'full-page') are not supported while an ` +
+        `automation session is active - only 'viewport' and 'native' are.`,
+    );
+  }
+
   async performActions(actions: ActionSequence[]): Promise<void> {
     await this.session.performW3CActions(actions);
   }

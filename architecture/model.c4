@@ -27,6 +27,10 @@ model {
       description 'Capability constraints of the driver.'
       metadata { paths 'lib/desired-caps.ts' }
     }
+    page-scripts = component 'page-scripts' {
+      description 'Self-contained functions that run in the web page, sent as source text; imports nothing.'
+      metadata { paths 'lib/page-scripts/**' }
+    }
     css = component 'css' {
       description 'CSS-to-class-chain locator conversion.'
       metadata { paths 'lib/css/**' }
@@ -93,6 +97,7 @@ model {
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.commands-helpers
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.constants
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.desired-caps
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.page-scripts
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.web-backends
   appium-xcuitest-driver.bidi-events -> appium-xcuitest-driver.command-types
@@ -113,6 +118,7 @@ model {
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.device
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.device-xpc
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.driver
+  appium-xcuitest-driver.commands -> appium-xcuitest-driver.page-scripts
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.command-types

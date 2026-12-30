@@ -2,165 +2,161 @@
 title: XPath Extension Functions
 ---
 
-Starting with [WebDriverAgent 13.2.0](https://github.com/appium/WebDriverAgent/releases/tag/v13.2.0)
-([appium/WebDriverAgent#1144](https://github.com/appium/WebDriverAgent/pull/1144)), the XCUITest
-driver's XPath locator strategy supports XPath 2–style **string extension functions** on top of the
-existing XPath 1.0 evaluator. They are evaluated inside WebDriverAgent (libxml2) and work in both
-standalone expressions and predicates inside element queries.
+The XCUITest driver's [XPath locator strategy](./locator-strategies.md#xpath) supports XPath 2–style
+string extension functions on top of the existing XPath 1.0 evaluator. They are evaluated inside
+WebDriverAgent (`libxml2`), and work in both standalone expressions and predicates inside element
+queries.
 
-!!! info "XPath 1.0 baseline"
+Note that these functions do not make XPath locators more performant - it is still recommended to
+use [predicate string](../guides/ios-predicate.md) or [class chain](../guides/ios-class-chain.md)
+locators if possible.
 
-    The underlying engine is still XPath 1.0. Only the functions listed below are added; full XPath
-    2.0 syntax is not supported. See [Locator Strategies](./locator-strategies.md#xpath) for general
-    XPath usage notes and performance guidance.
+!!! warning "XPath 1.0 Baseline"
 
-!!! warning "WebDriverAgent version"
+    Only the functions listed below are implemented - full XPath 2.0 syntax is not supported.
 
-    These functions require WebDriverAgent **13.2.0 or newer**. The driver bundles WDA via the
-    [`appium-webdriveragent`](https://www.npmjs.com/package/appium-webdriveragent) dependency. If you
-    manage WDA yourself (prebuilt, preinstalled, or `appium:webDriverAgentUrl`), ensure the running
-    WDA build includes this release.
+## Supported Extensions
 
-## Quick examples
+### `lower-case`
 
-=== "Java"
-
-    ```java
-    // Case-insensitive label match
-    driver.findElement(AppiumBy.xpath(
-        "//XCUIElementTypeButton[matches(@label, '^alerts$', 'i')]"));
-
-    // Case-normalized equality
-    driver.findElement(AppiumBy.xpath(
-        "//XCUIElementTypeButton[lower-case(@label) = 'alerts']"));
-    ```
-
-=== "JavaScript (WebdriverIO)"
-
-    ```javascript
-    await $('//XCUIElementTypeButton[ends-with(@label, "ing")]').click();
-    ```
-
-=== "Python"
-
-    ```python
-    driver.find_element(
-        AppiumBy.XPATH,
-        '//XCUIElementTypeButton[replace(@label, " ", "") = "Deadlockapp"]',
-    )
-    ```
-
-## `matches`
-
-Tests whether a string matches a regular expression.
-
-**Signature:** `matches(input, pattern)` or `matches(input, pattern, flags)`
-
-**Returns:** `boolean`
-
-| Argument | Description |
+| Signature | Returns |
 | --- | --- |
-| `input` | String to test (often an attribute, e.g. `@label`) |
-| `pattern` | Regular expression ([`NSRegularExpression`](https://developer.apple.com/documentation/foundation/nsregularexpression)) |
-| `flags` | Optional. Supported: `i` (case-insensitive), `m`, `s`, `x` |
+| `lower-case(input)` | `string` |
 
-```xpath
+Converts `input` to lowercase using the system locale rules.
+
+#### Examples
+
+```
+//XCUIElementTypeButton[lower-case(@label) = 'alerts']
+```
+
+### `upper-case`
+
+| Signature | Returns |
+| --- | --- |
+| `upper-case(input)` | `string` |
+
+Converts `input` to uppercase using the system locale rules.
+
+#### Examples
+
+```
+//XCUIElementTypeButton[upper-case(@label) = 'TOUCH']
+```
+
+### `ends-with`
+
+| Signature | Returns |
+| --- | --- |
+| `ends-with(input, suffix)` | `boolean` |
+
+Tests whether `input` ends with `suffix`.
+
+The value of `suffix` only supports literal strings, not regex.
+
+#### Examples
+
+```
+//XCUIElementTypeButton[ends-with(@label, 'ing')]
+```
+
+### `matches`
+
+| Signature | Returns |
+| --- | --- |
+| `matches(input, pattern, flags?)` | `boolean` |
+
+Tests whether `input` matches a regular expression specified by `pattern`. Optional
+[flags](#regular-expression-flags) can be provided in `flags`.
+
+The value of `pattern` is based on [`NSRegularExpression`](https://developer.apple.com/documentation/foundation/nsregularexpression).
+
+#### Examples
+
+```
 //XCUIElementTypeButton[matches(@label, '^Alerts$')]
 //XCUIElementTypeButton[matches(@label, '^alerts$', 'i')]
 ```
 
-## `ends-with`
+### `replace`
 
-Tests whether a string ends with a given suffix (literal suffix, not a regex).
-
-**Signature:** `ends-with(input, suffix)`
-
-**Returns:** `boolean`
-
-```xpath
-//XCUIElementTypeButton[ends-with(@label, 'ing')]
-```
-
-## `lower-case` / `upper-case`
-
-Convert a string to lowercase or uppercase using the system locale rules.
-
-**Signature:** `lower-case(input)` / `upper-case(input)`
-
-**Returns:** `string`
-
-```xpath
-//XCUIElementTypeButton[lower-case(@label) = 'alerts']
-//XCUIElementTypeButton[upper-case(@label) = 'TOUCH']
-```
-
-## `replace`
-
-Replaces substrings that match a regular expression with a replacement template.
-
-**Signature:** `replace(input, pattern, replacement)` or `replace(input, pattern, replacement, flags)`
-
-**Returns:** `string`
-
-| Argument | Description |
+| Signature | Returns |
 | --- | --- |
-| `input` | Source string |
-| `pattern` | Regular expression |
-| `replacement` | Replacement template (same semantics as `NSRegularExpression` replacement) |
-| `flags` | Optional. Supported: `i`, `m`, `s`, `x`, `q` |
+| `replace(input, pattern, replacement, flags?)` | `string` |
 
-```xpath
+Finds substrings in `input` that match a regular expression specified by `pattern`, and replaces
+them using a template specified by `replacement`. Optional [flags](#regular-expression-flags) can
+be provided in `flags`.
+
+The value of `pattern` is based on [`NSRegularExpression`](https://developer.apple.com/documentation/foundation/nsregularexpression),
+while `replacement` follows the [`NSRegularExpression` replacement syntax](https://developer.apple.com/documentation/foundation/nsregularexpression?language=objc#Template-Matching-Format).
+
+#### Examples
+
+```
 //XCUIElementTypeButton[replace(@label, ' ', '') = 'Deadlockapp']
 replace(//XCUIElementTypeOther/@value, '-', '_')
 ```
 
-## `tokenize` and `string-join`
+### `tokenize`
 
-Split a string into parts and join them with a separator. These are intended to be used together:
-`tokenize` produces an internal token sequence that `string-join` consumes (this avoids temporary
-XML node-sets in the XPath 1.0 engine).
-
-**`tokenize` signature:** `tokenize(input)` or `tokenize(input, pattern)`
-
-**`string-join` signature:** `string-join(sequence, separator)`
-
-**Returns:** `string` (from `string-join`)
-
-| `tokenize` form | Behavior |
+| Signature | Returns |
 | --- | --- |
-| `tokenize(input)` | Split on whitespace (non-empty tokens) |
-| `tokenize(input, '')` | Split into Unicode extended grapheme clusters |
-| `tokenize(input, pattern)` | Split using the regex `pattern` as delimiter |
+| `tokenize(input, pattern?)` | sequence |
 
-```xpath
+Splits `input` into a sequence of tokens. By default, `input` is split on whitespace, but this can
+optionally be changed by specifying a regular expression in `pattern`.
+
+The result must be consumed by [`string-join`](#string-join) and cannot be used elsewhere - this
+avoids temporary XML node-sets in the XPath 1.0 engine.
+
+The value of `pattern` is based on [`NSRegularExpression`](https://developer.apple.com/documentation/foundation/nsregularexpression).
+
+#### Examples
+
+```
+tokenize(//XCUIElementTypeOther/@value, '-')
+```
+
+### `string-join`
+
+| Signature | Returns |
+| --- | --- |
+| `string-join(sequence, separator)` | `string` |
+
+Joins the tokens in `sequence` (returned by [`tokenize`](#tokenize)) using `separator`.
+
+#### Examples
+
+```
 string-join(tokenize(//XCUIElementTypeOther/@value, '-'), '|')
 //XCUIElementTypeButton[string-join(tokenize(@label, ' '), '-') = 'Deadlock-app']
 ```
 
-## Regular expression flags
+## Regular Expression Flags
+
+The following regular expression flags are supported in the [`matches`](#matches) and [`replace`](#replace)
+functions. They are based on the [flags supported in `NSRegularExpression`](https://developer.apple.com/documentation/foundation/nsregularexpression?language=objc#Flag-Options).
 
 | Flag | `matches` | `replace` | Meaning |
 | --- | --- | --- | --- |
-| `i` | yes | yes | Case-insensitive |
-| `m` | yes | yes | Multiline (`^` / `$` match line boundaries) |
-| `s` | yes | yes | Dot matches newlines |
-| `x` | yes | yes | Ignore whitespace in the pattern |
-| `q` | no | yes | Quote metacharacters (literal pattern) |
+| `i` | :white_check_mark: | :white_check_mark: | Case-insensitive |
+| `m` | :white_check_mark: | :white_check_mark: | Multiline (`^` / `$` match line boundaries) |
+| `s` | :white_check_mark: | :white_check_mark: | Dot matches newlines |
+| `x` | :white_check_mark: | :white_check_mark: | Ignore whitespace in the pattern |
+| `q` | :x: | :white_check_mark: | Quote metacharacters (literal pattern) |
 
 Invalid flag combinations cause the XPath expression to fail evaluation.
 
-## Error handling
+## Error Handling
 
 - **Invalid arity** (wrong number of arguments) fails the XPath evaluation.
 - **Invalid regular expressions** or **invalid flags** fail the XPath evaluation.
 - When used for element lookup, failures surface as an invalid XPath error from WebDriverAgent
   (`FBInvalidXPathException`).
 
-Prefer [predicate string](../guides/ios-predicate.md) or [class chain](../guides/ios-class-chain.md)
-locators when they can express the same condition; XPath remains the slowest strategy, even with
-these helpers.
-
-## More information
+## More Information
 
 - [WebDriverAgent PR #1144](https://github.com/appium/WebDriverAgent/pull/1144) — implementation and tests
 - [Locator Strategies](./locator-strategies.md) — strategy overview and performance notes

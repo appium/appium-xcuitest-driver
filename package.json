@@ -1,6 +1,6 @@
 {
   "name": "appium-xcuitest-driver",
-  "version": "13.15.0",
+  "version": "13.17.4",
   "description": "Appium driver for iOS using XCUITest for backend",
   "keywords": [
     "appium",
@@ -58,7 +58,8 @@
     "install-docs-deps": "appium-docs init --no-mkdocs",
     "prepare": "npm run rebuild",
     "rebuild": "npm run clean; npm run build",
-    "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-force-exit --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
+    "test": "node --enable-source-maps --experimental-test-module-mocks --test --test-timeout=60000 \"./build/test/unit/**/*.spec.js\"",
+    "test:coverage": "node --enable-source-maps --experimental-test-module-mocks --test --test-timeout=60000 --experimental-test-coverage --test-coverage-include=\"build/lib/**/*.js\" --test-coverage-include=\"lib/**/*.ts\" --test-reporter=./build/scripts/ci/unit-coverage.js \"./build/test/unit/**/*.spec.js\"",
     "e2e-test": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/**/*.spec.js\"",
     "e2e-test:ios": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/basic/**/*.spec.js\" \"./build/test/functional/device/**/*.spec.js\" \"./build/test/functional/web/**/*.spec.js\" \"./build/test/functional/long/**/*.spec.js\"",
     "e2e-test:basic": "node --enable-source-maps scripts/ci/run-e2e-tests.mjs \"./build/test/functional/basic/**/*.spec.js\"",
@@ -75,9 +76,9 @@
   "dependencies": {
     "@appium/css-locator-to-native": "^2.0.1",
     "@appium/strongbox": "^3.0.0-beta.1",
-    "appium-ios-remotexpc": "^6.2.0",
+    "appium-ios-remotexpc": "^6.2.15",
     "appium-ios-simulator": "^11.4.0",
-    "appium-remote-debugger": "^19.2.0",
+    "appium-remote-debugger": "^19.3.0",
     "appium-webdriveragent": "^17.7.0",
     "appium-xcode": "^8.0.0",
     "asyncbox": "^7.1.0",

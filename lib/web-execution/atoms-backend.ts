@@ -7,6 +7,9 @@ import {NATIVE_WIN} from '../commands/constants.js';
 import {performActionsViaWDA} from '../commands/helpers/actions.js';
 import type {AllowedHttpMethod, AtomsElement, ViewContext} from '../commands/types.js';
 import type {XCUITestDriverOpts} from '../desired-caps.js';
+import {getInViewCenterPoint} from '../page-scripts/element.js';
+import {toFunctionBody} from '../page-scripts/serialize.js';
+import {readWindowRect} from '../page-scripts/window.js';
 import {
   createJSCookie,
   getScriptTimeoutMs,
@@ -63,34 +66,6 @@ const CLOSE_WINDOW_INTERVAL_MS = 100;
 
 // WebKit's wording for a cross-origin frame access failure.
 const CROSS_ORIGIN_FRAME_ERROR_PATTERN = /cross-origin frame|blocked a frame with origin/i;
-
-// Calculates the W3C "in-view center point" of arguments[0] - its getBoundingClientRect(),
-// clipped to the current viewport - returning null when the clipped rectangle is empty (the
-// element is entirely out of view). Deliberately reads via getBoundingClientRect() rather than
-// the get_top_left_coordinates/get_size atoms, which scroll the element into view as a side
-// effect: resolveWebElementActionOrigins resolves every origin in a sequence up front, before WDA
-// drives any input, so a lookup that scrolls could shift the page and invalidate coordinates
-// already resolved for an earlier origin in that same sequence.
-const IN_VIEW_CENTER_POINT_SCRIPT = `
-  var el = arguments[0];
-  var rect = el.getBoundingClientRect();
-  // The keyboard makes only the visual viewport smaller. The rect is usually relative to its top left corner,
-  // but not on some sites (discord.com on iOS 27), so an event at client position 0,0 tells where it starts.
-  var origin = new MouseEvent('mousemove', {view: window});
-  var left = window.scrollX - origin.pageX;
-  var top = window.scrollY - origin.pageY;
-  var vv = window.visualViewport;
-  var right = left + (vv ? vv.width : document.documentElement.clientWidth);
-  var bottom = top + (vv ? vv.height : document.documentElement.clientHeight);
-  var x0 = Math.max(left, Math.min(rect.left, rect.left + rect.width));
-  var x1 = Math.min(right, Math.max(rect.left, rect.left + rect.width));
-  var y0 = Math.max(top, Math.min(rect.top, rect.top + rect.height));
-  var y1 = Math.min(bottom, Math.max(rect.top, rect.top + rect.height));
-  if (x0 >= x1 || y0 >= y1) {
-    return null;
-  }
-  return {x: (x0 + x1) / 2, y: (y0 + y1) / 2};
-`;
 
 /**
  * Routes web-execution commands through the driver's existing Selenium-atoms machinery
@@ -309,14 +284,7 @@ export class AtomsBackend implements WebExecutionBackend {
   }
 
   async getWindowRect(): Promise<Rect> {
-    const script =
-      'return {' +
-      'x: window.screenX || 0,' +
-      'y: window.screenY || 0,' +
-      'width: window.innerWidth,' +
-      'height: window.innerHeight' +
-      '}';
-    return await this.driver.executeAtom('execute_script', [script]);
+    return await this.driver.executeAtom('execute_script', [toFunctionBody(readWindowRect)]);
   }
 
   async setWindowRect(): Promise<void> {
@@ -420,6 +388,10 @@ export class AtomsBackend implements WebExecutionBackend {
     return await this.driver.remote.captureScreenshot(coordinateSystem ? {coordinateSystem} : undefined);
   }
 
+  async fullPageScreenshot(): Promise<string> {
+    return await this.driver.remote.captureScreenshot({fullPage: true});
+  }
+
   async performActions(actions: ActionSequence[]): Promise<void> {
     // atoms have no actions implementation of their own, but WDA can still drive real touch
     // input against on-screen web content. Web element origins are resolved to native
@@ -510,9 +482,9 @@ export class AtomsBackend implements WebExecutionBackend {
     const atomsElement = this.driver.getAtomsElement(origin);
     const measure = async (): Promise<Position> => {
       const center = (await this.driver.executeAtom('execute_script', [
-        IN_VIEW_CENTER_POINT_SCRIPT,
+        toFunctionBody(getInViewCenterPoint),
         [atomsElement],
-      ])) as Position | null;
+      ])) as ReturnType<typeof getInViewCenterPoint>;
       if (!center) {
         throw new errors.MoveTargetOutOfBoundsError(
           'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',

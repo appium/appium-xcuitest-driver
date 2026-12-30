@@ -604,115 +604,45 @@ describe('XCUITestDriver', function () {
       driver.helpers = {...driver.helpers};
     });
 
-    it('should install multiple apps from otherApps as string on on real devices', async function () {
-      const installToRealDeviceStub = sandbox.stub();
-      currentInstallToRealDevice = installToRealDeviceStub;
-      sandbox.stub(driver, 'isRealDevice').returns(true);
-      sandbox.stub(driver.helpers, 'configureApp').resolves('/path/to/iosApp.app');
-      sandbox.mock(driver.appInfosCache).expects('extractBundleId').resolves('bundle-id');
-      (driver.opts as any).device = 'some-device' as any;
-      driver.lifecycleData = {createSim: false};
-      driver.opts.otherApps = '/path/to/iosApp.app';
-      await installAUTWithRealDeviceMocks(driver);
-      assert.strictEqual((driver.isRealDevice as any).calledOnce, true);
-      assert.strictEqual((driver.helpers.configureApp as any).calledOnce, true);
-      assert.strictEqual(
-        installToRealDeviceStub.calledOnceWithExactly('/path/to/iosApp.app', 'bundle-id', {
-          skipUninstall: true,
-          timeout: undefined,
-        }),
-        true,
-      );
-    });
+    const paths = ['/path/to/iosApp1.app', '/path/to/iosApp2.app'];
+    const cases: [string, string | string[], string[]][] = [
+      ['a single path', paths[0], [paths[0]]],
+      ['a JSON array string', JSON.stringify(paths), paths],
+      ['a native array', [...paths], paths],
+      ['an empty array', [], []],
+    ];
+    for (const realDevice of [true, false]) {
+      for (const [format, otherApps, expected] of cases) {
+        it(`installs otherApps from ${format} on a ${realDevice ? 'real device' : 'simulator'}`, async function () {
+          const install = sandbox.stub();
+          if (realDevice) {
+            currentInstallToRealDevice = install;
+          } else {
+            currentInstallToSimulator = install;
+          }
+          sandbox.stub(driver, 'isRealDevice').returns(realDevice);
+          const configure = sandbox.stub(driver.helpers, 'configureApp');
+          const extract = sandbox.stub(driver.appInfosCache, 'extractBundleId');
+          for (const [i, path] of expected.entries()) {
+            configure.withArgs(path).resolves(path);
+            extract.withArgs(path).resolves(`bundle.id${i}`);
+          }
+          driver.lifecycleData = {createSim: false};
+          driver.opts.otherApps = otherApps;
+          await installAUTWithRealDeviceMocks(driver);
 
-    it('should install multiple apps from otherApps as JSON array on on real devices', async function () {
-      const installToRealDeviceStub = sandbox.stub();
-      currentInstallToRealDevice = installToRealDeviceStub;
-      sandbox.stub(driver, 'isRealDevice').returns(true);
-      const configureAppStub = sandbox.stub(driver.helpers, 'configureApp');
-      configureAppStub.onCall(0).resolves('/path/to/iosApp1.app');
-      configureAppStub.onCall(1).resolves('/path/to/iosApp2.app');
-      sandbox
-        .stub(driver.appInfosCache, 'extractBundleId')
-        .onCall(0)
-        .resolves('bundle-id')
-        .onCall(1)
-        .resolves('bundle-id2');
-      (driver.opts as any).device = 'some-device' as any;
-      driver.lifecycleData = {createSim: false};
-      driver.opts.otherApps = '["/path/to/iosApp1.app","/path/to/iosApp2.app"]';
-      await installAUTWithRealDeviceMocks(driver);
-      assert.strictEqual((driver.isRealDevice as any).calledTwice, true);
-      assert.strictEqual((driver.helpers.configureApp as any).calledTwice, true);
-      assert.strictEqual(
-        installToRealDeviceStub.calledWith('/path/to/iosApp1.app', 'bundle-id', {
-          skipUninstall: true,
-          timeout: undefined,
-        }),
-        true,
-      );
-      assert.strictEqual(
-        installToRealDeviceStub.calledWith('/path/to/iosApp2.app', 'bundle-id2', {
-          skipUninstall: true,
-          timeout: undefined,
-        }),
-        true,
-      );
-    });
-
-    it('should install multiple apps from otherApps as string on simulators', async function () {
-      const installToSimulatorStub = sandbox.stub();
-      currentInstallToSimulator = installToSimulatorStub;
-      sandbox.stub(driver, 'isRealDevice').returns(false);
-      sandbox.stub(driver.helpers, 'configureApp').resolves('/path/to/iosApp.app');
-      sandbox.mock(driver.appInfosCache).expects('extractBundleId').resolves('bundle-id');
-      driver.opts.noReset = false;
-      (driver.opts as any).device = 'some-device' as any;
-      driver.lifecycleData = {createSim: false};
-      driver.opts.otherApps = '/path/to/iosApp.app';
-      await installAUTWithRealDeviceMocks(driver);
-      assert.strictEqual((driver.isRealDevice as any).calledOnce, true);
-      assert.strictEqual((driver.helpers.configureApp as any).calledOnce, true);
-      assert.strictEqual(
-        installToSimulatorStub.calledOnceWithExactly('/path/to/iosApp.app', 'bundle-id', {
-          newSimulator: false,
-        }),
-        true,
-      );
-    });
-
-    it('should install multiple apps from otherApps as JSON array on simulators', async function () {
-      const installToSimulatorStub = sandbox.stub();
-      currentInstallToSimulator = installToSimulatorStub;
-      sandbox.stub(driver, 'isRealDevice').returns(false);
-      const configureAppStub = sandbox.stub(driver.helpers, 'configureApp');
-      configureAppStub.onCall(0).resolves('/path/to/iosApp1.app');
-      configureAppStub.onCall(1).resolves('/path/to/iosApp2.app');
-      sandbox
-        .stub(driver.appInfosCache, 'extractBundleId')
-        .onCall(0)
-        .resolves('bundle-id')
-        .onCall(1)
-        .resolves('bundle-id2');
-      driver.opts.noReset = false;
-      driver.lifecycleData = {createSim: false};
-      driver.opts.otherApps = '["/path/to/iosApp1.app","/path/to/iosApp2.app"]';
-      await installAUTWithRealDeviceMocks(driver);
-      assert.strictEqual((driver.isRealDevice as any).calledTwice, true);
-      assert.strictEqual((driver.helpers.configureApp as any).calledTwice, true);
-      assert.strictEqual(
-        installToSimulatorStub.calledWith('/path/to/iosApp1.app', 'bundle-id', {
-          newSimulator: false,
-        }),
-        true,
-      );
-      assert.strictEqual(
-        installToSimulatorStub.calledWith('/path/to/iosApp2.app', 'bundle-id2', {
-          newSimulator: false,
-        }),
-        true,
-      );
-    });
+          assert.deepEqual(
+            configure.args.map(([path]) => path),
+            expected,
+          );
+          const options = realDevice ? {skipUninstall: true, timeout: undefined} : {newSimulator: false};
+          assert.deepEqual(
+            install.args,
+            expected.map((path, i) => [path, `bundle.id${i}`, options]),
+          );
+        });
+      }
+    }
   });
 
   describe('deleteSession simulator cleanup', function () {
@@ -753,6 +683,17 @@ describe('XCUITestDriver', function () {
       driver.opts.resetOnSessionStartOnly = true;
       await driver.deleteSession();
       assert.strictEqual(runReset.called, false);
+    });
+
+    it('should stop the log capture even if the reset fails', async function () {
+      const syslog = {stopCapture: sandbox.stub().resolves(), removeAllListeners: sandbox.stub()};
+      driver.logs = {syslog} as any;
+      driver.opts.resetOnSessionStartOnly = false;
+      const failure = new Error('Reset failed');
+      runReset.rejects(failure);
+      await assert.rejects(driver.deleteSession(), (err) => err === failure);
+      assert.strictEqual(syslog.stopCapture.calledOnce, true);
+      assert.strictEqual(syslog.removeAllListeners.calledOnce, true);
     });
   });
 });

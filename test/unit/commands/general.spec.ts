@@ -123,7 +123,7 @@ describe('general commands', function () {
   describe('nativeWebTap as a setting', function () {
     // create new driver with no opts
     let driver: XCUITestDriver;
-    let startStub: sinon.SinonStub;
+    const startupSandbox = sinon.createSandbox();
 
     const baseCaps = {
       firstMatch: [{}],
@@ -136,11 +136,12 @@ describe('general commands', function () {
 
     beforeEach(function () {
       driver = new XCUITestDriver({} as any);
-      startStub = sinon.stub(driver as any, 'start');
+      startupSandbox.stub(driver as any, 'resolveTargetDevice');
+      startupSandbox.stub(driver as any, 'start');
     });
 
     afterEach(function () {
-      startStub.restore();
+      startupSandbox.restore();
       driver = null as any;
     });
 

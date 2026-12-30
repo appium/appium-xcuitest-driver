@@ -35,8 +35,18 @@ Here are a few simple examples with their equivalent XPaths:
 
 ## Expression Rules
 
-All available [element attributes](../reference/element-attributes.md) are supported in predicate
-string expressions. Multiple value types are supported as well:
+### Supported Element Attributes
+
+Most available [element attributes](../reference/element-attributes.md) are supported in element
+lookups, except for the following:
+
+|Attribute|Suggested substitute|
+|---|---|
+|`x`, `y`, `width`, `height`|[`rect`](../reference/element-attributes.md#rect)|
+
+### Value Syntax
+
+The driver supports multiple value types in predicate string expressions:
 
 |<div style="width:7em">Type of value</div> |Description|
 |---|---|

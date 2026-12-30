@@ -1,19 +1,20 @@
 ---
-hide:
-  - toc
-
 title: Appium Server Arguments
 ---
 
-Some driver arguments can be set when launching the Appium server. This can be done as follows:
+Some properties of the XCUITest driver can be configured when launching the Appium server. This can
+be done as follows:
 
 ```
 appium --driver-xcuitest-[argName]=[argValue]
 ```
 
-For other command line flags recognized by the Appium server, see
+For other command line arguments recognized by the Appium server, see
 [their Appium docs reference page](https://appium.io/docs/en/latest/reference/cli/server/).
 
-|Argument|Description|Default|Example|
-|----|-------|-----------|-------|
-| `webdriveragent-port` | Local port used for communicating with WebDriverAgent | `8100` | `--driver-xcuitest-webdriveragent-port=8200` |
+## `webdriveragent-port`
+
+> Example: `--driver-xcuitest-webdriveragent-port=8200`
+
+The local port used for communicating with WebDriverAgent. Equivalent to the
+[`appium:wdaRemotePort`](./capabilities.md#webdriveragent) capability, but applies for all sessions.

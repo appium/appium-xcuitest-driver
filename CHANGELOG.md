@@ -1,3 +1,45 @@
+## [13.17.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.3...v13.17.4) (2026-12-30)
+
+### Bug Fixes
+
+* serialize session startup on the same UDID ([#3235](https://github.com/appium/appium-xcuitest-driver/issues/3235)) ([da4e0c2](https://github.com/appium/appium-xcuitest-driver/commit/da4e0c249699ab090350b6b3e6ff8019d8220aab))
+
+## [13.17.3](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.2...v13.17.3) (2026-12-29)
+
+### Bug Fixes
+
+* keep a stopped log capture start from replacing or stopping a newer one ([#3236](https://github.com/appium/appium-xcuitest-driver/issues/3236)) ([2eb2dab](https://github.com/appium/appium-xcuitest-driver/commit/2eb2dab134472b0f42cd8625f28f8ed7c414955e))
+
+## [13.17.2](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.1...v13.17.2) (2026-12-29)
+
+### Bug Fixes
+
+* restart the device log capture after a lost connection ([#3233](https://github.com/appium/appium-xcuitest-driver/issues/3233)) ([cc9b306](https://github.com/appium/appium-xcuitest-driver/commit/cc9b30680f738b7073672bbcbf1501d7da167452))
+
+## [13.17.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.0...v13.17.1) (2026-12-29)
+
+### Bug Fixes
+
+* validate otherApps only for the selected capabilities ([#3234](https://github.com/appium/appium-xcuitest-driver/issues/3234)) ([8b2fd40](https://github.com/appium/appium-xcuitest-driver/commit/8b2fd4041961fe152664767ce4edd2ee75fefa46))
+
+## [13.17.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.16.1...v13.17.0) (2026-12-29)
+
+### Features
+
+* support native string arrays in appium:otherApps ([#3232](https://github.com/appium/appium-xcuitest-driver/issues/3232)) ([fb738f4](https://github.com/appium/appium-xcuitest-driver/commit/fb738f443dbd8fd0e28e854c414800cc86843496))
+
+## [13.16.1](https://github.com/appium/appium-xcuitest-driver/compare/v13.16.0...v13.16.1) (2026-12-28)
+
+### Bug Fixes
+
+* keep collecting crash reports when a listed file disappears ([#3219](https://github.com/appium/appium-xcuitest-driver/issues/3219)) ([b5b7d3b](https://github.com/appium/appium-xcuitest-driver/commit/b5b7d3bfec5a4ccdead6af280762ceacc5b727e6))
+
+## [13.16.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.15.0...v13.16.0) (2026-12-27)
+
+### Features
+
+* add the full-page value to the webScreenshotMode setting ([#3221](https://github.com/appium/appium-xcuitest-driver/issues/3221)) ([1d0f4b7](https://github.com/appium/appium-xcuitest-driver/commit/1d0f4b76a57e4673cf7f542ebc3e2f0c37c85e05))
+
 ## [13.15.0](https://github.com/appium/appium-xcuitest-driver/compare/v13.14.0...v13.15.0) (2026-12-26)
 
 ### Features

@@ -4,6 +4,16 @@ import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
 import type {XCUITestDriver} from '../driver.js';
+import {
+  type FrameChainOffset,
+  injectCalibrationOverlay,
+  readCalibrationTaps,
+  readFrameChainOffset,
+  readViewportState,
+  removeCalibrationOverlay,
+} from '../page-scripts/calibration.js';
+import {markElementForNativeTap, restoreElementAriaLabel} from '../page-scripts/element.js';
+import {toFunctionBody, toProgram} from '../page-scripts/serialize.js';
 import type {CalibrationCacheEntry, CalibrationData, CalibrationSample, ViewportState} from '../types.js';
 import {isEmpty, toErrorMessage, withoutImplicitWait} from '../utils/index.js';
 import {requireWebContext} from './helpers/guards.js';
@@ -36,162 +46,6 @@ const MAX_MEASURE_ATTEMPTS = 3;
 // reading back exactly once.
 const CALIBRATION_TAP_READBACK_RETRIES = 10;
 const CALIBRATION_TAP_READBACK_INTERVAL_MS = 100;
-
-// Window-scoped property names the calibration overlay uses to stash its
-// state across the several `execute_script` round trips a calibration takes.
-const CALIBRATION_OVERLAY_MARKER = '__appiumCalibrationOverlay';
-const CALIBRATION_TAPS_MARKER = '__appiumCalibrationTaps';
-const CALIBRATION_FOCUS_GUARD_MARKER = '__appiumCalibrationFocusGuard';
-
-// Injects a temporary, full-viewport, click-capturing overlay into the
-// current DOM. This is what lets calibration be fitted against whatever
-// chrome/scroll/orientation state the page is actually in, without
-// navigating away from the page under test.
-//
-// The overlay is a same-origin, srcless iframe rather than a plain element:
-// a plain element would still be part of the host document's own event
-// path, so any pre-existing capture- or bubble-phase listener the page under
-// test has registered on window/document/body would still observe (and
-// could react to) the two synthetic calibration clicks. A click that lands
-// inside an iframe's own content document never propagates into the parent
-// document's event path at all, so this isolates calibration from the page
-// under test completely, regardless of what listeners it has installed.
-//
-// Always tears down and rebuilds from scratch (rather than reusing an
-// existing overlay/taps array) so that a retry after a failed attempt can
-// never inherit stale taps left over from a previous attempt whose cleanup
-// call didn't actually reach the page (e.g. a transport hiccup).
-//
-// This and the next 3 scripts are sent via `this.remote.execute` (see the
-// private helpers below), which evaluates them as a bare program, not a
-// function body - unlike the `execute_script` atom, it does not tolerate a
-// top-level `return`. Wrapped in an IIFE so they can use one anyway.
-const INJECT_CALIBRATION_OVERLAY_SCRIPT = `(function () {
-  if (window.${CALIBRATION_OVERLAY_MARKER}) {
-    window.${CALIBRATION_OVERLAY_MARKER}.remove();
-  }
-  if (window.${CALIBRATION_FOCUS_GUARD_MARKER}) {
-    window.removeEventListener('mousedown', window.${CALIBRATION_FOCUS_GUARD_MARKER}, true);
-  }
-  var overlay = document.createElement('iframe');
-  overlay.setAttribute('aria-hidden', 'true');
-  overlay.tabIndex = -1;
-  overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;' +
-    'margin:0;padding:0;border:0;background:transparent;z-index:2147483647;';
-  window.${CALIBRATION_TAPS_MARKER} = [];
-  // Not body: a shadow root on body hides its light DOM children.
-  document.documentElement.appendChild(overlay);
-  var taps = window.${CALIBRATION_TAPS_MARKER};
-  // Keep focus where it is, so calibration doesn't blur an active input and dismiss the keyboard.
-  // Guard the page too: a tap can hit it before the new overlay becomes hit-testable.
-  var keepFocus = function (e) { e.preventDefault(); };
-  window.${CALIBRATION_FOCUS_GUARD_MARKER} = keepFocus;
-  window.addEventListener('mousedown', keepFocus, true);
-  overlay.contentDocument.addEventListener('mousedown', keepFocus, true);
-  overlay.contentDocument.addEventListener('click', function (e) {
-    // Match the parent-page client coordinates used by element geometry atoms.
-    // A fixed iframe can move relative to that viewport when Safari zooms/pans.
-    var rect = overlay.getBoundingClientRect();
-    taps.push({x: e.clientX + rect.left, y: e.clientY + rect.top});
-  }, true);
-  window.${CALIBRATION_OVERLAY_MARKER} = overlay;
-})();`;
-
-const REMOVE_CALIBRATION_OVERLAY_SCRIPT = `(function () {
-  if (window.${CALIBRATION_FOCUS_GUARD_MARKER}) {
-    window.removeEventListener('mousedown', window.${CALIBRATION_FOCUS_GUARD_MARKER}, true);
-    delete window.${CALIBRATION_FOCUS_GUARD_MARKER};
-  }
-  if (window.${CALIBRATION_OVERLAY_MARKER}) {
-    window.${CALIBRATION_OVERLAY_MARKER}.remove();
-    delete window.${CALIBRATION_OVERLAY_MARKER};
-    delete window.${CALIBRATION_TAPS_MARKER};
-  }
-})();`;
-
-// Returns every tap the overlay has observed so far, so the caller can
-// correlate a specific tap by index instead of trusting that the most
-// recently pushed entry corresponds to the tap it just issued (a native tap
-// resolves once WDA dispatches the touch, not once the webview's click
-// handler has necessarily run and recorded it).
-const READ_CALIBRATION_TAPS_SCRIPT = `(function () {
-  return window.${CALIBRATION_TAPS_MARKER} || [];
-})();`;
-
-const READ_VIEWPORT_STATE_SCRIPT = `(function () {
-  var vv = window.visualViewport;
-  return {
-    innerWidth: window.innerWidth,
-    innerHeight: window.innerHeight,
-    isScrolledToTop: document.documentElement.scrollTop === 0 && document.body.scrollTop === 0,
-    visualViewportWidth: vv ? vv.width : window.innerWidth,
-    visualViewportHeight: vv ? vv.height : window.innerHeight,
-    visualViewportOffsetLeft: vv ? vv.offsetLeft : 0,
-    visualViewportOffsetTop: vv ? vv.offsetTop : 0,
-    visualViewportScale: vv ? vv.scale : 1,
-  };
-})();`;
-
-// Sums each ancestor iframe's own getBoundingClientRect() offset up to the
-// top document, giving the current frame's offset in top-page coordinates.
-// `frameElement` is null for a cross-origin frame, which doubles as that signal.
-const READ_FRAME_CHAIN_OFFSET_SCRIPT = `
-  var w = window;
-  var offsetX = 0;
-  var offsetY = 0;
-  while (w !== w.top) {
-    var fe = w.frameElement;
-    if (!fe) {
-      return {crossOrigin: true};
-    }
-    var rect = fe.getBoundingClientRect();
-    offsetX += rect.left;
-    offsetY += rect.top;
-    w = w.parent;
-  }
-  return {crossOrigin: false, offsetX: offsetX, offsetY: offsetY};
-`;
-
-// Marks arguments[0] with a throwaway `aria-label` (WebKit reflects this
-// into the native accessibility label) so it can be looked up unambiguously
-// by `findNativeElementOrElements('accessibility id', uuid)`. Returns null
-// for elements that are genuinely inaccessible (aria-hidden, invisible, or
-// not yet painted) so the caller can fall through to coordinate-based
-// tapping; otherwise returns what the element's `aria-label` was before, so
-// it can be restored afterwards.
-const MARK_ELEMENT_FOR_NATIVE_TAP_SCRIPT = `
-  var el = arguments[0];
-  var uuid = arguments[1];
-  if (!el || el.getAttribute('aria-hidden') === 'true') {
-    return null;
-  }
-  var rect = el.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) {
-    return null;
-  }
-  var style = window.getComputedStyle(el);
-  if (style.display === 'none' || style.visibility === 'hidden') {
-    return null;
-  }
-  var hadAttribute = el.hasAttribute('aria-label');
-  var original = hadAttribute ? el.getAttribute('aria-label') : null;
-  el.setAttribute('aria-label', uuid);
-  return {hadAttribute: hadAttribute, original: original};
-`;
-
-const RESTORE_ELEMENT_ARIA_LABEL_SCRIPT = `
-  var el = arguments[0];
-  var hadAttribute = arguments[1];
-  var original = arguments[2];
-  if (!el) {
-    return;
-  }
-  if (hadAttribute) {
-    el.setAttribute('aria-label', original);
-  } else {
-    el.removeAttribute('aria-label');
-  }
-`;
 
 // ---- exported commands ----
 
@@ -427,7 +281,7 @@ async function findWebviewRect(this: XCUITestDriver): Promise<Rect> {
  */
 async function computeViewportSignature(this: XCUITestDriver): Promise<string> {
   const state = await this.waitForAtom(
-    this.remote.execute<Omit<ViewportState, 'orientation'>>(READ_VIEWPORT_STATE_SCRIPT),
+    this.remote.execute<ReturnType<typeof readViewportState>>(toProgram(readViewportState)),
   );
   const orientation: ViewportState['orientation'] = state.innerHeight >= state.innerWidth ? 'PORTRAIT' : 'LANDSCAPE';
   const {x, y, width, height} = await findWebviewRect.call(this);
@@ -457,7 +311,7 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
     const centerX = rect.x + rect.width / 2;
     const anchorY = await getCalibrationAnchorY.call(this, rect);
 
-    await this.waitForAtom(this.remote.execute(INJECT_CALIBRATION_OVERLAY_SCRIPT));
+    await this.waitForAtom(this.remote.execute(toProgram(injectCalibrationOverlay)));
     try {
       const samples: CalibrationSample[] = [];
       for (const [i, sign] of [-1, 1].entries()) {
@@ -472,7 +326,7 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
           CALIBRATION_TAP_READBACK_RETRIES,
           CALIBRATION_TAP_READBACK_INTERVAL_MS,
           async () => {
-            const result = await this.waitForAtom(this.remote.execute<Position[]>(READ_CALIBRATION_TAPS_SCRIPT));
+            const result = await this.waitForAtom(this.remote.execute<Position[]>(toProgram(readCalibrationTaps)));
             if (!Array.isArray(result) || result.length < expectedCount) {
               throw new Error('The calibration overlay has not observed this tap yet');
             }
@@ -490,7 +344,7 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
       entry = {signature, data};
     } finally {
       try {
-        await this.waitForAtom(this.remote.execute(REMOVE_CALIBRATION_OVERLAY_SCRIPT));
+        await this.waitForAtom(this.remote.execute(toProgram(removeCalibrationOverlay)));
       } catch (err) {
         // Don't let a cleanup hiccup mask a real error from the try block
         // above, or abort the retry loop on its own; the overlay-inject
@@ -547,9 +401,6 @@ async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<
   }
 }
 
-/** Result of {@linkcode READ_FRAME_CHAIN_OFFSET_SCRIPT}. */
-type FrameChainOffset = {crossOrigin: true} | {crossOrigin: false; offsetX: number; offsetY: number};
-
 /**
  * Offset of the current frame's viewport origin from the top-level page's,
  * for converting a frame-relative coordinate into the top-level-relative
@@ -559,7 +410,7 @@ async function getFrameChainOffset(this: XCUITestDriver): Promise<FrameChainOffs
   if (isEmpty(this.curWebFrames)) {
     return {crossOrigin: false, offsetX: 0, offsetY: 0};
   }
-  return await this.execute<FrameChainOffset>(READ_FRAME_CHAIN_OFFSET_SCRIPT);
+  return await this.execute<FrameChainOffset>(toFunctionBody(readFrameChainOffset));
 }
 
 /**
@@ -646,10 +497,10 @@ async function tapWebElementNatively(this: XCUITestDriver, atomsElement: AtomsEl
   const uuid = util.uuidV4();
   let marker: {hadAttribute: boolean; original: string | null} | null = null;
   try {
-    marker = (await this.executeAtom('execute_script', [MARK_ELEMENT_FOR_NATIVE_TAP_SCRIPT, [atomsElement, uuid]])) as {
-      hadAttribute: boolean;
-      original: string | null;
-    } | null;
+    marker = (await this.executeAtom('execute_script', [
+      toFunctionBody(markElementForNativeTap),
+      [atomsElement, uuid],
+    ])) as ReturnType<typeof markElementForNativeTap>;
     if (!marker) {
       // element is genuinely inaccessible (aria-hidden, invisible, zero-size)
       return false;
@@ -673,7 +524,7 @@ async function tapWebElementNatively(this: XCUITestDriver, atomsElement: AtomsEl
     if (marker) {
       try {
         await this.executeAtom('execute_script', [
-          RESTORE_ELEMENT_ARIA_LABEL_SCRIPT,
+          toFunctionBody(restoreElementAriaLabel),
           [atomsElement, marker.hadAttribute, marker.original],
         ]);
       } catch (err) {
