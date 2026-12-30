@@ -226,6 +226,35 @@ describe('general commands', function () {
       await assert.rejects(driver.doNativeFind('id', 'foo', false, 'ctx'), errors.StaleElementReferenceError);
     });
 
+    it('should not report a stale element error for a lookup without a parent', async function () {
+      proxySpy.rejects(new errors.StaleElementReferenceError());
+      assert.deepStrictEqual(await driver.doNativeFind('id', 'foo', true), []);
+      await assert.rejects(driver.doNativeFind('id', 'foo', false), errors.NoSuchElementError);
+    });
+
+    for (const [name, context] of [
+      ['with a parent', 'ctx'],
+      ['without a parent', undefined],
+    ]) {
+      it(`should retry a passing stale element error ${name}`, async function () {
+        const element = {ELEMENT: 'found'};
+        (driver as any).sessionId = 'session-id';
+        driver.implicitWaitMs = 2000;
+        try {
+          for (const mult of [true, false]) {
+            proxySpy.reset();
+            proxySpy.onFirstCall().rejects(new errors.StaleElementReferenceError());
+            proxySpy.resolves(mult ? [element] : element);
+            assert.deepStrictEqual(await driver.doNativeFind('id', 'foo', mult, context), mult ? [element] : element);
+            assert.strictEqual(proxySpy.callCount, 2);
+          }
+        } finally {
+          (driver as any).sessionId = null;
+          driver.implicitWaitMs = 0;
+        }
+      });
+    }
+
     it('should treat other rejections as no elements found', async function () {
       proxySpy.rejects(new errors.NoSuchElementError());
       assert.deepStrictEqual(await driver.doNativeFind('id', 'foo', true), []);

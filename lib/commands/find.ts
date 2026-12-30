@@ -204,18 +204,21 @@ export async function doNativeFind(
   const method: AllowedHttpMethod = 'POST';
 
   let els: Element[] | Element = [];
+  // A stale parent can be a passing snapshot failure, so it is retried and only
+  // reported if it is still the outcome when the wait ends
+  let staleError: unknown;
   const performLookup = async () => {
+    staleError = undefined;
     try {
       els = (await this.proxyCommand(endpoint, method, body)) as Element[] | Element;
     } catch (err: any) {
       // E.g. a find with more matches than the elements cache holds, if the policy is to throw
-      // A broken locator or a gone parent element must not look like "nothing matched"
-      if (
-        isErrorType(err, errors.InvalidArgumentError) ||
-        isErrorType(err, errors.InvalidSelectorError) ||
-        (ctx && isErrorType(err, errors.StaleElementReferenceError))
-      ) {
+      // A broken locator must not look like "nothing matched"
+      if (isErrorType(err, errors.InvalidArgumentError) || isErrorType(err, errors.InvalidSelectorError)) {
         throw err;
+      }
+      if (ctx && isErrorType(err, errors.StaleElementReferenceError)) {
+        staleError = err;
       }
       els = [] as Element[];
     }
@@ -233,6 +236,9 @@ export async function doNativeFind(
     } else {
       throw err;
     }
+  }
+  if (staleError) {
+    throw staleError;
   }
   if (mult) {
     return Array.isArray(els) ? els : [els];
