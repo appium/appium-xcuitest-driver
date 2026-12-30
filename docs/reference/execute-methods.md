@@ -2548,7 +2548,7 @@ utterance | string or null | The current spoken utterance, or `null` | Button
 
 ### mobile: startScreenRecording
 
-Starts recording the device screen to an MPEG-4 file using **ffmpeg** and the WebDriverAgent **MJPEG** stream. Equivalent to [`startRecordingScreen`](./commands.md#startrecordingscreen) over HTTP. Requires `ffmpeg` on `PATH`. Audio is not recorded.
+Starts recording the device screen to an MPEG-4 file using **ffmpeg** and the WebDriverAgent **MJPEG** stream. Equivalent to [`startRecordingScreen`](./endpoints.md#startrecordingscreen) over HTTP. Requires `ffmpeg` on `PATH`. Audio is not recorded.
 
 With software recording and no explicit `videoFilters` or `videoScale`, the first frame sets
 the video dimensions (rounded up to even numbers). If the display size changes, later frames
@@ -2571,7 +2571,7 @@ filter options starting with `/` are not allowed, so write `min(iw,1280)` in quo
 
 #### Arguments
 
-Pass the same fields as for HTTP [`startRecordingScreen`](./commands.md#startrecordingscreen) `options`, as **top-level** keys on the execute argument object (they are forwarded into one options object server-side). Example:
+Pass the same fields as for HTTP [`startRecordingScreen`](./endpoints.md#startrecordingscreen) `options`, as **top-level** keys on the execute argument object (they are forwarded into one options object server-side). Example:
 
 ```js
 await driver.execute('mobile: startScreenRecording', {
@@ -2583,29 +2583,29 @@ await driver.execute('mobile: startScreenRecording', {
 });
 ```
 
-See [`startRecordingScreen`](./commands.md#startrecordingscreen) for all supported fields.
+See [`startRecordingScreen`](./endpoints.md#startrecordingscreen) for all supported fields.
 
 #### Returned Result
 
-Same as [`startRecordingScreen`](./commands.md#startrecordingscreen): base64-encoded media if a recording was already running and was stopped, otherwise an empty string.
+Same as [`startRecordingScreen`](./endpoints.md#startrecordingscreen): base64-encoded media if a recording was already running and was stopped, otherwise an empty string.
 
 ### mobile: stopScreenRecording
 
-Stops MJPEG/ffmpeg screen recording started with `mobile: startScreenRecording`. Equivalent to [`stopRecordingScreen`](./commands.md#stoprecordingscreen) over HTTP.
+Stops MJPEG/ffmpeg screen recording started with `mobile: startScreenRecording`. Equivalent to [`stopRecordingScreen`](./endpoints.md#stoprecordingscreen) over HTTP.
 
 #### Arguments
 
-Same fields as HTTP [`stopRecordingScreen`](./commands.md#stoprecordingscreen) `options`, as top-level keys (often an empty object when returning base64 inline). Example:
+Same fields as HTTP [`stopRecordingScreen`](./endpoints.md#stoprecordingscreen) `options`, as top-level keys (often an empty object when returning base64 inline). Example:
 
 ```js
 await driver.execute('mobile: stopScreenRecording', {});
 ```
 
-See [`stopRecordingScreen`](./commands.md#stoprecordingscreen) for supported fields (e.g. remote upload).
+See [`stopRecordingScreen`](./endpoints.md#stoprecordingscreen) for supported fields (e.g. remote upload).
 
 #### Returned Result
 
-Same as [`stopRecordingScreen`](./commands.md#stoprecordingscreen): base64-encoded MP4 when returning inline media, or an empty string when uploaded remotely or nothing is available.
+Same as [`stopRecordingScreen`](./endpoints.md#stoprecordingscreen): base64-encoded MP4 when returning inline media, or an empty string when uploaded remotely or nothing is available.
 
 ### mobile: startXCTestScreenRecording
 
@@ -2631,7 +2631,7 @@ The feature is only available since Xcode 15/iOS 17.
 On the iPhone Duo simulator running iOS 27.1 (24A94401) with Xcode 27.2 beta 2,
 XCTest recording of the closed device's outer display produced a one-frame black video
 despite successful start/stop responses. Inner-display recording worked. If affected, use
-[`startRecordingScreen`](./commands.md#startrecordingscreen) and enable
+[`startRecordingScreen`](./endpoints.md#startrecordingscreen) and enable
 [`mjpegFixOrientation`](./settings.md) for upright video.
 
 #### Arguments

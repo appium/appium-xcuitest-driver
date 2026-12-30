@@ -50,7 +50,7 @@ nav:
       - Session Configuration:
           - reference/capabilities.md
           - reference/settings.md
-          - reference/commands.md
+          - reference/endpoints.md
           - reference/bidi.md
           - reference/execute-methods.md
       - Element Management:
@@ -115,7 +115,7 @@ plugins:
       'touch-id.md': 'guides/biometric-auth.md'
       'wda-custom-server.md': 'guides/wda-custom-server.md'
       'capabilities.md': 'reference/capabilities.md'
-      'reference/commands/appium-xcuitest-driver.md': 'reference/commands.md'
+      'reference/commands/appium-xcuitest-driver.md': 'reference/endpoints.md'
       'element-attributes.md': 'reference/element-attributes.md'
       'execute-methods.md': 'reference/execute-methods.md'
       'ios-predicate.md': 'guides/ios-predicate.md'
@@ -138,3 +138,4 @@ plugins:
       'guides/touch-id.md': 'guides/biometric-auth.md'
       'reference/ios-predicate.md': 'guides/ios-predicate.md'
       'reference/ios-class-chain.md': 'guides/ios-class-chain.md'
+      'reference/commands.md': 'reference/endpoints.md'
