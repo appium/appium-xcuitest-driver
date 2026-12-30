@@ -8,7 +8,7 @@ import type {
 } from 'appium-webdriveragent';
 
 import type {XCUITestDriverOpts} from '../desired-caps.js';
-import {supportsApiLevel18, supportsApiLevel27} from '../utils/index.js';
+import {limitTimeoutMs, supportsApiLevel18, supportsApiLevel27, withTimeout} from '../utils/index.js';
 import type {RealDevice} from './real-device-management.js';
 import type {RemoteXPCFacade} from './remote-xpc/index.js';
 
@@ -33,6 +33,9 @@ const XCODE_ONLY_CAPS = [
   'allowProvisioningDeviceRegistration',
   'resultBundlePath',
 ] as const;
+
+/** `terminate` has no caller-provided limit, and runs when a launch fails */
+const SIM_WDA_TERMINATE_TIMEOUT_MS = 10000;
 
 interface HostStrategyCaps {
   udid?: string;
@@ -151,18 +154,25 @@ function stringifyLaunchEnvironment(env: WdaLaunchEnvironment): Record<string, s
 
 function createSimulatorHostOps(driver: WdaHostDriver): SimulatorHostOps {
   return {
-    async launchPreinstalled({bundleId, env}) {
+    async launchPreinstalled({bundleId, env, timeoutMs}) {
       // XCTest backgrounds a foreground runner with a Home-button press, which can
       // stall on iPhone Duo. Start in the background, as xcodebuild does.
-      await (driver.device as Simulator).launchApp(bundleId, {
+      const launch = (driver.device as Simulator).launchApp(bundleId, {
         environment: stringifyLaunchEnvironment(env),
         terminateExisting: true,
         activateSuspended: true,
       });
+      // CoreSimulator may not respond for minutes, which would keep the device claimed
+      const limitMs = limitTimeoutMs(timeoutMs); // setTimeout fires at once above 2^31-1
+      await withTimeout(launch, limitMs, `'${bundleId}' did not launch within ${limitMs}ms`);
     },
 
     async terminate({bundleId}) {
-      await (driver.device as Simulator).terminateApp(bundleId);
+      await withTimeout(
+        (driver.device as Simulator).terminateApp(bundleId),
+        SIM_WDA_TERMINATE_TIMEOUT_MS,
+        `'${bundleId}' did not terminate within ${SIM_WDA_TERMINATE_TIMEOUT_MS}ms`,
+      );
     },
   };
 }

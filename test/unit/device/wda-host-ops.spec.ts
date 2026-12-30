@@ -164,6 +164,55 @@ describe('wda host ops', function () {
       assert.strictEqual(terminateApp.calledOnceWith('io.appium.wda.xctrunner'), true);
     });
 
+    it('fails a simulator preinstalled launch that does not finish within the timeout', async function () {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const driver = {device: {launchApp: sinon.stub().returns(new Promise(() => {}))}} as any;
+
+      const launch = createWdaHostOps(driver).simulator?.launchPreinstalled({
+        udid: 'sim-1',
+        bundleId: 'io.appium.wda.xctrunner',
+        env: {USE_PORT: 8100},
+        wdaRemotePort: 8100,
+        timeoutMs: 60000,
+      }) as Promise<void>;
+      const rejection = assert.rejects(launch, /did not launch within 60000ms/);
+      await clock.tickAsync(60000);
+
+      await rejection;
+    });
+
+    it('does not fail a launch at once for a timeout which setTimeout cannot hold', async function () {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const launchApp = sinon.stub().returns(new Promise((resolve) => setTimeout(resolve, 1000)));
+      const driver = {device: {launchApp}} as any;
+
+      const launch = createWdaHostOps(driver).simulator?.launchPreinstalled({
+        udid: 'sim-1',
+        bundleId: 'io.appium.wda.xctrunner',
+        env: {USE_PORT: 8100},
+        wdaRemotePort: 8100,
+        timeoutMs: 3000000000,
+      }) as Promise<void>;
+      const resolution = assert.doesNotReject(launch);
+      await clock.tickAsync(1000);
+
+      await resolution;
+    });
+
+    it('fails a simulator terminate that does not finish', async function () {
+      const clock = sinon.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+      const driver = {device: {terminateApp: sinon.stub().returns(new Promise(() => {}))}} as any;
+
+      const terminate = createWdaHostOps(driver).simulator?.terminate({
+        udid: 'sim-1',
+        bundleId: 'io.appium.wda.xctrunner',
+      }) as Promise<void>;
+      const rejection = assert.rejects(terminate, /did not terminate within/);
+      await clock.tickAsync(10000);
+
+      await rejection;
+    });
+
     it('delegates real-device preinstalled launch and terminate to RemoteXPC DVT', async function () {
       const launch = sinon.stub().resolves();
       const getPidForBundleIdentifier = sinon.stub().resolves(123);
