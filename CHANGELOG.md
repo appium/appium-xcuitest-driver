@@ -1,3 +1,13 @@
+## [13.17.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.4...v13.17.5) (2026-12-30)
+
+### Bug Fixes
+
+* reuse an existing simulator when platformVersion has no minor version ([#3227](https://github.com/appium/appium-xcuitest-driver/issues/3227)) ([396d04e](https://github.com/appium/appium-xcuitest-driver/commit/396d04e2834a1062bbec7085e596a88ff4c89588))
+
+### Code Refactoring
+
+* move page scripts into type-checked TypeScript functions ([#3240](https://github.com/appium/appium-xcuitest-driver/issues/3240)) ([9f7b1fb](https://github.com/appium/appium-xcuitest-driver/commit/9f7b1fbac8b748c3c433d8da654a3846ad9f194d))
+
 ## [13.17.4](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.3...v13.17.4) (2026-12-30)
 
 ### Bug Fixes
