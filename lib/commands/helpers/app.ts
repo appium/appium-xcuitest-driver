@@ -277,7 +277,8 @@ export async function onPostConfigureApp(
     if (!cachedPath) {
       return false;
     }
-    this.log.info(`Using '${cachedPath}' which was cached from '${opts.appPath || 'unknown'}'`);
+    const source = opts.isUrl ? opts.originalAppLink : opts.appPath;
+    this.log.info(`Using '${cachedPath}' which was cached from '${source || 'unknown'}'`);
     if (opts.isUrl && opts.appPath && opts.appPath !== cachedPath) {
       // The same build has just been downloaded once more
       await fs.rimraf(opts.appPath);

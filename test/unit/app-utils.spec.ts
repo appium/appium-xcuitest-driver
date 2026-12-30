@@ -186,12 +186,16 @@ describe('app-utils', function () {
     it('should reuse the cached .ipa and delete the download if the build is the same', async function () {
       const cachedAppInfo = await toCachedAppInfo(await createFile('old.ipa', 'build 1'));
       const appPath = await createFile('new.ipa', 'build 1');
+      const info = sandbox.stub(driver.log, 'info');
 
       assert.deepEqual(
         await onPostConfigureApp.call(driver, {cachedAppInfo, isUrl: true, originalAppLink: APP_LINK, appPath}),
         {appPath: cachedAppInfo.fullPath},
       );
       assert.equal(await fs.exists(appPath), false);
+      // The download does not exist anymore
+      sinon.assert.calledWith(info, sinon.match(APP_LINK));
+      sinon.assert.neverCalledWith(info, sinon.match(appPath));
     });
 
     it('should not reuse a damaged cached .ipa', async function () {
