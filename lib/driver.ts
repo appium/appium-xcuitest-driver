@@ -1613,6 +1613,7 @@ Object.assign(XCUITestDriver.prototype, {
   clickWebCoords: webNativeBridgeCommands.clickWebCoords,
   nativeWebTap: webNativeBridgeCommands.nativeWebTap,
   translateWebCoords: webNativeBridgeCommands.translateWebCoords,
+  translateMeasuredWebCoords: webNativeBridgeCommands.translateMeasuredWebCoords,
   mobileCalibrateWebToRealCoordinatesTranslation:
     webNativeBridgeCommands.mobileCalibrateWebToRealCoordinatesTranslation,
 

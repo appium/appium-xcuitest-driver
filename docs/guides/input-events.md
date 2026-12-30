@@ -68,10 +68,11 @@ Because every origin is resolved up front, keep two limits in mind:
   keyboard can shift the page after the later origin has already been resolved. The second tap can
   miss and its text can go into the first field. Send each tap and key sequence as separate
   commands so each element origin is resolved against the current layout.
-- **Scroll obscured fields into view first.** W3C actions do not scroll elements into view. If a
-  web element is behind the on-screen keyboard, resolving its origin fails with
-  `move target out of bounds`, so scroll it into view (for example with `scrollIntoView()`) before
-  sending the action.
+- **Scroll obscured fields into view first.** W3C actions do not scroll elements into view. Use
+  `scrollIntoView()` if needed. If the driver finds the element entirely outside the visible
+  viewport when resolving its origin, it returns `move target out of bounds`. If the keyboard
+  appears after that check, the tap can still miss and subsequent text can go to the previously
+  focused field. For sensitive input, verify that the intended field has focus before sending keys.
 
 ## Further Reading
 
