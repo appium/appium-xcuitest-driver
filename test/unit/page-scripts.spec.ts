@@ -97,7 +97,7 @@ describe('page scripts', function () {
       window: {innerWidth: 390, innerHeight: 700},
       document: {documentElement: {scrollTop: 0}, body: {scrollTop: 0}},
     };
-    const state = run(calibration.readViewportState, globals);
+    const state = runInNewContext(toProgram(calibration.readViewportState), globals);
     assert.deepStrictEqual([state.visualViewportWidth, state.visualViewportHeight], [390, 700]);
     assert.strictEqual(state.isScrolledToTop, true);
   });
@@ -121,6 +121,19 @@ describe('page scripts', function () {
       const window = frame(top, null);
       assert.deepStrictEqual(run(calibration.readFrameChainOffset, {window}), {crossOrigin: true});
     });
+  });
+
+  it('injectCalibrationOverlay leaves nothing behind if the iframe has no document', function () {
+    const calls: string[] = [];
+    const overlay = {contentDocument: null, style: {}, setAttribute() {}, remove: () => calls.push('remove')};
+    const window = {addEventListener: () => calls.push('addEventListener')};
+    const document = {createElement: () => overlay, documentElement: {appendChild: () => calls.push('append')}};
+    assert.throws(
+      () => runInNewContext(toProgram(calibration.injectCalibrationOverlay), {window, document}),
+      /Cannot access the document/,
+    );
+    assert.deepStrictEqual(calls, ['append', 'remove']);
+    assert.deepStrictEqual(Object.keys(window), ['addEventListener']);
   });
 
   it('readCalibrationTaps and removeCalibrationOverlay work without an overlay', function () {

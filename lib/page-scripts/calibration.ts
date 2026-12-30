@@ -30,16 +30,20 @@ export function injectCalibrationOverlay(): void {
   overlay.style.cssText =
     'position:fixed;top:0;left:0;width:100%;height:100%;' +
     'margin:0;padding:0;border:0;background:transparent;z-index:2147483647;';
-  const taps: {x: number; y: number}[] = [];
-  w.__appiumCalibrationTaps = taps;
   // Not body: a shadow root on body hides its light DOM children.
   document.documentElement.appendChild(overlay);
+  const overlayDocument = overlay.contentDocument;
+  if (!overlayDocument) {
+    overlay.remove();
+    throw new Error('Cannot access the document of the calibration overlay iframe');
+  }
+  const taps: {x: number; y: number}[] = [];
+  w.__appiumCalibrationTaps = taps;
   // Keep focus where it is, so calibration doesn't blur an active input and dismiss the keyboard.
   // Guard the page too: a tap can hit it before the new overlay becomes hit-testable.
   const keepFocus = (event: Event) => event.preventDefault();
   w.__appiumCalibrationFocusGuard = keepFocus;
   w.addEventListener('mousedown', keepFocus, true);
-  const overlayDocument = overlay.contentDocument as Document;
   overlayDocument.addEventListener('mousedown', keepFocus, true);
   overlayDocument.addEventListener(
     'click',
