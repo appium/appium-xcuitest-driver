@@ -31,6 +31,10 @@ runs:
     - name: List Runtimes
       run: xcrun simctl list runtimes
       shell: bash
+    # A cold lookup can outlast the driver's 15s timeout and fail the first session
+    - name: Warm up xcrun
+      run: xcrun --sdk iphonesimulator --show-sdk-version
+      shell: bash
     - name: Start Simulator UI
       # Xcode 27 replaced Simulator.app with DeviceHub.app, one directory level up from
       # Simulator.app's location (Contents/Applications instead of Contents/Developer/Applications).
