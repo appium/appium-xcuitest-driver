@@ -104,6 +104,7 @@ describe('timeouts commands', function () {
     ] as const) {
       it(`applies ${String(pageLoad)} before backend startup`, async function (t) {
         // Keep the real BaseDriver capability handling, replacing only device/session setup.
+        t.mock.method(driver as any, 'resolveTargetDevice', async () => {});
         t.mock.method(driver as any, 'start', async () => {
           assert.strictEqual(driver.pageLoadMs, effectiveTimeout);
         });
