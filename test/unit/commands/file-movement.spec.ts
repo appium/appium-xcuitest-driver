@@ -61,6 +61,16 @@ describe('file-movement', function () {
       const mntRoot = await tempDir.openDir();
       await assert.rejects(parseContainerPath(driver, '@io.appium.example:documents', mntRoot));
     });
+    it('should accept container root with a trailing slash', async function () {
+      const {pathInContainer} = await parseContainerPath(driver, '@io.appium.example:documents/', '/tmp/app/');
+      assert.strictEqual(pathInContainer, '/tmp/app');
+    });
+    it('should reject sibling directories sharing the container root prefix', async function () {
+      await assert.rejects(
+        parseContainerPath(driver, '@io.appium.example:data/../app-secret/token.txt', '/tmp/app'),
+        /expected to be a subpath/,
+      );
+    });
   });
 
   describe('mobileDeleteFile', function () {
@@ -89,13 +99,20 @@ describe('file-movement', function () {
       assert.strictEqual(rimrafStub.calledOnceWithExactly(`${simRoot}/Library/foo.txt`), true);
     });
 
-    for (const remotePath of ['', '.', 'x/..', '../data']) {
+    for (const remotePath of ['', '.', '/', 'x/..', 'Library/..', '../data']) {
       it(`should refuse to delete the simulator data directory for '${remotePath}'`, async function () {
         await assert.rejects(driver.mobileDeleteFile(remotePath), errors.InvalidArgumentError);
+        await assert.rejects(driver.mobileDeleteFolder(remotePath), errors.InvalidArgumentError);
 
         assert.strictEqual(rimrafStub.notCalled, true);
       });
     }
+
+    it('should refuse to delete a file in a sibling directory sharing the simulator root prefix', async function () {
+      await assert.rejects(driver.mobileDeleteFile('../data-secret/token.txt'), /expected to be a subpath/);
+
+      assert.strictEqual(rimrafStub.notCalled, true);
+    });
   });
 
   describe('simulator pull, push and delete', function () {
@@ -176,6 +193,25 @@ describe('file-movement', function () {
 
     it('should not pull a host folder given by its absolute path', async function () {
       await assert.rejects(driver.pullFolder(tmpRoot), /does not exist/);
+    });
+
+    for (const remotePath of ['', '.', '/', 'x/..', 'Library/..', '../data']) {
+      it(`should refuse to pull the simulator data directory for '${remotePath}'`, async function () {
+        await assert.rejects(driver.pullFolder(remotePath), errors.InvalidArgumentError);
+      });
+    }
+
+    it('should pull the app container root folder as a zip archive', async function () {
+      await fs.writeFile(path.join(appRoot, 'root.txt'), 'root');
+
+      const zipPath = path.join(tmpRoot, 'app-root.zip');
+      const extractedPath = path.join(tmpRoot, 'app-root-extracted');
+      await fs.writeFile(zipPath, Buffer.from(await driver.pullFolder(`${CONTAINER}/`), 'base64'));
+      await fs.mkdir(extractedPath);
+      await zip.extractAllTo(zipPath, extractedPath);
+
+      assert.deepStrictEqual(await fs.readdir(extractedPath), ['root.txt']);
+      assert.strictEqual(await fs.readFile(path.join(extractedPath, 'root.txt'), 'utf8'), 'root');
     });
 
     it('should pull the content of a folder as a zip archive', async function () {

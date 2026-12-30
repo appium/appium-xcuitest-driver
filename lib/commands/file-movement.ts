@@ -258,10 +258,10 @@ function isDocumentsContainer(containerType?: string | null): boolean {
  * Verify that a path is a subpath of a root directory
  */
 function verifyIsSubPath(originalPath: string, root: string): void {
-  const normalizedRoot = path.normalize(root);
-  const normalizedPath = path.normalize(path.dirname(originalPath));
-  // If originalPath is root, `/`, originalPath should equal to normalizedRoot
-  if (normalizedRoot !== originalPath && !normalizedPath.startsWith(normalizedRoot)) {
+  const normalizedRoot = path.posix.resolve(root);
+  const normalizedPath = path.posix.resolve(originalPath);
+  const relativePath = path.posix.relative(normalizedRoot, normalizedPath);
+  if (relativePath === '..' || relativePath.startsWith('../')) {
     throw new Error(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
   }
 }
@@ -393,6 +393,9 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
   } else {
     const simRoot = device.getDir();
     pathOnServer = path.posix.join(simRoot, remotePath);
+    if (path.posix.resolve(pathOnServer) === path.posix.resolve(simRoot)) {
+      throw new errors.InvalidArgumentError(`Refusing to pull the Simulator root '${simRoot}'`);
+    }
     verifyIsSubPath(pathOnServer, simRoot);
     this.log.info(`Got the full item path: ${pathOnServer}`);
   }
@@ -471,7 +474,7 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
   } else {
     const simRoot = device.getDir();
     pathOnServer = path.posix.join(simRoot, remotePath);
-    if (path.normalize(pathOnServer) === path.normalize(simRoot)) {
+    if (path.posix.resolve(pathOnServer) === path.posix.resolve(simRoot)) {
       throw new errors.InvalidArgumentError(`Refusing to delete the Simulator root '${simRoot}'`);
     }
     verifyIsSubPath(pathOnServer, simRoot);
