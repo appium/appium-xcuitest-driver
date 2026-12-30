@@ -261,7 +261,7 @@ function verifyIsSubPath(originalPath: string, root: string): void {
   const normalizedRoot = path.posix.resolve(root);
   const normalizedPath = path.posix.resolve(originalPath);
   const relativePath = path.posix.relative(normalizedRoot, normalizedPath);
-  if (relativePath === '..' || relativePath.startsWith('../') || path.posix.isAbsolute(relativePath)) {
+  if (relativePath === '..' || relativePath.startsWith('../')) {
     throw new Error(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
   }
 }
@@ -393,6 +393,9 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
   } else {
     const simRoot = device.getDir();
     pathOnServer = path.posix.join(simRoot, remotePath);
+    if (path.posix.resolve(pathOnServer) === path.posix.resolve(simRoot)) {
+      throw new errors.InvalidArgumentError(`Refusing to pull the Simulator root '${simRoot}'`);
+    }
     verifyIsSubPath(pathOnServer, simRoot);
     this.log.info(`Got the full item path: ${pathOnServer}`);
   }

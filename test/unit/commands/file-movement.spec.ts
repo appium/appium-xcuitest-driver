@@ -195,6 +195,25 @@ describe('file-movement', function () {
       await assert.rejects(driver.pullFolder(tmpRoot), /does not exist/);
     });
 
+    for (const remotePath of ['', '.', '/', 'x/..', 'Library/..', '../data']) {
+      it(`should refuse to pull the simulator data directory for '${remotePath}'`, async function () {
+        await assert.rejects(driver.pullFolder(remotePath), errors.InvalidArgumentError);
+      });
+    }
+
+    it('should pull the app container root folder as a zip archive', async function () {
+      await fs.writeFile(path.join(appRoot, 'root.txt'), 'root');
+
+      const zipPath = path.join(tmpRoot, 'app-root.zip');
+      const extractedPath = path.join(tmpRoot, 'app-root-extracted');
+      await fs.writeFile(zipPath, Buffer.from(await driver.pullFolder(`${CONTAINER}/`), 'base64'));
+      await fs.mkdir(extractedPath);
+      await zip.extractAllTo(zipPath, extractedPath);
+
+      assert.deepStrictEqual(await fs.readdir(extractedPath), ['root.txt']);
+      assert.strictEqual(await fs.readFile(path.join(extractedPath, 'root.txt'), 'utf8'), 'root');
+    });
+
     it('should pull the content of a folder as a zip archive', async function () {
       const folder = path.join(simRoot, 'Library', 'AddressBook');
       await fs.mkdirp(folder);
