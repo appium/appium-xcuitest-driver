@@ -9,6 +9,7 @@
     "module": "NodeNext",
     "moduleResolution": "NodeNext"
   },
-  "exclude": ["build"],
-  "include": ["lib", "test", "scripts"]
+  "exclude": ["build", "lib/page-scripts"],
+  "include": ["lib", "test", "scripts"],
+  "references": [{"path": "lib/page-scripts"}]
 }
