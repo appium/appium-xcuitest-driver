@@ -15,7 +15,7 @@ npm install
 To watch changes during development:
 
 ```bash
-npm run watch
+npm run dev
 ```
 
 To run unit/functional tests:
