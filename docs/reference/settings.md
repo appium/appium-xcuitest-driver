@@ -4,21 +4,21 @@ title: Settings
 
 The XCUITest driver exposes various settings through Appium's [Settings API](https://appium.io/docs/en/latest/guides/settings/).
 
-## acceptAlertButtonSelector
+## `acceptAlertButtonSelector`
 
 | Type | Default |
 | -- | -- |
 | `string` | Not specified |
 
 Custom selector for an alert button. This can be used to handle accept buttons with arbitrary text
-when using the [Accept Alert](https://www.w3.org/TR/webdriver2/#accept-alert) API.
+when using the [standard Accept Alert endpoint](https://appium.io/docs/en/latest/reference/api/webdriver/#postacceptalert).
 
 The selector should be a valid [class chain](../guides/ios-class-chain.md)
 expression, where the search root is the alert element itself, for example, ```**/XCUIElementTypeButton[`label CONTAINS[c] 'accept'`]```.
 If the provided selector is wrong or does not match any element, the default button location
 algorithm is used.
 
-## accessibilityDeadline
+## `accessibilityDeadline`
 
 | Type | Default |
 | -- | -- |
@@ -42,7 +42,7 @@ risk, rather than left enabled for the whole session. See the
 [WebDriverAgent Slowness](../troubleshooting/wda-slowness.md#unresponsive-application) guide for
 more details.
 
-## activeAppDetectionPoint
+## `activeAppDetectionPoint`
 
 | Type | Default |
 | -- | -- |
@@ -55,7 +55,7 @@ it is set to 20% of the screen width and height.
 
 Setting this value to a point outside of the physical device screen may cause undefined behavior.
 
-## animationCoolOffTimeout
+## `animationCoolOffTimeout`
 
 | Type | Default |
 | -- | -- |
@@ -68,7 +68,7 @@ the tested application to a new state completes, or the cool off timeout occurs.
 
 Setting this value to `0` disables animation checks completely.
 
-## autoClickAlertSelector
+## `autoClickAlertSelector`
 
 | Type | Default |
 | -- | -- |
@@ -87,22 +87,22 @@ This setting takes priority over the [`appium:autoAcceptAlerts`](./capabilities.
 `appium:autoDismissAlerts` capabilities, i.e. if both are enabled, the destination element to tap on
 would be selected based on the `autoClickAlertSelector` selector value.
 
-## boundElementsByIndex
+## `boundElementsByIndex`
 
 | Type | Default |
 | -- | -- |
 | `boolean` | `false` |
 
-Whether to look up elements using [`allElementsBoundByIndex`](https://developer.apple.com/documentation/xcuiautomation/xcuielementquery/allelementsboundbyindex),
-as opposed to the default approach using [`allElementsBoundByAccessibilityElement`](https://developer.apple.com/documentation/xcuiautomation/xcuielementquery/allelementsboundbyaccessibilityelement).
+Whether to look up elements using XCTest's [`allElementsBoundByIndex`](https://developer.apple.com/documentation/xcuiautomation/xcuielementquery/allelementsboundbyindex),
+as opposed to the default approach using XCTest's [`allElementsBoundByAccessibilityElement`](https://developer.apple.com/documentation/xcuiautomation/xcuielementquery/allelementsboundbyaccessibilityelement).
 [This Stack Overflow topic](https://stackoverflow.com/questions/49307513/meaning-of-allelementsboundbyaccessibilityelement)
 explains the difference.
 
-## currentDisplayId
+## `currentDisplayId`
 
 | Type | Default |
 | -- | -- |
-| `int` or `null` | `null` (the main display) |
+| `integer` or `null` | `null` (the main display) |
 
 Identifier of the display that should be used for driver actions such as retrieving screenshots,
 W3C actions, MJPEG streams, and new XCTest recordings. Available values can be retrieved using the
@@ -123,7 +123,7 @@ If using XCTest recordings, they retain their initial display; restart the recor
 On foldable devices such as the iPhone Duo, changing the hinge angle does not affect this setting.
 See the [iPhone Duo Automation](../guides/duo.md) guide for more details.
 
-## defaultActiveApplication
+## `defaultActiveApplication`
 
 | Type | Default |
 | -- | -- |
@@ -139,7 +139,7 @@ on tvOS. Set the value back to `auto` after handling the dialog. See
 [System Dialog Troubleshooting](../troubleshooting/index.md#interact-with-dialogs-managed-by-comapplespringboard)
 for examples and alternatives.
 
-## disableSpindumps
+## `disableSpindumps`
 
 | Type | Default |
 | -- | -- |
@@ -155,34 +155,34 @@ command execution time. Disabling spindumps does not disable the idle checks the
 If spindumps are disabled for the whole simulator using `simctl`, changing this setting to
 `false` does not turn them back on, and the setting is still reported as `true`.
 
-## dismissAlertButtonSelector
+## `dismissAlertButtonSelector`
 
 | Type | Default |
 | -- | -- |
 | `string` | Not specified |
 
 Custom selector for an alert button. This can be used to handle dismiss buttons with arbitrary text
-when using the [Dismiss Alert](https://www.w3.org/TR/webdriver2/#dismiss-alert) API.
+when using the [standard Dismiss Alert endpoint](https://appium.io/docs/en/latest/reference/api/webdriver/#postdismissalert).
 
 The selector should be a valid [class chain](../guides/ios-class-chain.md)
 expression, where the search root is the alert element itself, for example, ```**/XCUIElementTypeButton[`label CONTAINS[c] 'dismiss'`]```.
 If the provided selector is wrong or does not match any element, the default button location
 algorithm is used.
 
-## elementResponseAttributes
+## `elementResponseAttributes`
 
 | Type | Default |
 | -- | -- |
 | string | `type,label` |
 
-Element attribute names to be included into the `findElement` response, as a comma-separated
-list. The following values are supported: `type`, `name`, `label`, `text`, `rect`, `enabled`,
-`displayed`, `selected`, `attribute/<attribute_name>`.
+Element attribute names to be included into the response of an element search request, as a
+comma-separated string. The following values are supported: `type`, `name`, `label`, `text`,
+`rect`, `enabled`, `displayed`, `selected`, `attribute/<attribute_name>`.
 
 This setting only has an effect if the [`shouldUseCompactResponses`](#shouldusecompactresponses)
 setting is set to `false`.
 
-## elementsCacheOverflowPolicy
+## `elementsCacheOverflowPolicy`
 
 | Type | Default |
 | -- | -- |
@@ -195,7 +195,7 @@ Supported values are:
 - `throw`: fails the lookup with an `invalid argument` error that names the number of matches
   and this setting.
 
-## enforceCustomSnapshots
+## `enforceCustomSnapshots`
 
 | Type | Default |
 | -- | -- |
@@ -203,7 +203,7 @@ Supported values are:
 
 Whether to instruct WebDriverAgent to always use use a customized snapshotting mechanism using
 private XCTest APIs, as opposed to the
-[standard `snapshotWithError`](https://developer.apple.com/documentation/xcuiautomation/xcuielementsnapshotproviding/snapshot())
+[standard XCTest `snapshotWithError`](https://developer.apple.com/documentation/xcuiautomation/xcuielementsnapshotproviding/snapshot())
 approach.
 
 By default, WebDriverAgent only uses the custom approach for some particular cases where standard
@@ -212,28 +212,26 @@ example, [with custom keyboards](https://github.com/appium/WebDriverAgent/issues
 this value may help with handling such edge cases, though it may also result in snapshots being
 slower and less memory efficient.
 
-## excludeNonModalElements
+## `excludeNonModalElements`
 
 | Type | Default |
 | -- | -- |
 | `boolean` | `false` |
 
-Whether to omit elements located behind an accessibility modal in the same window
-from the page source and element searches. For example, if both a sheet and the
-underlying screen have a **Save** button, only the one on the sheet matches when
-this setting is enabled.
+Whether to omit elements located behind an accessibility modal in the same window from the page
+source and element searches. For example, if both a sheet and the underlying screen have a *Save*
+button, only the one on the sheet matches when this setting is enabled.
 
-Enabling this setting can improve performance when a modal covers a large view
-hierarchy. However, it may slow down searches on screens without a modal and
-introduce additional lookups when searching within cached elements.
+Enabling this setting can improve performance when a modal covers a large view hierarchy. However,
+it may slow down searches on screens without a modal and introduce additional lookups when
+searching within cached elements.
 
-The default preserves XCTest's behavior. Enabling this setting changes which
-elements can be found and may cause cached references to become stale.
-Some system views, such as color pickers and Safari view controllers, may also
-lose accessible controls. On iPad, this can affect share sheets and photo,
-document, or contact pickers.
+The default preserves XCTest's behavior. Enabling this setting changes which elements can be found
+and may cause cached references to become stale. Some system views, such as color pickers and
+Safari view controllers, may also lose accessible controls. On iPad, this can affect share sheets
+and photo, document, or contact pickers.
 
-## includeCustomActionsInPageSource
+## `includeCustomActionsInPageSource`
 
 | Type | Default |
 | -- | -- |
@@ -242,7 +240,7 @@ document, or contact pickers.
 Whether the [`customActions`](./element-attributes.md#customactions) attribute should be included
 in the page source XML tree.
 
-## includeHittableInPageSource
+## `includeHittableInPageSource`
 
 | Type | Default |
 | -- | -- |
@@ -251,7 +249,7 @@ in the page source XML tree.
 Whether the [`hittable`](./element-attributes.md#hittable) attribute should be included in the page
 source XML tree.
 
-## includeMinMaxValueInPageSource
+## `includeMinMaxValueInPageSource`
 
 | Type | Default |
 | -- | -- |
@@ -260,7 +258,7 @@ source XML tree.
 Whether the [`minValue`](./element-attributes.md#minvalue) and [`maxValue`](./element-attributes.md#maxvalue)
 attributes should be included in the page source XML tree.
 
-## includeNativeAccessibilityElementInPageSource
+## `includeNativeAccessibilityElementInPageSource`
 
 | Type | Default |
 | -- | -- |
@@ -269,7 +267,7 @@ attributes should be included in the page source XML tree.
 Whether the [`nativeAccessibilityElement`](./element-attributes.md#nativeaccessibilityelement)
 attribute should be included in the page source XML tree.
 
-## keyboardAutocorrection
+## `keyboardAutocorrection`
 
 | Type | Default |
 | -- | -- |
@@ -277,7 +275,7 @@ attribute should be included in the page source XML tree.
 
 Changes the system-wide "Auto-Correction" option (_Settings -> General -> Keyboard_).
 
-## keyboardPrediction
+## `keyboardPrediction`
 
 | Type | Default |
 | -- | -- |
@@ -285,7 +283,7 @@ Changes the system-wide "Auto-Correction" option (_Settings -> General -> Keyboa
 
 Changes the system-wide "Predictive Text" option (_Settings -> General -> Keyboard_).
 
-## keyboardWaitTimeout
+## `keyboardWaitTimeout`
 
 | Type | Default |
 | -- | -- |
@@ -300,7 +298,7 @@ the whole string once. The string is still typed once if no such key appears bef
 A boolean, a negative number, or a non-finite number is rejected. The wait applies when typing into
 an element and when sending keys.
 
-## limitXPathContextScope
+## `limitXPathContextScope`
 
 | Type | Default |
 | -- | -- |
@@ -316,49 +314,30 @@ Disabling this setting would cause the latter query to no longer fail, but it wi
 former query to ignore the parent scoped context. You can use the `.` notation to adjust the scope
 of the former query like so: `findElement(By.xpath, "//XCUIElementTypeAlert").findElement(By.xpath, ".//XCUIElementTypeButton")`
 
-## maxTypingFrequency
+## `maxTypingFrequency`
 
 | Type | Default |
 | -- | -- |
-| `int` | `60` |
+| `integer` | `60` |
 
 Maximum frequency of keystrokes per minute, used for for typing and clearing text fields. Setting a
 smaller value may help if your tests are failing due to typing errors.
 
-## mjpegFixOrientation
+## `mjpegFixOrientation`
 
 | Type | Default |
 | -- | -- |
 | `boolean` | `true` |
 
 Whether to automatically normalize the orientation of MJPEG frames so that they match the current
-device orientation. Affects only the MJPEG screenshots broadcaster and does not change regular
-screenshot responses. See the [MJPEG guide](../guides/mjpeg.md) for more details.
+device orientation. See the [MJPEG guide](../guides/mjpeg.md) for more details.
 
-When using `appium:mjpegScreenshotUrl`, explicitly setting `mjpegFixOrientation` to `true`
-also applies JPEG EXIF orientation before the driver converts cached frames to PNG screenshots.
-If the setting is omitted or explicitly `false`, conversion preserves its previous behavior.
+When using [`appium:mjpegScreenshotUrl`](./capabilities.md#webdriveragent), explicitly setting
+`mjpegFixOrientation` to `true` also applies JPEG EXIF orientation before the driver converts
+cached frames to PNG screenshots. If the setting is omitted or explicitly `false`, conversion
+preserves its previous behavior.
 
-## mjpegServerFramerate
-
-| Type | Default |
-| -- | -- |
-| `int` | `10` |
-
-The maximum number of screenshots per second taken by the MJPEG screenshots broadcaster. Must be in
-the range `1..60`. See the [MJPEG guide](../guides/mjpeg.md) for more details.
-
-## mjpegServerScreenshotQuality
-
-| Type | Default |
-| -- | -- |
-| `int` | `25` |
-
-The JPEG compression factor applied to the screenshots generated by the MJPEG screenshots
-broadcaster, as a percentage. Must be in range `1..100`. See the [MJPEG guide](../guides/mjpeg.md)
-for more details.
-
-## mjpegScalingFactor
+## `mjpegScalingFactor`
 
 | Type | Default |
 | -- | -- |
@@ -367,7 +346,26 @@ for more details.
 The scaling factor of screenshots generated by the MJPEG screenshots broadcaster, as a percentage.
 Must be in the range `1..100`. See the [MJPEG guide](../guides/mjpeg.md) for more details.
 
-## nativeWebTap
+## `mjpegServerFramerate`
+
+| Type | Default |
+| -- | -- |
+| `integer` | `10` |
+
+The maximum number of screenshots per second taken by the MJPEG screenshots broadcaster. Must be in
+the range `1..60`. See the [MJPEG guide](../guides/mjpeg.md) for more details.
+
+## `mjpegServerScreenshotQuality`
+
+| Type | Default |
+| -- | -- |
+| `integer` | `25` |
+
+The JPEG compression factor applied to the screenshots generated by the MJPEG screenshots
+broadcaster, as a percentage. Must be in range `1..100`. See the [MJPEG guide](../guides/mjpeg.md)
+for more details.
+
+## `nativeWebTap`
 
 | Type | Default |
 | -- | -- |
@@ -386,7 +384,7 @@ position, bypassing the native-tap/coordinate-calibration path entirely.
 
 This property can also be set using the [`appium:nativeWebTap`](./capabilities.md) capability.
 
-## nativeWebTapStrict
+## `nativeWebTapStrict`
 
 | Type | Default |
 | -- | -- |
@@ -406,7 +404,7 @@ which itself has no effect once a
 
 This property can also be set using the [`appium:nativeWebTapStrict`](./capabilities.md) capability.
 
-## pageSourceExcludedAttributes
+## `pageSourceExcludedAttributes`
 
 | Type | Default |
 | -- | -- |
@@ -416,12 +414,11 @@ One or more comma-separated [attribute names](./element-attributes.md) to be exc
 application source. Excluding certain expensive attributes (e.g. `visible`) may speed up page
 source retrieval.
 
-If used in combination with [`useJSONSource`](#usejsonsource), only `frame`, `nativeFrame`,
+If used in combination with [`useJSONSource`](#usejsonsource), only the `frame`, `nativeFrame`,
 `enabled`, `visible`, `accessible`, `nativeAccessibilityElement`, `focused`, `traits`,
-`placeholderValue`, `minValue`, `maxValue` and `customActions` (WebDriverAgent 16.17.6+)
-attributes can be excluded.
+`placeholderValue`, `minValue`, `maxValue` and `customActions` attributes can be excluded.
 
-## reduceMotion
+## `reduceMotion`
 
 | Type | Default |
 | -- | -- |
@@ -429,7 +426,7 @@ attributes can be excluded.
 
 Changes the system-wide "Reduce Motion" option (_Settings -> Accessibility -> Motion_).
 
-## respectSystemAlerts
+## `respectSystemAlerts`
 
 | Type | Default |
 | -- | -- |
@@ -439,12 +436,12 @@ Whether to automatically switch the active application to the system application
 (SpringBoard on iOS or PineBoard on tvOS) if a native alert element is detected. Decreases the
 performance of the active app detection.
 
-Currently the driver sets the app under test as active if XCTest identifies it as running in
+By defualt, the driver sets the app under test as active if XCTest identifies it as running in
 foreground. The presence of a native alert element does not change the value returned by XCTest,
 which results in the driver being blocked from interacting with the app. Changing this setting can
 avoid such issues.
 
-## screenshotOrientation
+## `screenshotOrientation`
 
 | Type | Default |
 | -- | -- |
@@ -458,11 +455,11 @@ model versions and whether this is a real or simulator device.
 The supported values are `auto`, `portrait`, `portraitUpsideDown`, `landscapeRight`, and 
 `landscapeLeft`.
 
-## screenshotQuality
+## `screenshotQuality`
 
 | Type | Default |
 | -- | -- |
-| `int` | `3` |
+| `integer` | `3` |
 
 The quality of display screenshots. This value affects the screenshoting speed and the actual
 quality of resulting screenshots.
@@ -476,40 +473,41 @@ The supported values are:
 
 This property can also be set using the [`appium:screenshotQuality`](./capabilities.md) capability.
 
-## shouldUseCompactResponses
+## `shouldUseCompactResponses`
 
 | Type | Default |
 | -- | -- |
 | `boolean` | `true` |
 
-Setting this to `false` will cause the `findElement` response to include the attributes specified
-by the [`elementResponseAttributes`](#elementresponseattributes) setting.
+Whether responses to element search requests should exclude extra information. Changing this to
+`false` will cause responses to include the attributes specified by the [`elementResponseAttributes`](#elementresponseattributes)
+setting.
 
-## skipDocumentsContainerCheck
+## `skipDocumentsContainerCheck`
 
 | Type | Default |
 | -- | -- |
 | `boolean` | `false` |
 
-Whether to treat `documents` container type during file management operations (pushing/pulling
+Whether to treat the `documents` container type during file management operations (pushing/pulling
 to/from real devices) the same as other container types. For certain applications, having this
 setting enabled helps to workaround documents upload issues if the `UIFileSharingEnabled` flag is
 not active in the application manifest.
 
-## snapshotMaxChildren
+## `snapshotMaxChildren`
 
 | Type | Default |
 | -- | -- |
-| `int` | `INT_MAX` (effectively unlimited) |
+| `integer` | `INT_MAX` (effectively unlimited) |
 
 The maximum retrieved number of children for each element of the application source tree. Lower
 values can help speed up source retrieval and prevent out of memory or timeout errors.
 
-## snapshotMaxDepth
+## `snapshotMaxDepth`
 
 | Type | Default |
 | -- | -- |
-| `int` | `50` |
+| `integer` | `50` |
 
 The maximum retrieved depth of the application source tree. Lower values can help speed up source
 retrieval and prevent out of memory or timeout errors. Must be in range `1..62` (higher values are not
@@ -518,17 +516,17 @@ supported by XCTest).
 Consider reducing this value in case of errors like _Timed out snapshotting com.apple.testmanagerd..._
 or _Cannot get 'xml' source of the current application_ in your Appium log.
 
-## useClearTextShortcut
+## `useClearTextShortcut`
 
 | Type | Default |
 | -- | -- |
 | `boolean` | `true` |
 
-Whether to use the IOHIDEvent operation for clearing text fields. Disabling this setting may be
-useful for simulators in headless mode, as the simulator keyboard may otherwise no longer appear
+Whether to clear text fields using `IOHIDEvent` operations. Disabling this setting may be useful
+for simulators in headless mode, as the simulator keyboard may otherwise no longer appear
 (see [this issue](https://github.com/appium/appium/issues/20727) for more details).
 
-## useFirstMatch
+## `useFirstMatch`
 
 | Type | Default |
 | -- | -- |
@@ -537,7 +535,7 @@ useful for simulators in headless mode, as the simulator keyboard may otherwise 
 Enabling this setting can speed up lookup of single element, though nested element lookups may be
 subject to a [known issue](https://github.com/appium/appium/issues/10101).
 
-## useJSONSource
+## `useJSONSource`
 
 | Type | Default |
 | -- | -- |
@@ -549,7 +547,7 @@ XML format.
 
 This property can also be set using the [`appium:useJSONSource`](./capabilities.md) capability.
 
-## verifyClearText
+## `verifyClearText`
 
 | Type | Default |
 | -- | -- |
@@ -563,7 +561,7 @@ snapshot on timeout. If text remains, the command fails with an `invalid element
 
 Leave this disabled for fields that always retain a prefix or a formatted value such as `$0.00`.
 
-## waitForIdleTimeout
+## `waitForIdleTimeout`
 
 | Type | Default |
 | -- | -- |
@@ -577,45 +575,56 @@ Setting this value to `0` disables idling checks completely (not recommended).
 
 This property can also be set using the [`appium:waitForIdleTimeout`](./capabilities.md) capability.
 
-## webInspectorSettings
+## `webInspectorSettings`
 
 | Type | Default |
 | -- | -- |
 | `object` | `{}` |
 
 Overrides Web Inspector page settings, CSS preferences, and the User-Agent for Safari and
-inspectable webviews. One policy applies to the session's tracked pages, newly attached targets,
-and subsequent debugger connections; switching webviews does not require setting it again.
+inspectable webviews. The configuration applies throughout the entire session to all tracked
+pages, newly attached targets, and subsequent debugger connections; switching webviews does not
+require setting it again.
 
-Updates are allowed in `NATIVE_APP`: before attachment they are validated and saved without
-connecting; otherwise they are forwarded to the existing debugger. Native UI settings are unaffected.
-`getSettings()` returns the saved policy, not each webview's effective values or application status.
+While this setting only affects webview contexts, it can be changed in native context, and will be
+applied the next time a webview context is detected.
 
-The optional groups and keys below are case-sensitive. Invalid input returns an `invalid argument`
-error. Each update replaces the **entire** object: omitted entries restore browser/system defaults,
-and `{}` clears the policy.
+The value of this setting is an object with the following keys (case-sensitive), all of which are optional. Note that updating the setting fully replaces its current value, as opposed to merging both values. Changing the setting to `{}` resets it to default.
 
-| Group | Key | Values and effect |
+| <div style="width:9em">Key</div> | Type | Description |
 | -- | -- | -- |
-| `pageSettings` | `AuthorAndUserStylesEnabled` | Boolean; enables/disables author and user CSS, leaving browser default styles when disabled. |
-| `pageSettings` | `ImagesEnabled` | Boolean; enables/disables image loading. |
-| `pageSettings` | `ScriptEnabled` | Boolean; enables/disables page JavaScript. Disabling it can affect JavaScript-based Appium commands. |
-| `pageSettings` | `WebSecurityEnabled` | Boolean; `false` relaxes web security checks, allowing cross-origin iframe automation. |
-| `pageSettings` | `MediaCaptureRequiresSecureConnection` | Boolean; requires/relaxes a secure connection for media capture, without granting capture permissions. |
-| `pageSettings` | `ICECandidateFilteringEnabled` | Boolean; enables/disables WebRTC ICE candidate filtering. Disabling it may expose additional network addresses. |
-| `userPreferences` | `PrefersReducedMotion` | `Reduce` or `NoPreference` for the `prefers-reduced-motion` media query. |
-| `userPreferences` | `PrefersContrast` | `More` or `NoPreference` for the `prefers-contrast` media query. |
-| `userPreferences` | `PrefersColorScheme` | `Light` or `Dark` for the `prefers-color-scheme` media query. |
-| `userAgent` | — | String overriding the page's User-Agent; does not emulate another browser engine. |
+| `pageSettings` | `object` | The page settings group (see below) |
+| `userPreferences` | `object` | The user preferences group (see below) |
+| `userAgent` | `string` | Overrides the page's User-Agent; does not emulate another browser engine. |
+
+The `pageSettings` object supports the following keys (case-sensitive):
+
+| <div style="width:19em">Key</div> | Type | Description |
+| -- | -- | -- |
+| `AuthorAndUserStylesEnabled` | `boolean` | Whether to enable author and user CSS, leaving browser default styles when disabled |
+| `ImagesEnabled` | `boolean` | Whether to enable loading of images |
+| `ScriptEnabled` | `boolean` | Whether to enable JavaScript. Disabling this can affect JavaScript-based Appium commands |
+| `WebSecurityEnabled` | `boolean` | Whether to enable web security. Disabling this relaxes web security checks, allowing cross-origin iframe automation |
+| `MediaCaptureRequiresSecureConnection` | `boolean` | Whether to require a secure connection for media capture, without granting capture permissions |
+| `ICECandidateFilteringEnabled` | `boolean` | Whether to enable WebRTC ICE candidate filtering. Disabling this may expose additional network addresses |
+
+The `userPreferences` object supports the following keys (case-sensitive):
+
+| <div style="width:11em">Key</div> | Type | Description |
+| -- | -- | -- |
+| `PrefersReducedMotion` | `string` | Preferred value for the `prefers-reduced-motion` media query. Supported values are `Reduce` and `NoPreference`. |
+| `PrefersContrast` | `string` | Preferred value for the `prefers-contrast` media query. Supported values are `More` and `NoPreference`. |
+| `PrefersColorScheme` | `string` | Preferred value for the `prefers-color-scheme` media query. Supported values are `Light` and `Dark`. |
 
 Reload or navigate after document/resource-dependent changes; CSS preferences update immediately.
 Updates do not reload pages automatically. Device support varies, and a saved policy does not
 guarantee that every target accepted it.
 
 See the remote debugger's [Web Inspector settings guide](https://github.com/appium/appium-ios/blob/main/packages/remote-debugger/docs/web-inspector-settings.md)
-for input rules, reset and reload semantics, User-Agent interactions, device support, and error recovery.
+for input rules, reset and reload semantics, User-Agent interactions, device support, and error
+recovery.
 
-## webScreenshotMode
+## `webScreenshotMode`
 
 | Type | Default |
 | -- | -- |

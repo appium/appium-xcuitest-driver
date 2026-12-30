@@ -405,7 +405,7 @@ appium:xcuitest.systemMonitor.ProcessInfo = {
 }
 ```
 
-| <div style="width:6em">Parameter</div> | Description |
+| <div style="width:8em">Parameter</div> | Description |
 | -- | -- |
 | `kind` | Discriminates the sample: `"system"` for a device-wide snapshot, `"processes"` for a per-process snapshot array |
 | `system` | Device-wide metrics, keyed by the system attribute names reported by the device (e.g. total CPU usage, memory size) |
