@@ -9,9 +9,9 @@
     "strict": true,
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    // The emitted code runs in the web view: keep newer syntax and Node APIs out
-    "target": "es2019",
-    "lib": ["es2019", "dom"],
+    // Runs in Mobile Safari (iOS 17+): keep newer syntax and Node APIs out
+    "target": "es2022",
+    "lib": ["es2022", "dom"],
     "types": []
   },
   "include": ["**/*.ts"]
