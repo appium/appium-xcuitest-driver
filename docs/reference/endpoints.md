@@ -241,6 +241,10 @@ The following keys are supported:
 |`pixelFormat?`|`string`|Pixel format to use. Passed to `ffmpeg` as the `-pix_fmt` flag. Unset by default.|
 |`hardwareAcceleration?`|`string`|Hardware acceleration preset to apply. Supported values are `videoToolbox`, `cuda`, `amf_dx11`, `qsv`, and `vaapi`. Sets values for the `-hwaccel` and `-hwaccel_output_format` flags of `ffmpeg`, and overrides the value of `videoType` and the scale parameter name of `videoScale`. Unset by default.|
 
+If `forceRestart` is `false` or unset (the default value), all the keys supported by the
+[stopRecordingScreen](#stoprecordingscreen) endpoint can also be used, in order to handle the
+upload of the result from the currently running screenrecord process.
+
 #### Response
 
 `string` - the Base64-encoded string of a previous screen recording, if one existed and
