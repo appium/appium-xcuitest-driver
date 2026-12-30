@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "@appium/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "../../build",
+    // Keep it out of the published build/lib
+    "tsBuildInfoFile": "../../build/page-scripts.tsbuildinfo",
+    "strict": true,
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // The emitted code runs in the web view: keep newer syntax and Node APIs out
+    "target": "es2019",
+    "lib": ["es2019", "dom"],
+    "types": []
+  },
+  "include": ["**/*.ts"]
+}

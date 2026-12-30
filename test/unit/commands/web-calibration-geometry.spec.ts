@@ -7,6 +7,12 @@ import sinon from 'sinon';
 
 import {viewportSignature} from '../../../lib/commands/web-native-bridge.js';
 import {XCUITestDriver} from '../../../lib/driver.js';
+import {
+  injectCalibrationOverlay,
+  readCalibrationTaps,
+  removeCalibrationOverlay,
+} from '../../../lib/page-scripts/calibration.js';
+import {toProgram} from '../../../lib/page-scripts/serialize.js';
 
 describe('web calibration native geometry', () => {
   for (const change of ['position', 'size', 'display', 'reset', 'unchanged', 'null timeout']) {
@@ -41,11 +47,11 @@ describe('web calibration native geometry', () => {
         });
         driver._remote = {
           execute: async (script: string) => {
-            if (script.includes('createElement')) {
+            if (script === toProgram(injectCalibrationOverlay)) {
               taps = [];
               return;
             }
-            if (script.includes('return window.__appiumCalibrationTaps')) {
+            if (script === toProgram(readCalibrationTaps)) {
               return taps;
             }
             return state;
@@ -108,11 +114,11 @@ describe('web calibration iframe selection', () => {
         driver._remote = {
           executeAtom: resolveFrame,
           execute: async (script: string) => {
-            if (script.includes('createElement')) {
+            if (script === toProgram(injectCalibrationOverlay)) {
               taps = [];
-            } else if (script.includes('return window.__appiumCalibrationTaps')) {
+            } else if (script === toProgram(readCalibrationTaps)) {
               return taps;
-            } else if (script.includes('delete window.__appiumCalibrationOverlay')) {
+            } else if (script === toProgram(removeCalibrationOverlay)) {
               // WebKit reports the removal of the calibration iframe. The
               // existing context listener clears all selected frames.
               driver.curWebFrames = outcome === 'different frame' ? ['other-frame'] : [];
@@ -302,11 +308,11 @@ describe('web calibration zoom', () => {
           driver._remote = {
             executeAtom: async () => true,
             execute: async (script: string) => {
-              if (script.includes('createElement')) {
+              if (script === toProgram(injectCalibrationOverlay)) {
                 runInNewContext(script, {window: page, document});
                 return;
               }
-              if (script.includes('return window.__appiumCalibrationTaps')) {
+              if (script === toProgram(readCalibrationTaps)) {
                 return page.__appiumCalibrationTaps;
               }
               return state;
@@ -387,15 +393,15 @@ describe('web calibration overlay', () => {
       driver._remote = {
         executeAtom: async () => true,
         execute: async (script: string) => {
-          if (script.includes('createElement')) {
+          if (script === toProgram(injectCalibrationOverlay)) {
             runInNewContext(script, {window: page, document});
             return;
           }
-          if (script.includes('delete window.__appiumCalibrationOverlay')) {
+          if (script === toProgram(removeCalibrationOverlay)) {
             runInNewContext(script, {window: page});
             return;
           }
-          if (script.includes('return window.__appiumCalibrationTaps')) {
+          if (script === toProgram(readCalibrationTaps)) {
             return page.__appiumCalibrationTaps;
           }
           return state;
@@ -473,11 +479,11 @@ describe('web calibration overlay', () => {
         driver._remote = {
           executeAtom: async () => true,
           execute: async (script: string) => {
-            if (script.includes('createElement')) {
+            if (script === toProgram(injectCalibrationOverlay)) {
               runInNewContext(script, {window: page, document});
               return;
             }
-            if (script.includes('return window.__appiumCalibrationTaps')) {
+            if (script === toProgram(readCalibrationTaps)) {
               return page.__appiumCalibrationTaps;
             }
             return state;
