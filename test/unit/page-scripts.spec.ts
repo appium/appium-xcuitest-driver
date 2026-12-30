@@ -126,14 +126,22 @@ describe('page scripts', function () {
   it('injectCalibrationOverlay leaves nothing behind if the iframe has no document', function () {
     const calls: string[] = [];
     const overlay = {contentDocument: null, style: {}, setAttribute() {}, remove: () => calls.push('remove')};
-    const window = {addEventListener: () => calls.push('addEventListener')};
+    // State left by a previous attempt whose cleanup never ran
+    const window = {
+      addEventListener: () => calls.push('addEventListener'),
+      removeEventListener: () => calls.push('removeEventListener'),
+      __appiumCalibrationOverlay: {remove: () => calls.push('removePrevious')},
+      __appiumCalibrationTaps: [{x: 1, y: 2}],
+      __appiumCalibrationFocusGuard: () => {},
+    };
     const document = {createElement: () => overlay, documentElement: {appendChild: () => calls.push('append')}};
     assert.throws(
       () => runInNewContext(toProgram(calibration.injectCalibrationOverlay), {window, document}),
       /Cannot access the document/,
     );
-    assert.deepStrictEqual(calls, ['append', 'remove']);
-    assert.deepStrictEqual(Object.keys(window), ['addEventListener']);
+    assert.deepStrictEqual(calls, ['removePrevious', 'removeEventListener', 'append', 'remove']);
+    assert.strictEqual(runInNewContext(toProgram(calibration.readCalibrationTaps), {window}).length, 0);
+    assert.deepStrictEqual(Object.keys(window), ['addEventListener', 'removeEventListener']);
   });
 
   it('readCalibrationTaps and removeCalibrationOverlay work without an overlay', function () {
