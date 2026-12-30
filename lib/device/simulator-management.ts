@@ -54,7 +54,10 @@ export async function createSim(this: DeviceDriver, opts: XCUITestDriverOpts = t
   if (!deviceName) {
     let deviceNames: string[] = [];
     try {
-      const devices = (await listSimulators({devicesSetPath})).filter((d) => d.platform === platform);
+      // A temporary simulator is deleted when the session that created it ends
+      const devices = (await listSimulators({devicesSetPath})).filter(
+        (d) => d.platform === platform && !TEMPORARY_SIM_NAME_PATTERN.test(d.name),
+      );
       deviceNames = (platformVersion ? filterByPlatformVersion(devices, platformVersion) : devices).map((d) => d.name);
     } catch {}
     throw new Error(

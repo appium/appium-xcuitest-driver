@@ -256,4 +256,21 @@ describe('createSim without deviceName', function () {
       });
     });
   }
+
+  it('does not list a temporary simulator', async function () {
+    simulators = [
+      sim('SIM-TEMPORARY', '18.2', 'appiumTest-0F4B8C7A-2D1E-4A6B-9C3D-5E7F8A9B0C1D-iPhone 16'),
+      sim('SIM-OWN', '18.2', 'appiumTest-iPhone 16'),
+      sim('SIM-18-4', '18.4', 'iPhone 16 Pro'),
+    ];
+    for (const platformVersion of ['18', undefined]) {
+      await assert.rejects(createSim.call(driver, {platformVersion, platformName: 'iOS'} as any), (err: Error) => {
+        assert.strictEqual(
+          err.message.split('Currently available device names: ')[1],
+          'appiumTest-iPhone 16, iPhone 16 Pro',
+        );
+        return true;
+      });
+    }
+  });
 });
