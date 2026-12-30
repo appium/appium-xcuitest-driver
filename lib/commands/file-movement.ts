@@ -321,6 +321,38 @@ async function isSymlink(itemPath: string): Promise<boolean> {
 }
 
 /**
+ * Check if the item is a folder or a link to one
+ */
+async function isFolder(itemPath: string): Promise<boolean> {
+  return await fs.stat(itemPath).then(
+    (stats) => stats.isDirectory(),
+    () => false,
+  );
+}
+
+/**
+ * Check if the item is a link to the given existing item
+ */
+async function isLinkTo(itemPath: string, target: string): Promise<boolean> {
+  if (!(await isSymlink(itemPath)) || !(await fs.exists(target))) {
+    return false;
+  }
+  return (await isFolder(itemPath)) && (await fs.realpath(itemPath)) === (await fs.realpath(target));
+}
+
+/**
+ * Check if both paths are the same item, without following a link in the last segment
+ */
+async function isSameItem(itemPath: string, otherPath: string): Promise<boolean> {
+  try {
+    const [item, other] = await Promise.all([fs.lstat(itemPath), fs.lstat(otherPath)]);
+    return item.dev === other.dev && item.ino === other.ino;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Create AFC client for file operations
  */
 async function createAfcClient(driver: XCUITestDriver, opts: CreateAfcClientOptions = {}): Promise<AfcClient> {
@@ -433,6 +465,8 @@ async function pushFileToRealDevice(this: XCUITestDriver, remotePath: string, ba
  */
 async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFile: boolean): Promise<string> {
   let pathOnServer: string;
+  // Path resolution drops the trailing slash, which limits the match to folders
+  let isFolderRequired = false;
   const device = this.device as Simulator;
   if (CONTAINER_PATH_PATTERN.test(remotePath)) {
     const {bundleId, pathInContainer: dstPath} = await parseContainerPath(
@@ -445,6 +479,7 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
     );
     pathOnServer = dstPath;
   } else {
+    isFolderRequired = remotePath.endsWith('/');
     const simRoot = device.getDir();
     pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
       // Library/Logs of a Simulator is a link to its log folder
@@ -455,7 +490,7 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
     }
     this.log.info(`Got the full item path: ${pathOnServer}`);
   }
-  if (!(await fs.exists(pathOnServer))) {
+  if (!(await (isFolderRequired ? isFolder(pathOnServer) : fs.exists(pathOnServer)))) {
     throw this.log.errorWithException(`The remote ${isFile ? 'file' : 'folder'} at '${pathOnServer}' does not exist`);
   }
   const buffer = isFile
@@ -518,6 +553,7 @@ async function pullFromRealDevice(this: XCUITestDriver, remotePath: string, isFi
  */
 async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Promise<void> {
   let pathOnServer: string;
+  let isFolderRequired = false;
   const device = this.device as Simulator;
   if (CONTAINER_PATH_PATTERN.test(remotePath)) {
     const {bundleId, pathInContainer: dstPath} = await parseContainerPath(
@@ -530,23 +566,33 @@ async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Pr
     pathOnServer = dstPath;
   } else {
     const simRoot = device.getDir();
-    const linkedRoots = [device.getLogDir()];
+    isFolderRequired = remotePath.endsWith('/');
+    const logDir = device.getLogDir();
     pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
       keepLink: true,
-      linkedRoots,
+      linkedRoots: [logDir],
     });
     const realSimRoot = await resolveRealPath(simRoot);
     if (pathOnServer === realSimRoot) {
       throw new errors.InvalidArgumentError(`Refusing to delete the Simulator root '${simRoot}'`);
     }
-    // Deleting this folder is expected to clear the logs rather than to remove the link
-    if (remotePath.endsWith('/') && pathOnServer === path.posix.join(realSimRoot, SIMULATOR_LOGS_PATH)) {
-      pathOnServer = await resolveWithinRoot(pathOnServer, realSimRoot, {linkedRoots});
+    // Not compared as strings, because the file system may ignore the letter case
+    const isLogsLink =
+      (await isSameItem(pathOnServer, path.posix.join(realSimRoot, SIMULATOR_LOGS_PATH))) &&
+      (await isLinkTo(pathOnServer, logDir));
+    if (isFolderRequired && isLogsLink) {
+      // Empty the log folder, so neither it nor the link to it gets lost
+      this.log.info(`Deleting the content of '${logDir}'`);
+      await Promise.all((await fs.readdir(logDir)).map((name) => fs.rimraf(path.join(logDir, name))));
+      return;
     }
     this.log.info(`Got the full path: ${pathOnServer}`);
   }
   // `exists` follows links, while a dangling link must still be deletable
-  if (!(await fs.exists(pathOnServer)) && !(await isSymlink(pathOnServer))) {
+  const isFound = isFolderRequired
+    ? await isFolder(pathOnServer)
+    : (await fs.exists(pathOnServer)) || (await isSymlink(pathOnServer));
+  if (!isFound) {
     throw new errors.InvalidArgumentError(`The remote path at '${pathOnServer}' does not exist`);
   }
   await fs.rimraf(pathOnServer);

@@ -182,6 +182,18 @@ describe('file-movement', function () {
       await assert.rejects(driver.pullFolder(tmpRoot), /does not exist/);
     });
 
+    it('should only treat a path ending with a slash as a folder', async function () {
+      const file = path.join(simRoot, 'data.db');
+      await fs.writeFile(file, 'data');
+      await fs.symlink(file, path.join(simRoot, 'data-link'));
+
+      for (const remotePath of ['data.db', 'data-link']) {
+        await assert.rejects(driver.pullFolder(remotePath), /does not exist/);
+        await assert.rejects(driver.mobileDeleteFolder(remotePath), errors.InvalidArgumentError);
+      }
+      assert.deepStrictEqual((await fs.readdir(simRoot)).sort(), ['data-link', 'data.db']);
+    });
+
     it('should not pull the whole simulator data root', async function () {
       for (const remotePath of ['', '.', 'x/..', '../data']) {
         await assert.rejects(driver.pullFolder(remotePath), errors.InvalidArgumentError);
@@ -320,6 +332,31 @@ describe('file-movement', function () {
         assert.strictEqual(fromBase64(await driver.pullFile(`${CONTAINER}/inner-link/a.txt`)), 'a');
       });
 
+      it('should be removed if the simulator log link points elsewhere', async function () {
+        const library = path.join(simRoot, 'Library');
+        await fs.mkdir(library);
+        await fs.writeFile(path.join(library, 'keep.txt'), 'keep');
+        await fs.symlink('..', path.join(library, 'Logs'));
+
+        await driver.mobileDeleteFolder('Library/Logs');
+
+        assert.deepStrictEqual(await fs.readdir(library), ['keep.txt']);
+      });
+
+      it('should find the simulator log link in any letter case', async function (t) {
+        await fs.mkdir(path.join(simRoot, 'Library'));
+        await fs.symlink(logRoot, path.join(simRoot, 'Library', 'Logs'));
+        await fs.writeFile(path.join(logRoot, 'system.log'), 'log');
+        if (!(await fs.exists(path.join(simRoot, 'library', 'logs')))) {
+          return t.skip('the file system is case-sensitive');
+        }
+
+        await driver.mobileDeleteFolder('library/logs');
+
+        assert.deepStrictEqual(await fs.readdir(logRoot), []);
+        assert.deepStrictEqual(await fs.readdir(path.join(simRoot, 'Library')), ['Logs']);
+      });
+
       it('should be followed to the simulator log folder', async function () {
         await fs.writeFile(path.join(logRoot, 'system.log'), 'log');
         await fs.mkdir(path.join(simRoot, 'Library'));
@@ -329,8 +366,10 @@ describe('file-movement', function () {
 
         await driver.mobileDeleteFolder('Library/Logs');
 
-        assert.strictEqual(await fs.exists(logRoot), false);
+        assert.deepStrictEqual(await fs.readdir(logRoot), []);
         assert.deepStrictEqual(await fs.readdir(path.join(simRoot, 'Library')), ['Logs']);
+        await fs.writeFile(path.join(logRoot, 'new.log'), 'new');
+        assert.strictEqual(fromBase64(await driver.pullFile('Library/Logs/new.log')), 'new');
       });
     });
   });
