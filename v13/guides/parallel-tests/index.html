@@ -3171,6 +3171,15 @@
 per-process (multiple server processes running on different ports managing single session) or a
 per-request basis (single server process managing multiple sessions, more preferable, uses less
 resources and ensures better control over running sessions).</p>
+<p>Within one driver process, session requests for the same UDID (case insensitive) wait in
+claim order. Each startup can finish before the next request replaces its session. A successful
+session can therefore be short-lived. Use a separate device for each concurrent test.</p>
+<p>Each request has 15 seconds in total to wait for earlier startups and device release. This limit
+does not apply to its own startup. A request that expires in the queue cannot later stop the owner. Once
+shutdown starts it runs to completion, even if the requester times out. A timeout fails the waiting
+request instead of letting it use a busy device. If cleanup hangs, investigate the driver logs
+and recover the device before restarting the affected server. Separate Appium processes must
+coordinate access themselves.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>If you are <em>not</em> going to run your tests in parallel, consider enabling the <code>--session-override</code>
@@ -3219,7 +3228,7 @@ running/expiring in the background.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="April 22, 2026 17:28:57 UTC"><span class="timeago" datetime="2026-04-22T17:28:57+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="April 22, 2026 17:28:57 UTC">2026-04-22</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 30, 2026 12:02:45 UTC"><span class="timeago" datetime="2026-12-30T12:02:45+00:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 30, 2026 12:02:45 UTC">2026-12-30</span>
   </span>
 
     
