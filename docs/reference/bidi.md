@@ -8,7 +8,7 @@ and additionally defines the events and commands listed below.
 
 ## Events
 
-### log.entryAdded
+### `log.entryAdded`
 
 > WebDriver BiDi documentation: [log.entryAdded](https://w3c.github.io/webdriver-bidi/#event-log-entryAdded)
 
@@ -50,7 +50,7 @@ Event emission of all of these log types is supported for both real devices and 
 * `crashlog`
     * Each event contains a particular device crash report entry
     * `context` is always set to `NATIVE_APP`
-    * Real devices must have iOS/tvOS 18 or later, and the `appium-ios-remotexpc` package must be installed. Refer to the [RemoteXPC Tunnels guide](../guides/remotexpc-tunnels-real-devices.md) for more details.
+    * Real devices must have iOS/tvOS 18 or later. Refer to the [RemoteXPC Tunnels guide](../guides/remotexpc-tunnels-real-devices.md) for more details.
 * `syslog`
     * Each event contains a single device system log line
     * `context` is always set to `NATIVE_APP`
@@ -59,10 +59,12 @@ Event emission of all of these log types is supported for both real devices and 
     * Each event contains a single Safari console log line
     * `context` is always set to the appropriate web context name
     * Events are only emitted if the [`appium:showSafariConsoleLog`](./capabilities.md) capability is set
+    * Events received while switching webviews may be attributed to the destination webview
 * `safariNetwork`
     * Each event contains a single Safari network log line
     * `context` is always set to the appropriate web context name
     * Events are only emitted if the [`appium:showSafariNetworkLog`](./capabilities.md) capability is set
+    * Events received while switching webviews may be attributed to the destination webview
 * `performance`
     * Each event contains a single Safari performance log line
     * `context` is always set to the appropriate web context name
@@ -72,68 +74,60 @@ Event emission of all of these log types is supported for both real devices and 
     * `context` is always set to `NATIVE_APP`
     * Events are only emitted if the [`get_server_logs`](./security-flags.md) insecure feature is enabled
 
-#### Usage
+### `appium:mediaStream.ended`
 
-Start the session with the `webSocketUrl` capability set to `true` and subscribe to the `log.entryAdded` event
-(or to the whole `log` module). The driver only emits the event while a client is subscribed to it.
-Subscriptions may be scoped to contexts. The `safariConsole`, `safariNetwork` and `performance` events are
-reported with the name of the webview context they come from, e.g. `WEBVIEW_5191.1`, and all the other
-types with `NATIVE_APP`. Omit the contexts to receive the events of all of them.
-The `safariConsole` and `safariNetwork` events received while switching between webviews may be attributed
-to the destination webview.
-The events arrive over the BiDi connection of the session, so there is no need
-for direct access to the host and port of the Appium server.
-
-=== "Java"
-
-    ```java
-    // Requires the java-client-selenium-bridge artifact, see
-    // https://github.com/appium/java-client/blob/master/docs/selenium-bridge.md
-    var driver = new IOSDriver(serverUrl, options.enableBiDi());
-    var selenium = SeleniumBridge.asRemoteWebDriver(driver);
-    try (var logInspector = new LogInspector(selenium)) {
-        logInspector.onLog(entry -> System.out.println(entry.getText()));
-        // ... run the test
-    } finally {
-        selenium.closeBiDi();
-    }
-    ```
-
-### appium:xcuitest.contextUpdated
-
-Indicates a change in the current Appium context.
-
-This event is emitted upon context change, either explicit or implicit. It is also emitted at the
-start of a new session.
-
-See the [GitHub feature ticket](https://github.com/appium/appium/issues/20741) for more details.
-
-#### Event Type (CDDL)
+Indicates that a stream started by [`mobile: startMediaStream`](./execute-methods.md#mobile-startmediastream)
+has ended, for any reason.
 
 ```cddl
-appium:xcuitest.contextUpdated = (
-  method: "appium:xcuitest.contextUpdated",
+appium:mediaStream.ended = (
+  context: text,
+  method: "appium:mediaStream.ended",
   params: {
-    name: text,
-    type: "NATIVE" / "WEB",
+    streamId: text,
+    reason: text,
   },
 )
 ```
 
-| Parameter | Description |
-| -- | -- |
-| `name` | The name of the new context |
-| `type` | The type of the currently active context. Supported values are `NATIVE` or `WEB`. |
+The `reason` property is set to `stopped` if the stream was stopped by [`mobile: stopMediaStream`](./execute-methods.md#mobile-stopmediastream),
+`ended` if the source ended the stream, or `error: <message>` otherwise. Appium closes the BiDi
+connection when the session is deleted, so the event is not delivered then.
 
-### appium:mediaStream.started
+### `appium:mediaStream.formatChanged`
+
+Indicates that the frame size of a stream started by [`mobile: startMediaStream`](./execute-methods.md#mobile-startmediastream)
+has changed. For a video stream this happens after the Simulator rotates, and the events with the
+units of the previous size are always delivered before it. A JPEG stream sends it with the first
+frame and whenever the size changes.
+
+#### Event Type (CDDL)
+
+```cddl
+appium:mediaStream.formatChanged = (
+  context: text,
+  method: "appium:mediaStream.formatChanged",
+  params: {
+    streamId: text,
+    ? width: js-uint,
+    ? height: js-uint,
+  },
+)
+```
+
+The `width` and `height` are omitted if the size is not known.
+
+### `appium:mediaStream.started`
 
 Indicates that a stream started by [`mobile: startMediaStream`](./execute-methods.md#mobile-startmediastream)
-is producing output. All the `appium:mediaStream.*` events are only emitted while a client is subscribed
-to the event or to the whole `appium:mediaStream` module. They are not emitted at all for a stream that
-fails to start.
+is producing output. All the `appium:mediaStream.*` events are only emitted while a client is
+subscribed to the event or to the whole `appium:mediaStream` module. They are not emitted at all
+for a stream that fails to start.
 
 A video stream sends this event when the encoder produces its first keyframe, just before the execute
 method returns. A JPEG stream sends it right after it starts.
+
+#### Event Type (CDDL)
 
 ```cddl
 appium:mediaStream.started = (
@@ -152,9 +146,11 @@ appium:mediaStream.started = (
 )
 ```
 
-### appium:mediaStream.units
+### `appium:mediaStream.units`
 
-Carries the media data of a stream.
+Carries the media data of a stream started by [`mobile: startMediaStream`](./execute-methods.md#mobile-startmediastream).
+
+#### Event Type (CDDL)
 
 ```cddl
 appium:mediaStream.units = (
@@ -183,60 +179,52 @@ appium:mediaStream.units = (
 | `data` | Base64-encoded data of the unit |
 | `dropped` | The number of units that were skipped for a slow client before this event. It is advisory. |
 
-Video units are Annex-B H.264/HEVC. The codec configuration (SPS/PPS/VPS) is part of every keyframe, so a client can start decoding at any keyframe. A keyframe always starts a
-new event. Audio units are ADTS AAC-LC frames (48 kHz, stereo on Simulators), and a JPEG unit is a complete frame.
+Video units are Annex-B H.264/HEVC. The codec configuration (SPS/PPS/VPS) is part of every
+keyframe, so a client can start decoding at any keyframe. A keyframe always starts a new event.
+Audio units are ADTS AAC-LC frames (48 kHz, stereo on Simulators), and a JPEG unit is a complete
+frame.
 
-Video units are held back until a keyframe arrives after the subscription started. If a client cannot keep up with the stream, Appium skips video
-units until the next keyframe and delivers audio units reliably.
+Video units are held back until a keyframe arrives after the subscription started. If a client
+cannot keep up with the stream, Appium skips video units until the next keyframe and delivers audio
+units reliably.
 
-### appium:mediaStream.formatChanged
+### `appium:xcuitest.contextUpdated`
 
-Indicates that the frame size of a stream has changed. For a video stream this happens after the Simulator
-rotates, and the events with the units of the previous size are always delivered before it. A JPEG stream
-sends it with the first frame and whenever the size changes. The `width` and `height` are omitted if the size
-is not known.
+Indicates a change in the current Appium context.
+
+This event is emitted upon context change, either explicit or implicit. It is also emitted at the
+start of a new session.
+
+See the [GitHub feature ticket](https://github.com/appium/appium/issues/20741) for more details.
+
+#### Event Type (CDDL)
 
 ```cddl
-appium:mediaStream.formatChanged = (
-  context: text,
-  method: "appium:mediaStream.formatChanged",
+appium:xcuitest.contextUpdated = (
+  method: "appium:xcuitest.contextUpdated",
   params: {
-    streamId: text,
-    ? width: js-uint,
-    ? height: js-uint,
+    name: text,
+    type: "NATIVE" / "WEB",
   },
 )
 ```
 
-### appium:mediaStream.ended
+| Parameter | Description |
+| -- | -- |
+| `name` | The name of the new context |
+| `type` | The type of the currently active context. Supported values are `NATIVE` or `WEB`. |
 
-Indicates that a stream has ended, for any reason.
-
-```cddl
-appium:mediaStream.ended = (
-  context: text,
-  method: "appium:mediaStream.ended",
-  params: {
-    streamId: text,
-    reason: text,
-  },
-)
-```
-
-The `reason` is `stopped` if the stream was stopped by [`mobile: stopMediaStream`](./execute-methods.md#mobile-stopmediastream),
-`ended` if the source ended the stream, or `error: <message>`. Appium closes the BiDi connection when the session is deleted, so the event is not delivered then.
-
-### appium:xcuitest.networkMonitor
+### `appium:xcuitest.networkMonitor`
 
 Indicates that a new network event is available for consumption.
 
-This event is continuously emitted as soon as the [`mobile: startNetworkMonitor`](./execute-methods.md#mobile-startnetworkmonitor) is invoked. Event emission stops as soon as the [`mobile: stopNetworkMonitor`](./execute-methods.md#mobile-stopnetworkmonitor)
-execute method is called, or when the stream ends on its own (for example if the device connection drops).
-No event announces the latter, so call `mobile: startNetworkMonitor` again to resume.
+This event is continuously emitted as soon as the [`mobile: startNetworkMonitor`](./execute-methods.md#mobile-startnetworkmonitor)
+execute method is invoked. Event emission stops as soon as the [`mobile: stopNetworkMonitor`](./execute-methods.md#mobile-stopnetworkmonitor)
+execute method is called, or when the stream ends on its own (for example if the device connection
+drops). No event announces the latter, so call `mobile: startNetworkMonitor` again to resume.
 
-Events are only supported for real devices running iOS/tvOS 18 or later, and the
-`appium-ios-remotexpc` package must be installed. Refer to the [RemoteXPC Tunnels guide](../guides/remotexpc-tunnels-real-devices.md)
-for more details.
+Events are only supported for real devices running iOS/tvOS 18 or later. Refer to the
+[RemoteXPC Tunnels guide](../guides/remotexpc-tunnels-real-devices.md) for more details.
 
 #### Event Type (CDDL)
 
@@ -363,20 +351,20 @@ appium:xcuitest.networkMonitor.ConnectionUpdateEntry = {
 | `connectionSerial` | Connection serial number |
 | `time` | Timestamp |
 
-You can use the value of `connectionSerial` to link back to a prior `type: 1` event with a matching
+The value of `connectionSerial` can be used to link back to a prior `type: 1` event with a matching
 `serialNumber` value.
 
-### appium:xcuitest.systemMonitor
+### `appium:xcuitest.systemMonitor`
 
-Indicates that a new labelled DVT sysmontap sample (system-wide or per-process) is available for
+Indicates that a new labelled DVT `sysmontap` sample (system-wide or per-process) is available for
 consumption.
 
-This event is continuously emitted as soon as [`mobile: startSystemMonitor`](./execute-methods.md#mobile-startsystemmonitor) is invoked. Event emission stops as soon as the [`mobile: stopSystemMonitor`](./execute-methods.md#mobile-stopsystemmonitor)
-execute method is called, or when the stream ends on its own (for example if the device connection drops).
-No event announces the latter, so call `mobile: startSystemMonitor` again to resume.
+This event is continuously emitted as soon as the [`mobile: startSystemMonitor`](./execute-methods.md#mobile-startsystemmonitor)
+execute method is invoked. Event emission stops as soon as the [`mobile: stopSystemMonitor`](./execute-methods.md#mobile-stopsystemmonitor)
+execute method is called, or when the stream ends on its own (for example if the device connection
+drops). No event announces the latter, so call `mobile: startSystemMonitor` again to resume.
 
-Events are only supported for real devices running iOS/tvOS 18 or later, and the
-`appium-ios-remotexpc` package must be installed. Refer to the
+Events are only supported for real devices running iOS/tvOS 18 or later. Refer to the
 [RemoteXPC Tunnels guide](../guides/remotexpc-tunnels-real-devices.md) for more details.
 
 #### Event Type (CDDL)
@@ -417,7 +405,7 @@ appium:xcuitest.systemMonitor.ProcessInfo = {
 }
 ```
 
-| Parameter | Description |
+| <div style="width:6em">Parameter</div> | Description |
 | -- | -- |
 | `kind` | Discriminates the sample: `"system"` for a device-wide snapshot, `"processes"` for a per-process snapshot array |
 | `system` | Device-wide metrics, keyed by the system attribute names reported by the device (e.g. total CPU usage, memory size) |
