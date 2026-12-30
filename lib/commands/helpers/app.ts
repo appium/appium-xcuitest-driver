@@ -254,27 +254,23 @@ export async function onPostConfigureApp(
       return false;
     }
 
-    const isCachedPathAFile = (await fs.stat(cachedPath)).isFile();
-    if (isCachedPathAFile) {
-      return (await fs.hash(cachedPath)) === (appInfo.integrity as any)?.file;
-    }
-    // If the cached path is a folder then it is expected to be previously extracted from
-    // an archive located under appPath whose hash is stored as `cachedAppInfo.packageHash`
-    if (
-      !isCachedPathAFile &&
-      opts.cachedAppInfo?.packageHash &&
+    // `packageHash` is the hash of the package the cached app comes from. If it differs then another build
+    // has been published under the same link, or the local archive has been replaced
+    const isSamePackage =
+      appInfo.packageHash &&
       opts.appPath &&
       (await fs.exists(opts.appPath)) &&
       (await fs.stat(opts.appPath)).isFile() &&
-      opts.cachedAppInfo.packageHash === (await fs.hash(opts.appPath))
-    ) {
-      const nestedItemsCountInCache = (appInfo.integrity as any)?.folder;
-      if (nestedItemsCountInCache !== undefined) {
-        return (await fs.glob('**/*', {cwd: cachedPath})).length >= nestedItemsCountInCache;
-      }
+      appInfo.packageHash === (await fs.hash(opts.appPath));
+    if (!isSamePackage) {
+      return false;
     }
 
-    return false;
+    const integrity = appInfo.integrity as {file?: string; folder?: number} | undefined;
+    if ((await fs.stat(cachedPath)).isFile()) {
+      return (await fs.hash(cachedPath)) === integrity?.file;
+    }
+    return integrity?.folder !== undefined && (await fs.glob('**/*', {cwd: cachedPath})).length >= integrity.folder;
   };
 
   if (await shouldUseCachedApp()) {
@@ -282,6 +278,10 @@ export async function onPostConfigureApp(
       return false;
     }
     this.log.info(`Using '${cachedPath}' which was cached from '${opts.appPath || 'unknown'}'`);
+    if (opts.isUrl && opts.appPath && opts.appPath !== cachedPath) {
+      // The same build has just been downloaded once more
+      await fs.rimraf(opts.appPath);
+    }
     return {appPath: cachedPath};
   }
 

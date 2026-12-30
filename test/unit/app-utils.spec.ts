@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import {describe, it} from 'node:test';
+import {afterEach, beforeEach, describe, it} from 'node:test';
 
+import type {CachedAppInfo} from '@appium/types';
 import {fs, tempDir, zip} from 'appium/support.js';
 import sinon from 'sinon';
 
-import {onDownloadApp, unzipStream, unzipFile} from '../../lib/commands/helpers/app.js';
+import {onDownloadApp, onPostConfigureApp, unzipStream, unzipFile} from '../../lib/commands/helpers/app.js';
 import {XCUITestDriver} from '../../lib/driver.js';
 import {FIXTURE_APP_PATH} from '../setup.js';
 
@@ -136,6 +137,115 @@ describe('app-utils', function () {
           if (resultPath) {
             await fs.rimraf(path.dirname(resultPath));
           }
+        }
+      });
+    }
+  });
+
+  describe('onPostConfigureApp', function () {
+    const APP_LINK = 'http://example.com/latest/Demo.ipa';
+    let sandbox: sinon.SinonSandbox;
+    let driver: XCUITestDriver;
+    let tmpDir: string;
+
+    beforeEach(async function () {
+      sandbox = sinon.createSandbox();
+      driver = new XCUITestDriver({} as any);
+      sandbox.stub(driver, 'isRealDevice').returns(true);
+      sandbox.stub(driver.appInfosCache, 'put').resolves();
+      sandbox.stub(driver.appInfosCache, 'extractAppPlatforms').resolves(['iPhoneOS']);
+      tmpDir = await tempDir.openDir();
+    });
+
+    afterEach(async function () {
+      sandbox.restore();
+      await fs.rimraf(tmpDir);
+    });
+
+    async function createFile(name: string, content: string): Promise<string> {
+      const result = path.join(tmpDir, name);
+      await fs.writeFile(result, content);
+      return result;
+    }
+
+    async function toCachedAppInfo(fullPath: string): Promise<CachedAppInfo> {
+      const packageHash = await fs.hash(fullPath);
+      return {fullPath, packageHash, integrity: {file: packageHash}};
+    }
+
+    it('should use a new .ipa build downloaded from the same link', async function () {
+      const cachedAppInfo = await toCachedAppInfo(await createFile('old.ipa', 'build 1'));
+      const appPath = await createFile('new.ipa', 'build 2');
+
+      assert.deepEqual(
+        await onPostConfigureApp.call(driver, {cachedAppInfo, isUrl: true, originalAppLink: APP_LINK, appPath}),
+        {appPath},
+      );
+    });
+
+    it('should reuse the cached .ipa and delete the download if the build is the same', async function () {
+      const cachedAppInfo = await toCachedAppInfo(await createFile('old.ipa', 'build 1'));
+      const appPath = await createFile('new.ipa', 'build 1');
+
+      assert.deepEqual(
+        await onPostConfigureApp.call(driver, {cachedAppInfo, isUrl: true, originalAppLink: APP_LINK, appPath}),
+        {appPath: cachedAppInfo.fullPath},
+      );
+      assert.equal(await fs.exists(appPath), false);
+    });
+
+    it('should not reuse a damaged cached .ipa', async function () {
+      const cachedAppInfo = await toCachedAppInfo(await createFile('old.ipa', 'build 1'));
+      await createFile('old.ipa', 'damaged');
+      const appPath = await createFile('new.ipa', 'build 1');
+
+      assert.deepEqual(
+        await onPostConfigureApp.call(driver, {cachedAppInfo, isUrl: true, originalAppLink: APP_LINK, appPath}),
+        {appPath},
+      );
+    });
+
+    for (const appName of ['Demo.ipa', 'Demo.app']) {
+      it(`should extract ${appName} from a local archive again only if the archive has changed`, async function () {
+        const zipPath = path.join(tmpDir, 'build.zip');
+        const srcDir = path.join(tmpDir, 'src');
+        const isFolder = appName.endsWith('.app');
+        const contentPath = isFolder ? path.join(appName, 'Info.plist') : appName;
+        await fs.mkdirp(path.dirname(path.join(srcDir, contentPath)));
+        const createZip = async (content: string) => {
+          await fs.rimraf(zipPath);
+          await fs.writeFile(path.join(srcDir, contentPath), content);
+          await zip.toArchive(zipPath, {cwd: srcDir});
+        };
+        const configure = async (cachedAppInfo?: CachedAppInfo) => {
+          const result = await onPostConfigureApp.call(driver, {
+            cachedAppInfo,
+            isUrl: false,
+            originalAppLink: zipPath,
+            appPath: zipPath,
+          });
+          assert.ok(result);
+          return result.appPath;
+        };
+
+        await createZip('build 1');
+        const extractedPath = await configure();
+        try {
+          const cachedAppInfo = {
+            fullPath: extractedPath,
+            packageHash: await fs.hash(zipPath),
+            integrity: isFolder ? {folder: 1} : {file: await fs.hash(extractedPath)},
+          };
+          assert.equal(await configure(cachedAppInfo), extractedPath);
+          assert.equal(await fs.exists(zipPath), true);
+
+          await createZip('build 2');
+          const updatedPath = await configure(cachedAppInfo);
+          const updatedContentPath = isFolder ? path.join(updatedPath, 'Info.plist') : updatedPath;
+          assert.equal(await fs.readFile(updatedContentPath, 'utf8'), 'build 2');
+          await fs.rimraf(path.dirname(updatedPath));
+        } finally {
+          await fs.rimraf(path.dirname(extractedPath));
         }
       });
     }
