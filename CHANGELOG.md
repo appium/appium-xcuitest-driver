@@ -1,3 +1,9 @@
+## [13.17.10](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.9...v13.17.10) (2026-12-31)
+
+### Bug Fixes
+
+* install the new build if the .ipa behind the same link has changed ([#3237](https://github.com/appium/appium-xcuitest-driver/issues/3237)) ([9318c09](https://github.com/appium/appium-xcuitest-driver/commit/9318c0934dffdcb39c7020ba49fbae15386b8b48))
+
 ## [13.17.9](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.8...v13.17.9) (2026-12-31)
 
 ### Bug Fixes
