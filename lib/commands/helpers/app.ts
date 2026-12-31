@@ -243,15 +243,15 @@ export async function onDownloadApp(this: AppDriver, opts: DownloadAppOptions): 
 /** Post-processes configured apps and reuses a valid cache entry when possible. */
 export async function onPostConfigureApp(
   this: AppDriver,
-  opts: PostProcessOptions,
+  // Older servers do not provide the hash of the current package
+  opts: PostProcessOptions & {packageHash?: string | null},
 ): Promise<PostProcessResult | false> {
   // Pick the previously cached entry if its integrity has been preserved
-  const appInfo = isPlainObject(opts.cachedAppInfo) ? (opts.cachedAppInfo as CachedAppInfo) : undefined;
-  const cachedPath = appInfo ? appInfo.fullPath : undefined;
-
-  const shouldUseCachedApp = async () => {
+  const getValidCachedPath = async (): Promise<string | undefined> => {
+    const appInfo = isPlainObject(opts.cachedAppInfo) ? (opts.cachedAppInfo as CachedAppInfo) : undefined;
+    const cachedPath = appInfo?.fullPath;
     if (!appInfo || !cachedPath || !(await fs.exists(cachedPath))) {
-      return false;
+      return;
     }
 
     // `packageHash` is the hash of the package the cached app comes from. If it differs then another build
@@ -261,22 +261,20 @@ export async function onPostConfigureApp(
       opts.appPath &&
       (await fs.exists(opts.appPath)) &&
       (await fs.stat(opts.appPath)).isFile() &&
-      appInfo.packageHash === (await fs.hash(opts.appPath));
+      appInfo.packageHash === (opts.packageHash ?? (await fs.hash(opts.appPath)));
     if (!isSamePackage) {
-      return false;
+      return;
     }
 
     const integrity = appInfo.integrity as {file?: string; folder?: number} | undefined;
-    if ((await fs.stat(cachedPath)).isFile()) {
-      return (await fs.hash(cachedPath)) === integrity?.file;
-    }
-    return integrity?.folder !== undefined && (await fs.glob('**/*', {cwd: cachedPath})).length >= integrity.folder;
+    const isUndamaged = (await fs.stat(cachedPath)).isFile()
+      ? (await fs.hash(cachedPath)) === integrity?.file
+      : integrity?.folder !== undefined && (await fs.glob('**/*', {cwd: cachedPath})).length >= integrity.folder;
+    return isUndamaged ? cachedPath : undefined;
   };
 
-  if (await shouldUseCachedApp()) {
-    if (!cachedPath) {
-      return false;
-    }
+  const cachedPath = await getValidCachedPath();
+  if (cachedPath) {
     const source = opts.isUrl ? opts.originalAppLink : opts.appPath;
     this.log.info(`Using '${cachedPath}' which was cached from '${source || 'unknown'}'`);
     if (opts.isUrl && opts.appPath && opts.appPath !== cachedPath) {

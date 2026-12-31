@@ -198,6 +198,18 @@ describe('app-utils', function () {
       sinon.assert.neverCalledWith(info, sinon.match(appPath));
     });
 
+    it('should not read the package if its hash is already known', async function () {
+      const cachedAppInfo = await toCachedAppInfo(await createFile('old.ipa', 'build 1'));
+      const appPath = await createFile('new.ipa', 'build 1');
+      const hash = sandbox.spy(fs, 'hash');
+      const options = {cachedAppInfo, isUrl: true, originalAppLink: APP_LINK, appPath};
+
+      assert.deepEqual(await onPostConfigureApp.call(driver, {...options, packageHash: cachedAppInfo.packageHash}), {
+        appPath: cachedAppInfo.fullPath,
+      });
+      sinon.assert.calledOnceWithExactly(hash, cachedAppInfo.fullPath!);
+    });
+
     it('should not reuse a damaged cached .ipa', async function () {
       const cachedAppInfo = await toCachedAppInfo(await createFile('old.ipa', 'build 1'));
       await createFile('old.ipa', 'damaged');
