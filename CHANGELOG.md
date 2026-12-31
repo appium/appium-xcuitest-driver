@@ -1,3 +1,9 @@
+## [13.17.9](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.8...v13.17.9) (2026-12-31)
+
+### Bug Fixes
+
+* retry missed Safari calibration taps higher above the landscape keyboard ([#3247](https://github.com/appium/appium-xcuitest-driver/issues/3247)) ([317e55a](https://github.com/appium/appium-xcuitest-driver/commit/317e55a3118cf73b6d310c3903fbc738f9adf2ed))
+
 ## [13.17.8](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.7...v13.17.8) (2026-12-31)
 
 ### Bug Fixes
