@@ -416,13 +416,25 @@ describe('web calibration overlay', () => {
       sandbox.restore();
     }
   });
-  for (const [title, keyboard, expectedY, landscape, appId] of [
+  for (const [title, keyboard, expectedY, retry, appId] of [
     ['centers the taps above a docked keyboard', {x: 0, y: 450, width: 400, height: 200}, 250],
     ['keeps the taps at the center when no keyboard is shown', null, 350],
     [
       'keeps the taps at the center when the keyboard is below the webview',
       {x: 0, y: 700, width: 400, height: 100},
       350,
+    ],
+    [
+      'retries the same points after a missed tap above a docked keyboard in portrait Safari',
+      {x: 0, y: 450, width: 400, height: 200},
+      250,
+      {misses: [2], taps: [243, 257, 243, 257]},
+    ],
+    [
+      'returns to the original anchor after the highest pair misses in landscape Safari',
+      {x: 0, y: 213, width: 667, height: 162},
+      106.5,
+      {misses: [1, 2, 3], taps: [99.5, 71.5, 53.25, 99.5, 113.5]},
     ],
     [
       'moves the next pair up if only the upper tap reaches landscape Safari',
@@ -442,7 +454,7 @@ describe('web calibration overlay', () => {
           title,
           {x: 0, y: 213, width: 667, height: 162},
           106.5,
-          {bottom: 105, taps: [99.5, 113.5, nextY, nextY + 14]},
+          {misses: [2], taps: [99.5, 113.5, nextY, nextY + 14]},
           id,
         ] as const,
     ),
@@ -456,7 +468,10 @@ describe('web calibration overlay', () => {
     it(title, async () => {
       const driver = new XCUITestDriver({} as any);
       driver.curContext = appId ? `${appId}.1` : 'WEBVIEW_keyboard';
-      const rect = landscape ? {x: 0, y: 0, width: 667, height: 375} : {x: 0, y: 50, width: 400, height: 600};
+      const rect =
+        keyboard && keyboard.width > 400
+          ? {x: 0, y: 0, width: 667, height: 375}
+          : {x: 0, y: 50, width: 400, height: 600};
       const state = {
         innerWidth: rect.width,
         innerHeight: rect.height,
@@ -464,7 +479,7 @@ describe('web calibration overlay', () => {
         outerHeight: rect.height,
         isScrolledToTop: true,
         visualViewportWidth: rect.width,
-        visualViewportHeight: landscape?.bottom ?? rect.height,
+        visualViewportHeight: retry && 'bottom' in retry ? retry.bottom : rect.height,
         visualViewportOffsetLeft: 0,
         visualViewportOffsetTop: 0,
         visualViewportScale: 1,
@@ -504,7 +519,7 @@ describe('web calibration overlay', () => {
           );
         sandbox.stub(driver, 'mobileTap').callsFake(async (x: number, y: number) => {
           taps.push(y);
-          if (landscape && y >= landscape.bottom && (!appId || taps.length === 2)) {
+          if (retry && ('misses' in retry ? retry.misses.some((n) => n === taps.length) : y >= retry.bottom)) {
             return;
           }
           onClick({clientX: x - rect.x, clientY: y - rect.y});
@@ -531,7 +546,7 @@ describe('web calibration overlay', () => {
         const translated = driver.translateWebCoords(100, 30);
         const [result] = await Promise.all([translated, clock.runAllAsync()]);
         assert.deepEqual(result, {x: 100 + rect.x, y: 30 + rect.y});
-        assert.deepEqual(taps, landscape?.taps ?? [expectedY - 7, expectedY + 7]);
+        assert.deepEqual(taps, retry?.taps ?? [expectedY - 7, expectedY + 7]);
       } finally {
         sandbox.restore();
       }
