@@ -60,6 +60,12 @@ describe('desired capabilities', function () {
   });
 
   describe('constraints', function () {
+    it('accepts only booleans for useNativePointerTypes', function () {
+      assert.ok(validate({useNativePointerTypes: true}));
+      assert.ok(validate({useNativePointerTypes: false}));
+      assertInvalid({useNativePointerTypes: 'mouse'}, /useNativePointerTypes/);
+    });
+
     for (const platformName of ['iOS', 'ios', 'tvOS', 'TVOS', 'watchOS', 'watchos']) {
       it(`should accept the supported platformName ${platformName}`, function () {
         assert.strictEqual(validate({platformName}), true);

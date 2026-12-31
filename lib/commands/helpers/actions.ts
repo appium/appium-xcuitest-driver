@@ -11,28 +11,28 @@ export interface ActionsDriver {
 }
 
 /**
- * Proxies a W3C action sequence to WDA's native `/actions` endpoint, which drives real touch
- * input against whatever's on screen - including the rendered content of a web view, as long as
- * no action in the sequence originates from a web element (WDA has no notion of those).
+ * Sends native actions to WDA. Some clients send mouse actions for finger gestures, so
+ * the default maps all pointers to touch. The native context can opt into WDA's pointer
+ * semantics. AtomsBackend keeps touch mapping after resolving web element origins.
  *
- * Converts pointer sources to touch. A zero-duration pause keeps later actions aligned with
- * other input sources. Only remove it for older agents that lack shared tick support.
- *
- * Shared by the native-context path and {@linkcode AtomsBackend}'s `performActions` -
- * atoms have no actions implementation of their own, but WDA can still drive on-screen web
- * content this way. `AtomsBackend` resolves web element origins into native coordinates before
- * calling this, so by the time actions reach here from that path they are already element-free.
+ * @param driver - Driver connected to WDA
+ * @param actions - Actions with native coordinates or native element origins
+ * @param useNativePointerTypes - Let WDA handle pointer parameters, including its default type
  *
  * @throws {errors.InvalidArgumentError} If actions still contain web elements
  */
-export async function performActionsViaWDA(driver: ActionsDriver, actions: ActionSequence[]): Promise<void> {
+export async function performActionsViaWDA(
+  driver: ActionsDriver,
+  actions: ActionSequence[],
+  useNativePointerTypes = false,
+): Promise<void> {
   assertNoWebElements(actions);
   const supportsTicks = driver.cachedWdaStatus?.supportsW3CActionTicks === true;
   const preprocessedActions = actions.map((source) => {
     const items = source.actions ?? [];
     return {
       ...source,
-      ...(source.type === 'pointer' ? {parameters: {pointerType: 'touch'}} : {}),
+      ...(source.type === 'pointer' && !useNativePointerTypes ? {parameters: {pointerType: 'touch'}} : {}),
       actions: supportsTicks ? items : items.filter((item) => !(item.type === 'pause' && item.duration === 0)),
     };
   });

@@ -101,7 +101,7 @@ export async function performActions(this: XCUITestDriver, actions: ActionSequen
     await this._webExecutionBackend.performActions(actions);
     return;
   }
-  await performActionsViaWDA(this, actions);
+  await performActionsViaWDA(this, actions, this.opts.useNativePointerTypes === true);
 }
 
 /**

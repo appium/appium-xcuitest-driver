@@ -13,7 +13,7 @@ Give each source a unique string `id`. Use one pointer source per finger.
 
 | Source | Actions | Native behavior |
 | --- | --- | --- |
-| `pointer` | `pointerMove`, `pointerDown`, `pointerUp`, `pause` | Position a finger, press, drag and lift. See [cancellation](#release-and-cancellation) for `pointerCancel`. |
+| `pointer` | `pointerMove`, `pointerDown`, `pointerUp`, `pause` | Position a finger, mouse or pen, press, drag and release. See [cancellation](#release-and-cancellation) for `pointerCancel`. |
 | `key` | `keyDown`, `keyUp`, `pause` | Type text or hold modifiers where XCTest supports key events. |
 | `none` | `pause` | Set the duration of a tick without adding a contact. |
 | `wheel` | `scroll` | Unsupported by native WebDriverAgent (WDA). Use a touch drag or [mobile: scroll](../reference/execute-methods.md#mobile-scroll). |
@@ -71,17 +71,55 @@ when XCTest needs separate records for repeated taps.
 
 ## Pointer input through Appium
 
-Some clients default to `mouse`. The XCUITest driver converts all native
-pointer sources to touch before forwarding the request to WDA.
+By default the driver sends every native pointer as a finger. This keeps
+existing gestures working when clients send `mouse` for touch input.
 
-| Requested `parameters.pointerType` | Through XCUITest driver | Directly to WDA |
+To select a mouse or Apple Pencil in `NATIVE_APP`, set the session capability
+`appium:useNativePointerTypes` to `true` and use a compatible WDA. The driver
+then forwards each source's `parameters` unchanged. Specify `touch` for
+finger gestures in the same session.
+
+| Requested `parameters.pointerType` | Default session | `useNativePointerTypes: true` with compatible WDA |
 | --- | --- | --- |
-| Omitted | Touch | Rejected |
+| Omitted | Touch | Mouse (WDA default) |
 | `touch` | Touch | Touch |
-| `mouse` | Touch | Rejected |
-| `pen` | Touch | Rejected |
+| `mouse` | Touch | Mouse |
+| `pen` | Touch | Apple Pencil |
 
-Use `button: 0` for a finger. Supplying `pen` does not simulate an Apple Pencil.
+For example, this request draws a short stroke on iPad. To drag with a mouse,
+change `pointerType` to `mouse` and omit the pen angles.
+
+```json
+{
+  "actions": [{
+    "type": "pointer",
+    "id": "stylus",
+    "parameters": {"pointerType": "pen"},
+    "actions": [
+      {"type": "pointerMove", "origin": "viewport", "x": 100, "y": 200, "duration": 0},
+      {"type": "pointerDown", "button": 0, "altitudeAngle": 0.7, "azimuthAngle": 1.1},
+      {"type": "pointerMove", "origin": "pointer", "x": 120, "y": 0, "duration": 300},
+      {"type": "pointerUp", "button": 0}
+    ]
+  }]
+}
+```
+
+- [Mouse input](https://github.com/appium/appium-ios/pull/402) requires WDA
+  with mouse support and a device with pointer interaction. Move while
+  released to hover. Press one button at a time (0 primary, 1 middle, 2 secondary).
+  The button can stay down longer than the requested drag duration. On the
+  tested iPad mini and Simulator a 300 ms drag took about 600 ms from press
+  to release, including about 300 ms before the first movement.
+- [Pen input](https://github.com/appium/appium-ios/pull/403) requires WDA
+  with pen support and compatible Recap and stylus APIs on the iPad's main
+  display (iPadOS 17+). Use one active pen with button 0. A move before
+  contact positions the tip. Pen hover is unsupported. WDA accepts tilt,
+  polar angles and twist. UIKit can report zero force even with pressure set.
+- Older agents can reject these requests. The tick support flag does not
+  indicate mouse or pen support. The driver propagates WDA errors without
+  retrying the gesture as touch. Web contexts keep their existing behavior.
+
 Use whole, nonnegative milliseconds for pauses and moves. Supply `pressure`
 as a number from 0 to 1 or omit it. WDA accepts `null` pressure as omitted.
 The device and target app determine whether pressure affects the gesture.
@@ -95,7 +133,7 @@ both `x` and `y` in points. WDA rejects a move with only one coordinate.
 | --- | --- |
 | `viewport` or omitted | Absolute position from the top-left corner. Both coordinates are required. |
 | Native element reference | Offsets from the element's center. Use `0, 0` for the center. Omitting both asks WDA for the element's hit point. |
-| `pointer` | Offsets from this finger's previous position in the request. Both can be negative. Omitting both keeps the previous position. |
+| `pointer` | Offsets from this pointer's previous position in the request. Both can be negative. Omitting both keeps the previous position. |
 
 For example, to drag 120 points to the right over 400 ms, replace the finger's
 pause in tick 3 with the following move. It inherits the clock's duration.
@@ -107,7 +145,7 @@ pause in tick 3 with the following move. It inherits the clock's duration.
 ## Release and cancellation
 
 Keep each gesture in one request. Pair each `pointerDown` with a `pointerUp`
-and each `keyDown` with a `keyUp`. A finger cannot stay down across native
+and each `keyDown` with a `keyUp`. A pointer cannot stay down across native
 requests. `DELETE /session/{sessionId}/actions` (Release Actions) is a no-op
 in native context.
 

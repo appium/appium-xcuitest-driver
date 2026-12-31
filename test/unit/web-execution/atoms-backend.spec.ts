@@ -492,7 +492,8 @@ describe('AtomsBackend', function () {
     assert.strictEqual(remoteStub.captureScreenshot.calledOnceWithExactly({fullPage: true}), true);
   });
 
-  it('performActions has no atoms implementation, but still proxies non-web-element sequences to WDA', async function () {
+  it('keeps mapping web pointers to touch when native pointer types are enabled', async function () {
+    driver.opts.useNativePointerTypes = true;
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     const actions = [{type: 'pointer', id: 'finger1', parameters: {pointerType: 'mouse'}, actions: []}] as any;
 
@@ -500,6 +501,9 @@ describe('AtomsBackend', function () {
 
     assert.strictEqual(proxyStub.calledOnce, true);
     assert.strictEqual(proxyStub.firstCall.args[0], '/actions');
+    assert.deepStrictEqual(proxyStub.firstCall.args[2], {
+      actions: [{type: 'pointer', id: 'finger1', parameters: {pointerType: 'touch'}, actions: []}],
+    });
   });
 
   it('performActions resolves a web-element origin to native coordinates before proxying to WDA', async function () {
