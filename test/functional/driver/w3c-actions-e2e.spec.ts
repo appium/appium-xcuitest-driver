@@ -142,7 +142,8 @@ describe(
       it('delivers primary, middle and secondary mouse clicks and a drag', async () => {
         const clicks = [0, 1, 2].flatMap((button) => [{...down, button}, {...up, button}, gap]);
         await driver.performActions([{...mouse, actions: [move, ...clicks, down, drag, up]}]);
-        const {events} = await read();
+        const {events, lastDurationMs} = await read();
+        assert.ok(Math.abs(lastDurationMs - drag.duration) <= 65, String(lastDurationMs));
         const contacts = events.filter(({action}) => action !== 'ACTION_MOVE');
         assert.deepEqual(
           contacts.map(({buttonState}) => buttonState),
@@ -154,10 +155,11 @@ describe(
       });
 
       it('hovers without touching the screen', async () => {
-        // Allow iPadOS to switch back to mouse input after tapping the reset button.
-        await driver.performActions([
-          {...mouse, actions: [{type: 'pause', duration: 1500}, move, {...drag, duration: 1500}]},
-        ]);
+        // iPadOS can suppress the first hover after the reset button is tapped.
+        // Traverse the pad in both directions without pressing a button.
+        const across = {...drag, duration: 750};
+        const back = {...across, x: -across.x};
+        await driver.performActions([{...mouse, actions: [{type: 'pause', duration: 1500}, move, across, back]}]);
         const report = await read();
         assert.ok(report.mouseHovers > 0);
         assert.equal(report.eventCount, 0);

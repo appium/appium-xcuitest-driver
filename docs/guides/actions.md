@@ -108,9 +108,10 @@ change `pointerType` to `mouse` and omit the pen angles.
 - [Mouse input](https://github.com/appium/appium-ios/pull/402) requires WDA
   with mouse support and a device with pointer interaction. Move while
   released to hover. Press one button at a time (0 primary, 1 middle, 2 secondary).
-  The button can stay down longer than the requested drag duration. On the
-  tested iPad mini and Simulator a 300 ms drag took about 600 ms from press
-  to release, including about 300 ms before the first movement.
+  WDA leaves at least 1 ms between a press or prior drag and the next drag
+  to avoid an extra delay in XCTest. Mouse moves take at least 2 ms.
+  On iPadOS a hover immediately after touch may produce no hover events,
+  even when XCTest reports success.
 - [Pen input](https://github.com/appium/appium-ios/pull/403) requires WDA
   with pen support and compatible Recap and stylus APIs on the iPad's main
   display (iPadOS 17+). Use one active pen with button 0. A move before
