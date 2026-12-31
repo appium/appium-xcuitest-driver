@@ -24,6 +24,9 @@ declare module '../driver.js' {
     clickWebCoords(...args: Parameters<typeof clickWebCoords>): ReturnType<typeof clickWebCoords>;
     nativeWebTap(...args: Parameters<typeof nativeWebTap>): ReturnType<typeof nativeWebTap>;
     translateWebCoords(...args: Parameters<typeof translateWebCoords>): ReturnType<typeof translateWebCoords>;
+    translateMeasuredWebCoords(
+      ...args: Parameters<typeof translateMeasuredWebCoords>
+    ): ReturnType<typeof translateMeasuredWebCoords>;
     mobileCalibrateWebToRealCoordinatesTranslation(
       ...args: Parameters<typeof mobileCalibrateWebToRealCoordinatesTranslation>
     ): ReturnType<typeof mobileCalibrateWebToRealCoordinatesTranslation>;
@@ -35,8 +38,8 @@ declare module '../driver.js' {
 const CALIBRATION_TAP_DELTA_PX = 7;
 const CALIBRATION_RETRIES = 6;
 const CALIBRATION_RETRY_INTERVAL_MS = 500;
-// How many times nativeWebTap re-measures an element if the viewport shifts under it.
-const NATIVE_TAP_MAX_MEASURE_ATTEMPTS = 3;
+// How many times an element is re-measured if the viewport shifts under it.
+const MAX_MEASURE_ATTEMPTS = 3;
 
 // A native tap resolves once WDA has dispatched the touch, which can race
 // the webview's own JS click handler recording it; poll briefly rather than
@@ -158,26 +161,8 @@ export async function nativeWebTap(this: XCUITestDriver, el: Element | string): 
   }
   this.log.warn('Unable to do simple native web tap. Attempting to convert coordinates');
 
-  // Calibrate first, as calibration can change the viewport; re-measure if it moves again.
-  for (let attempt = 1; attempt <= NATIVE_TAP_MAX_MEASURE_ATTEMPTS; attempt++) {
-    const {signature, data} = await getOrCreateWebviewCalibration.call(this);
-    const center = await measureElementCenter.call(this, atomsElement);
-    const currentSignature = await withoutImplicitWait(this, () => computeViewportSignature.call(this));
-    if (currentSignature === signature) {
-      const {x, y} = await applyCalibration.call(this, data, center.x, center.y);
-      await this.mobileTap(x, y);
-      return;
-    }
-    this.log.debug(
-      `The viewport changed while measuring the element (attempt ${attempt}/${NATIVE_TAP_MAX_MEASURE_ATTEMPTS}): ` +
-        `'${signature}' -> '${currentSignature}'`,
-    );
-  }
-  throw new Error(
-    `Cannot tap the web element: the page viewport kept changing while measuring it ` +
-      `(${NATIVE_TAP_MAX_MEASURE_ATTEMPTS} attempts). Wait for the page to settle ` +
-      `(e.g. keyboard or toolbar animations) or hide the keyboard, then retry.`,
-  );
+  const {x, y} = await this.translateMeasuredWebCoords(() => measureElementCenter.call(this, atomsElement));
+  await this.mobileTap(x, y);
 }
 
 /**
@@ -201,6 +186,37 @@ export async function translateWebCoords(this: XCUITestDriver, x: number, y: num
 
   const {data} = await getOrCreateWebviewCalibration.call(this);
   return await applyCalibration.call(this, data, x, y);
+}
+
+/**
+ * Translates web coordinates to native screen coordinates, measuring them for the current viewport.
+ *
+ * @param measure - Returns the web coordinates; called again if the viewport changes meanwhile
+ * @returns Translated position in native coordinates
+ * @throws {Error} If the viewport keeps changing, or for the reasons of {@linkcode translateWebCoords}
+ */
+export async function translateMeasuredWebCoords(
+  this: XCUITestDriver,
+  measure: () => Promise<Position>,
+): Promise<Position> {
+  // Calibrate first, as calibration can change the viewport; re-measure if it moves again.
+  for (let attempt = 1; attempt <= MAX_MEASURE_ATTEMPTS; attempt++) {
+    const {signature, data} = await getOrCreateWebviewCalibration.call(this);
+    const {x, y} = await measure();
+    const currentSignature = await withoutImplicitWait(this, () => computeViewportSignature.call(this));
+    if (currentSignature === signature) {
+      return await applyCalibration.call(this, data, x, y);
+    }
+    this.log.debug(
+      `The viewport changed while measuring the element (attempt ${attempt}/${MAX_MEASURE_ATTEMPTS}): ` +
+        `'${signature}' -> '${currentSignature}'`,
+    );
+  }
+  throw new Error(
+    `Cannot locate the web element on the screen: the page viewport kept changing while measuring it ` +
+      `(${MAX_MEASURE_ATTEMPTS} attempts). Wait for the page to settle ` +
+      `(e.g. keyboard or toolbar animations) or hide the keyboard, then retry.`,
+  );
 }
 
 /**
@@ -358,9 +374,11 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
 
 /**
  * Returns the native Y to calibrate around: the webview's center, or the center of the part
- * above a docked keyboard that overlaps it (the keyboard and its toolbars would swallow the taps otherwise).
+ * above a keyboard that covers the middle of its lower half (the keyboard and its toolbars would swallow the taps otherwise).
+ * On iOS 27, the frame of a docked keyboard can end above the bottom of the screen.
  */
 async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<number> {
+  const centerX = rect.x + rect.width / 2;
   const centerY = rect.y + rect.height / 2;
   try {
     const keyboards = await withoutImplicitWait(this, () =>
@@ -370,8 +388,12 @@ async function getCalibrationAnchorY(this: XCUITestDriver, rect: Rect): Promise<
       return centerY;
     }
     const kb = (await this.proxyCommand(`/element/${util.unwrapElement(keyboards[0])}/rect`, 'GET')) as Rect;
-    const bottom = rect.y + rect.height;
-    const coversWebview = kb.y > rect.y && kb.y < bottom && kb.y + kb.height >= bottom - 1;
+    const coversWebview =
+      kb.x < centerX &&
+      kb.x + kb.width > centerX &&
+      kb.y > rect.y &&
+      kb.y < rect.y + rect.height &&
+      kb.y + kb.height / 2 > centerY;
     return coversWebview ? rect.y + (kb.y - rect.y) / 2 : centerY;
   } catch (err) {
     this.log.debug(`Could not look up the keyboard, calibrating at the center: ${toErrorMessage(err)}`);

@@ -44,12 +44,18 @@ export function restoreElementAriaLabel(el: Element | null, hadAttribute: boolea
  */
 export function getInViewCenterPoint(el: Element): {x: number; y: number} | null {
   const rect = el.getBoundingClientRect();
-  const clientWidth = document.documentElement.clientWidth;
-  const clientHeight = document.documentElement.clientHeight;
-  const x0 = Math.max(0, Math.min(rect.left, rect.left + rect.width));
-  const x1 = Math.min(clientWidth, Math.max(rect.left, rect.left + rect.width));
-  const y0 = Math.max(0, Math.min(rect.top, rect.top + rect.height));
-  const y1 = Math.min(clientHeight, Math.max(rect.top, rect.top + rect.height));
+  // The keyboard makes only the visual viewport smaller. The rect is usually relative to its top left corner,
+  // but not on some sites (discord.com on iOS 27), so an event at client position 0,0 tells where it starts.
+  const origin = new MouseEvent('mousemove', {view: window});
+  const left = window.scrollX - origin.pageX;
+  const top = window.scrollY - origin.pageY;
+  const vv = window.visualViewport;
+  const right = left + (vv ? vv.width : document.documentElement.clientWidth);
+  const bottom = top + (vv ? vv.height : document.documentElement.clientHeight);
+  const x0 = Math.max(left, Math.min(rect.left, rect.left + rect.width));
+  const x1 = Math.min(right, Math.max(rect.left, rect.left + rect.width));
+  const y0 = Math.max(top, Math.min(rect.top, rect.top + rect.height));
+  const y1 = Math.min(bottom, Math.max(rect.top, rect.top + rect.height));
   if (x0 >= x1 || y0 >= y1) {
     return null;
   }

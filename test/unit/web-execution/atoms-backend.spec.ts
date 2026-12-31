@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
+import {runInNewContext} from 'node:vm';
 
 import {errors} from 'appium/driver.js';
 import {util} from 'appium/support.js';
@@ -526,6 +527,19 @@ describe('AtomsBackend', function () {
     assert.strictEqual(proxiedAction.y, 205);
   });
 
+  it('performActions moves to the center of a web element if the move has no coordinates', async function () {
+    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+    executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
+    seedIdentityCalibration();
+
+    await backend.performActions([
+      {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}}]},
+    ] as any);
+
+    const [{x, y}] = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
+    assert.deepStrictEqual({x, y}, {x: 120, y: 210});
+  });
+
   it('performActions throws MoveTargetOutOfBoundsError for a web-element origin currently out of view', async function () {
     sandbox.stub(driver, 'proxyCommand').resolves();
     // the in-view center point script returns null when the element's clipped rectangle is empty
@@ -549,10 +563,11 @@ describe('AtomsBackend', function () {
     // element's already-resolved coordinates would no longer point at it
     executeAtomStub
       .withArgs('execute_script')
+      .resolves({x: 300, y: 300})
       .onFirstCall()
       .resolves({x: 10, y: 10})
       .onSecondCall()
-      .resolves({x: 300, y: 300});
+      .resolves({x: 10, y: 10});
     const actions = [
       {
         type: 'pointer',
@@ -573,6 +588,69 @@ describe('AtomsBackend', function () {
     assert.deepStrictEqual({x: moveToSource.x, y: moveToSource.y}, {x: 10, y: 10});
     assert.deepStrictEqual({x: moveToTarget.x, y: moveToTarget.y}, {x: 300, y: 300});
   });
+
+  for (const [title, afterCalibration] of [
+    ['rejects an origin that is hidden after the calibration', null],
+    ['follows an origin that moved during the calibration', {x: 120, y: 90}],
+  ] as const) {
+    it(`performActions ${title}`, async function () {
+      const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      seedIdentityCalibration();
+      executeAtomStub.withArgs('execute_script').resolves(afterCalibration);
+      executeAtomStub.withArgs('execute_script').onFirstCall().resolves({x: 120, y: 210});
+      const actions = [
+        {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: 5, y: -5}]},
+      ] as any;
+
+      if (afterCalibration === null) {
+        await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
+        sinon.assert.neverCalledWith(proxyStub, '/actions');
+        return;
+      }
+      await backend.performActions(actions);
+      const [{x, y}] = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
+      assert.deepStrictEqual({x, y}, {x: 125, y: 85});
+    });
+  }
+
+  for (const [title, pageY, top, expectedY] of [
+    ['uses the center of the part above the keyboard', 312, 350, 360],
+    ['rejects an origin behind the keyboard', 312, 390, null],
+    ['accepts a visible origin when client coordinates start above the visible area', 9, 441, 461],
+  ] as const) {
+    it(`performActions ${title}`, async function () {
+      const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+      seedIdentityCalibration();
+      const page = {
+        scrollX: 0,
+        scrollY: 312,
+        visualViewport: {width: 390, height: 370},
+        document: {documentElement: {clientWidth: 390, clientHeight: 700}},
+      };
+      const element = {getBoundingClientRect: () => ({left: 20, top, width: 300, height: 40})};
+      executeAtomStub.withArgs('execute_script').callsFake(async (_name: string, [script]: any[]) =>
+        runInNewContext(`(function () {${script}})(element)`, {
+          window: page,
+          document: page.document,
+          element,
+          MouseEvent: class {
+            pageX = 0;
+            pageY = pageY;
+          },
+        }),
+      );
+      const actions = [
+        {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0}]},
+      ] as any;
+
+      if (expectedY === null) {
+        await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
+        return;
+      }
+      await backend.performActions(actions);
+      assert.strictEqual((proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions[0].y, expectedY);
+    });
+  }
 
   it('performActions leaves a native element origin untouched - it is shaped just like a web element, but is not one', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();

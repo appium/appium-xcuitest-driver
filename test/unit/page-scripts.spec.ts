@@ -60,7 +60,14 @@ describe('page scripts', function () {
   });
 
   it('getInViewCenterPoint returns the center of the visible part', function () {
-    const globals = {document: {documentElement: {clientWidth: 60, clientHeight: 800}}};
+    const globals = {
+      window: {scrollX: 0, scrollY: 0},
+      document: {documentElement: {clientWidth: 60, clientHeight: 800}},
+      MouseEvent: class {
+        pageX = 0;
+        pageY = 0;
+      },
+    };
     assert.deepStrictEqual(run(element.getInViewCenterPoint, globals, [fakeElement()]), {x: 35, y: 40});
     const outside = fakeElement({}, {left: 70, top: 20, width: 10, height: 10});
     assert.strictEqual(run(element.getInViewCenterPoint, globals, [outside]), null);

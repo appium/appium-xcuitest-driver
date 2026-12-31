@@ -53,7 +53,7 @@ export interface AtomsDriver {
     ctx?: Element | string | null,
   ): Promise<Element>;
   nativeWebTap(el: Element | string): Promise<void>;
-  translateWebCoords(x: number, y: number): Promise<Position>;
+  translateMeasuredWebCoords(measure: () => Promise<Position>): Promise<Position>;
   mobileWebNav(navType: string): Promise<void>;
   checkForAlert(): Promise<boolean>;
   getContextsAndViews(useUrl?: boolean): Promise<ViewContext[]>;
@@ -457,7 +457,7 @@ export class AtomsBackend implements WebExecutionBackend {
         if (!hasWebElementId(action?.origin)) {
           continue;
         }
-        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x, action.y);
+        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x ?? 0, action.y ?? 0);
         action.origin = 'viewport';
         action.x = x;
         action.y = y;
@@ -469,7 +469,7 @@ export class AtomsBackend implements WebExecutionBackend {
   /**
    * Converts a single web element origin (plus its action's own `x`/`y` offset from the element's
    * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
-   * native screen coordinates via `translateWebCoords`'s calibrated transform.
+   * native screen coordinates via `translateMeasuredWebCoords`'s calibrated transform.
    *
    * @see {@linkcode resolveWebElementActionOrigins}
    * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
@@ -480,15 +480,20 @@ export class AtomsBackend implements WebExecutionBackend {
     offsetY: number,
   ): Promise<Position> {
     const atomsElement = this.driver.getAtomsElement(origin);
-    const center = (await this.driver.executeAtom('execute_script', [
-      toFunctionBody(getInViewCenterPoint),
-      [atomsElement],
-    ])) as ReturnType<typeof getInViewCenterPoint>;
-    if (!center) {
-      throw new errors.MoveTargetOutOfBoundsError(
-        'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
-      );
-    }
-    return await this.driver.translateWebCoords(center.x + offsetX, center.y + offsetY);
+    const measure = async (): Promise<Position> => {
+      const center = (await this.driver.executeAtom('execute_script', [
+        toFunctionBody(getInViewCenterPoint),
+        [atomsElement],
+      ])) as ReturnType<typeof getInViewCenterPoint>;
+      if (!center) {
+        throw new errors.MoveTargetOutOfBoundsError(
+          'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
+        );
+      }
+      return {x: center.x + offsetX, y: center.y + offsetY};
+    };
+    // Reject a stale or hidden element before a costly calibration.
+    await measure();
+    return await this.driver.translateMeasuredWebCoords(measure);
   }
 }
