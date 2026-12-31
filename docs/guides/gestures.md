@@ -22,8 +22,29 @@ swipe, drag, rotate, scroll or pinch use the below gesture shortcuts:
 - [mobile: scroll](../reference/execute-methods.md#mobile-scroll)
 - [mobile: pinch](../reference/execute-methods.md#mobile-pinch)
 
-For more sophisticated gestures
-consider using [W3C actions](https://w3c.github.io/webdriver/#actions).
+## W3C actions
+
+Use [W3C actions](https://www.w3.org/TR/webdriver2/#dispatching-actions) to coordinate
+multiple input sources. When WebDriverAgent (WDA) reports `supportsW3CActionTicks: true`
+in its `GET /status` response, the driver preserves zero-duration pauses. For older
+agents that omit the flag or report `false`, the driver still removes those pauses.
+
+Each column below is one tick. A `none` source can supply timing without adding a finger.
+
+| Source | Tick 1 | Tick 2 | Tick 3 | Tick 4 |
+| --- | --- | --- | --- | --- |
+| Touch | Move to target | Press | Pause 0 ms | Lift |
+| `none` | Pause 0 ms | Pause 0 ms | Pause 400 ms | — |
+
+The 400 ms pause sets the duration of tick 3, so the lift waits until tick 4.
+Removing the zero pause from the touch source would move the lift into tick 3.
+A `pointerMove` without a duration uses the full tick. An explicit `duration: 0`
+requests an immediate move. Actual event times can vary.
+
+See [WDA's W3C actions guide](https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/docs/w3c-actions.md)
+for accepted input ranges and timing limits.
+
+## Troubleshooting gestures
 
 Make sure you don't use deprecated JSONWP TouchActions APIs. They have been
 removed from the XCUITest driver since version 7.
@@ -34,9 +55,8 @@ measures might be applied:
 
 - Make sure the gesture has valid coordinates and respects pauses between pointer state changes.
   For example, it is always mandatory to provide a valid element or valid `absolute` coordinates
-  to any gesture at the beginning. iOS only registers
-  a long touch/click if the pointer has been depressed for longer than 500ms. For shorter actions
-  a simple click is registered instead.
+  to any gesture at the beginning. Long-press recognition depends on the app's gesture
+  recognizer and the actual time the finger stays down.
 - If your tests run on Simulator then it is possible to activate pointer tracing by enabling
   the [appium:simulatorTracePointer](../reference/capabilities.md#simulator) capability or by enabling
   `Visual Indicators` items from Simulator settings. After running

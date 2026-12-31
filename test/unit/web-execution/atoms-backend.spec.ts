@@ -503,6 +503,7 @@ describe('AtomsBackend', function () {
   });
 
   it('performActions resolves a web-element origin to native coordinates before proxying to WDA', async function () {
+    driver.cachedWdaStatus = {supportsW3CActionTicks: true};
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // the element's in-view center point (already clipped to the viewport by the script)
     executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
@@ -512,14 +513,18 @@ describe('AtomsBackend', function () {
       {
         type: 'pointer',
         id: 'finger1',
-        actions: [{type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:123'}, x: 5, y: -5}],
+        actions: [
+          {type: 'pause', duration: 0},
+          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:123'}, x: 5, y: -5},
+        ],
       },
     ] as any;
 
     await backend.performActions(actions);
 
     assert.strictEqual(proxyStub.withArgs('/actions').calledOnce, true);
-    const proxiedAction = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions[0];
+    const [pause, proxiedAction] = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
+    assert.deepStrictEqual(pause, {type: 'pause', duration: 0});
     assert.strictEqual(proxiedAction.origin, 'viewport');
     // identity transform, so native coords equal the web ones: in-view center (120, 210)
     // offset by the action's own (5, -5)
