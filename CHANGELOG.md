@@ -1,3 +1,9 @@
+## [13.17.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.5...v13.17.6) (2026-12-31)
+
+### Bug Fixes
+
+* find web elements on the screen while the keyboard is open ([#3220](https://github.com/appium/appium-xcuitest-driver/issues/3220)) ([5a1fb6c](https://github.com/appium/appium-xcuitest-driver/commit/5a1fb6c103f030184b8246d84df32d4b0c752921))
+
 ## [13.17.5](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.4...v13.17.5) (2026-12-30)
 
 ### Bug Fixes
