@@ -1,3 +1,9 @@
+## [13.17.7](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.6...v13.17.7) (2026-12-31)
+
+### Bug Fixes
+
+* clear stale calibration state before injecting the overlay ([#3242](https://github.com/appium/appium-xcuitest-driver/issues/3242)) ([a43f21c](https://github.com/appium/appium-xcuitest-driver/commit/a43f21ca4979caf987079fa5ec2e7e0a0d70b29e))
+
 ## [13.17.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.5...v13.17.6) (2026-12-31)
 
 ### Bug Fixes
