@@ -248,7 +248,7 @@ upload of the result from the currently running screenrecord process.
 #### Response
 
 `string` - the Base64-encoded string of a previous screen recording, if one existed and
-`forceRestart` was not set, otherwise an empty string
+`forceRestart` and `remotePath` were not set, otherwise an empty string
 
 ### stopRecordingScreen
 
@@ -344,7 +344,7 @@ restores it into the foreground after a specified duration.
 
 |Name|Type|Description|
 |--|--|--|
-|`seconds?`|`float` or `string` or `object`|Number of seconds after which to restore the app to foreground. If provided as an object, it must contain the `timeout` property in milliseconds (not seconds). If unset or set to a negative value, automatic restoration is skipped. Unset by default.|
+|`seconds`|`float` or `string` or `object`|Number of seconds after which to restore the app to foreground. If provided as an object, it must contain the `timeout` property in milliseconds (not seconds). If set to a negative value, automatic restoration is skipped.|
 
 #### Response
 

@@ -586,10 +586,13 @@ inspectable webviews. The configuration applies throughout the entire session to
 pages, newly attached targets, and subsequent debugger connections; switching webviews does not
 require setting it again.
 
-While this setting only affects webview contexts, it can be changed in native context, and will be
-applied the next time a webview context is detected.
+While this setting only affects webview contexts, it can be changed in native context: an existing
+debugger is updated immediately, while a debugger created later in the session is updated upon its
+creation.
 
-The value of this setting is an object with the following keys (case-sensitive), all of which are optional. Note that updating the setting fully replaces its current value, as opposed to merging both values. Changing the setting to `{}` resets it to default.
+The value of this setting is an object with the following keys (case-sensitive), all of which are
+optional. Note that updating the setting fully replaces its current value, as opposed to merging
+both values. Changing the setting to `{}` resets it to default.
 
 | <div style="width:9em">Key</div> | Type | Description |
 | -- | -- | -- |
