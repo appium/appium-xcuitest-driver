@@ -12,12 +12,12 @@ export interface ActionsDriver {
 
 /**
  * Sends native actions to WDA. Some clients send mouse actions for finger gestures, so
- * the default maps all pointers to touch. The native context can opt into WDA's pointer
- * semantics. AtomsBackend keeps touch mapping after resolving web element origins.
+ * the default maps all pointers to touch. Native sessions can opt into explicit mouse
+ * and pen input. AtomsBackend keeps touch mapping after resolving web element origins.
  *
  * @param driver - Driver connected to WDA
  * @param actions - Actions with native coordinates or native element origins
- * @param useNativePointerTypes - Let WDA handle pointer parameters, including its default type
+ * @param useNativePointerTypes - Forward explicit pointer types while keeping touch as the default
  *
  * @throws {errors.InvalidArgumentError} If actions still contain web elements
  */
@@ -30,11 +30,22 @@ export async function performActionsViaWDA(
   const supportsTicks = driver.cachedWdaStatus?.supportsW3CActionTicks === true;
   const preprocessedActions = actions.map((source) => {
     const items = source.actions ?? [];
-    return {
+    const prepared = {
       ...source,
-      ...(source.type === 'pointer' && !useNativePointerTypes ? {parameters: {pointerType: 'touch'}} : {}),
       actions: supportsTicks ? items : items.filter((item) => !(item.type === 'pause' && item.duration === 0)),
     };
+    if (source.type !== 'pointer') {
+      return prepared;
+    }
+    if (!useNativePointerTypes) {
+      return {...prepared, parameters: {pointerType: 'touch'}};
+    }
+    // WDA defaults to mouse. Supply touch only for omissions, leaving invalid input for WDA to reject.
+    const {parameters} = source;
+    if (parameters === undefined || (isPlainObject(parameters) && parameters.pointerType === undefined)) {
+      return {...prepared, parameters: {...parameters, pointerType: 'touch'}};
+    }
+    return prepared;
   });
   driver.log.debug(`Preprocessed actions: ${JSON.stringify(preprocessedActions, null, '  ')}`);
   await driver.proxyCommand('/actions', 'POST', {actions: preprocessedActions});

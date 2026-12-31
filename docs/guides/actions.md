@@ -75,13 +75,13 @@ By default the driver sends every native pointer as a finger. This keeps
 existing gestures working when clients send `mouse` for touch input.
 
 To select a mouse or Apple Pencil in `NATIVE_APP`, set the session capability
-`appium:useNativePointerTypes` to `true` and use a compatible WDA. The driver
-then forwards each source's `parameters` unchanged. Specify `touch` for
-finger gestures in the same session.
+`appium:useNativePointerTypes` to `true` and use a compatible WDA. Specify
+`mouse` or `pen` explicitly. Omitting `parameters` or `parameters.pointerType`
+still sends a finger gesture.
 
 | Requested `parameters.pointerType` | Default session | `useNativePointerTypes: true` with compatible WDA |
 | --- | --- | --- |
-| Omitted | Touch | Mouse (WDA default) |
+| Omitted | Touch | Touch |
 | `touch` | Touch | Touch |
 | `mouse` | Touch | Mouse |
 | `pen` | Touch | Apple Pencil |

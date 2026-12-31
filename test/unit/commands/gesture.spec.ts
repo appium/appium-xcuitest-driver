@@ -553,13 +553,31 @@ describe('performActions', function () {
     });
   }
 
-  it('lets WDA choose the omitted pointer type and preserves explicit touch when opted in', async function () {
+  it('defaults omitted native pointer types to touch without mutating the request', async function () {
     driver.opts.useNativePointerTypes = true;
     const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
-    const actions: ActionSequence[] = [
+    const actions = [
       {type: 'pointer', id: 'implicit', actions: []},
+      {type: 'pointer', id: 'empty', parameters: {}, actions: []},
       {type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: []},
-    ];
+    ] as ActionSequence[];
+    const original = structuredClone(actions);
+
+    await driver.performActions(actions);
+
+    assert.deepStrictEqual(actions, original);
+    assert.deepStrictEqual(proxy.firstCall.args[2], {
+      actions: original.map((source) => ({...source, parameters: {pointerType: 'touch'}})),
+    });
+  });
+
+  it('leaves malformed native pointer parameters for WDA to reject', async function () {
+    driver.opts.useNativePointerTypes = true;
+    const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+    const actions = [
+      {type: 'pointer', id: 'invalid', parameters: null, actions: []},
+      {type: 'pointer', id: 'unknown', parameters: {pointerType: 'trackpad'}, actions: []},
+    ] as unknown as ActionSequence[];
     await driver.performActions(actions);
     assert.ok(proxy.calledOnceWithExactly('/actions', 'POST', {actions}));
   });

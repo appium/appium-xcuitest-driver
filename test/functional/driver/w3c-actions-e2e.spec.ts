@@ -84,7 +84,7 @@ describe(
       assert.ok(report.lastDurationMs >= 350, JSON.stringify(report));
     });
 
-    it('uses the session default for an unspecified pointer type at an element origin', async () => {
+    it('uses touch for an unspecified pointer type at an element origin', async () => {
       const pad = await driver.$('~input_pad');
       const origin = {'element-6066-11e4-a52e-4f735466cecf': pad.elementId};
       const position = {...move, origin, x: 0, y: 0};
@@ -94,7 +94,7 @@ describe(
         events.map(({action}) => action),
         ['ACTION_DOWN', 'ACTION_UP'],
       );
-      assert.equal(events[0].pointers[0].toolType, useNativePointerTypes ? 3 : 0);
+      assert.equal(events[0].pointers[0].toolType, 0);
       assert.ok(Math.abs(events[0].pointers[0].x - (move.x + 60)) <= 2);
     });
 
