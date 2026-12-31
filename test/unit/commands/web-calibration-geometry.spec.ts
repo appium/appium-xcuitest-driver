@@ -416,7 +416,7 @@ describe('web calibration overlay', () => {
       sandbox.restore();
     }
   });
-  for (const [title, keyboard, expectedY] of [
+  for (const [title, keyboard, expectedY, landscape] of [
     ['centers the taps above a docked keyboard', {x: 0, y: 450, width: 400, height: 200}, 250],
     ['keeps the taps at the center when no keyboard is shown', null, 350],
     [
@@ -424,19 +424,31 @@ describe('web calibration overlay', () => {
       {x: 0, y: 700, width: 400, height: 100},
       350,
     ],
+    [
+      'moves the next pair up if only the upper tap reaches landscape Safari',
+      {x: 0, y: 213, width: 667, height: 162},
+      106.5,
+      {bottom: 105, taps: [99.5, 113.5, 85.5, 99.5]},
+    ],
+    [
+      'retries above the toolbar if neither original point is in the visible strip',
+      {x: 0, y: 213, width: 667, height: 162},
+      106.5,
+      {bottom: 69, taps: [99.5, 71.5, 53.25, 67.25]},
+    ],
   ] as const) {
     it(title, async () => {
       const driver = new XCUITestDriver({} as any);
       driver.curContext = 'WEBVIEW_keyboard';
-      const rect = {x: 0, y: 50, width: 400, height: 600};
+      const rect = landscape ? {x: 0, y: 0, width: 667, height: 375} : {x: 0, y: 50, width: 400, height: 600};
       const state = {
-        innerWidth: 400,
-        innerHeight: 600,
-        outerWidth: 400,
-        outerHeight: 600,
+        innerWidth: rect.width,
+        innerHeight: rect.height,
+        outerWidth: rect.width,
+        outerHeight: rect.height,
         isScrolledToTop: true,
-        visualViewportWidth: 400,
-        visualViewportHeight: 600,
+        visualViewportWidth: rect.width,
+        visualViewportHeight: landscape?.bottom ?? rect.height,
         visualViewportOffsetLeft: 0,
         visualViewportOffsetTop: 0,
         visualViewportScale: 1,
@@ -458,6 +470,8 @@ describe('web calibration overlay', () => {
       const taps: number[] = [];
       const sandbox = sinon.createSandbox();
       try {
+        const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        sandbox.stub(driver, 'isSafari').returns(true);
         sandbox.stub(driver, 'waitForAtom').callsFake(async (p: any) => await p);
         sandbox
           .stub(driver, 'findNativeElementOrElements')
@@ -474,6 +488,9 @@ describe('web calibration overlay', () => {
           );
         sandbox.stub(driver, 'mobileTap').callsFake(async (x: number, y: number) => {
           taps.push(y);
+          if (landscape && y >= landscape.bottom) {
+            return;
+          }
           onClick({clientX: x - rect.x, clientY: y - rect.y});
         });
         driver._remote = {
@@ -490,9 +507,10 @@ describe('web calibration overlay', () => {
           },
         } as any;
 
-        await driver.translateWebCoords(100, 100);
-
-        assert.deepEqual(taps, [expectedY - 7, expectedY + 7]);
+        const translated = driver.translateWebCoords(100, 30);
+        const [result] = await Promise.all([translated, clock.runAllAsync()]);
+        assert.deepEqual(result, {x: 100 + rect.x, y: 30 + rect.y});
+        assert.deepEqual(taps, landscape?.taps ?? [expectedY - 7, expectedY + 7]);
       } finally {
         sandbox.restore();
       }

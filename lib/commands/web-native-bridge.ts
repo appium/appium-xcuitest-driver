@@ -290,14 +290,21 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
   const context = this.curContext;
   const frames = [...this.curWebFrames];
   let entry: CalibrationCacheEntry | undefined;
+  let retryShift = 0;
   await retryInterval(CALIBRATION_RETRIES, CALIBRATION_RETRY_INTERVAL_MS, async () => {
     const rect = await findWebviewRect.call(this);
     const centerX = rect.x + rect.width / 2;
-    const anchorY = await getCalibrationAnchorY.call(this, rect);
+    const preferredY = await getCalibrationAnchorY.call(this, rect);
+    const aboveKeyboard = preferredY < rect.y + rect.height / 2;
+    const canShift = aboveKeyboard && rect.width > rect.height && this.isSafari();
+    // Limit the upward shift to avoid probing near the top browser controls.
+    const maxShift = Math.max(0, (preferredY - rect.y) / 2 - CALIBRATION_TAP_DELTA_PX);
+    const anchorY = canShift ? preferredY - Math.min(retryShift, maxShift) : preferredY;
+    const missedTap = new Error('The calibration overlay has not observed this tap yet');
 
     await this.waitForAtom(this.remote.execute(toProgram(injectCalibrationOverlay)));
+    const samples: CalibrationSample[] = [];
     try {
-      const samples: CalibrationSample[] = [];
       for (const [i, sign] of [-1, 1].entries()) {
         const nativeX = centerX + sign * CALIBRATION_TAP_DELTA_PX;
         const nativeY = anchorY + sign * CALIBRATION_TAP_DELTA_PX;
@@ -312,7 +319,7 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
           async () => {
             const result = await this.waitForAtom(this.remote.execute<Position[]>(toProgram(readCalibrationTaps)));
             if (!Array.isArray(result) || result.length < expectedCount) {
-              throw new Error('The calibration overlay has not observed this tap yet');
+              throw missedTap;
             }
             return result;
           },
@@ -326,6 +333,16 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
       const data = fitAffineTransform(samples);
       const signature = await computeViewportSignature.call(this);
       entry = {signature, data};
+    } catch (err) {
+      // Landscape Safari can obscure part of the webview above the keyboard frame.
+      // Only move the next pair up when a tap never reached the overlay.
+      if (err === missedTap && canShift) {
+        // If the first (upper) tap missed, move both points above it. Otherwise
+        // the upper point worked and can become the lower point of the next pair.
+        const spacing = 2 * CALIBRATION_TAP_DELTA_PX;
+        retryShift += samples.length ? spacing : 2 * spacing;
+      }
+      throw err;
     } finally {
       try {
         await this.waitForAtom(this.remote.execute(toProgram(removeCalibrationOverlay)));
