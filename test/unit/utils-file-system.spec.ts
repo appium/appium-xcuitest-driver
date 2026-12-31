@@ -64,6 +64,13 @@ describe('file-system utils', function () {
         outside,
       );
     });
+
+    it('should only resolve linked folders for items outside of the root', async function () {
+      const linkedRoots = [path.join(root, 'dangling-link')];
+      const item = path.join(root, 'file');
+
+      assert.strictEqual(await resolveWithinRoot(item, root, {linkedRoots}), item);
+    });
   });
 
   it('resolveRealPath should handle a path below a file', async function () {

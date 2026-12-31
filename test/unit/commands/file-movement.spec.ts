@@ -229,6 +229,27 @@ describe('file-movement', function () {
       });
     }
 
+    it('should keep an empty Library folder in a reset container', async function () {
+      await fs.mkdirp(path.join(appRoot, 'Library', 'Application Support'));
+
+      await driver.mobileDeleteFolder(`${CONTAINER}:data/`);
+
+      assert.deepStrictEqual(await fs.readdir(appRoot), ['Library']);
+      assert.deepStrictEqual(await fs.readdir(path.join(appRoot, 'Library')), []);
+    });
+
+    it('should handle the data root if the log folder is a dangling link', async function () {
+      await fs.rimraf(logRoot);
+      await fs.symlink(path.join(tmpRoot, 'missing'), logRoot);
+
+      await fs.writeFile(path.join(simRoot, 'sample.txt'), 'data');
+
+      assert.strictEqual(fromBase64(await driver.pullFile('sample.txt')), 'data');
+      await driver.mobileDeleteFile('sample.txt');
+
+      assert.deepStrictEqual(await fs.readdir(simRoot), []);
+    });
+
     it('should not delete a container root as a file', async function () {
       await assert.rejects(driver.mobileDeleteFile(`${CONTAINER}:data/.`), errors.InvalidArgumentError);
       assert.strictEqual(await fs.exists(appRoot), true);

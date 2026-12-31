@@ -64,7 +64,14 @@ const APP_BUNDLE_CONTAINER_TYPE = 'app';
 // Identifies a data or a group container to the system
 const CONTAINER_METADATA_NAME = '.com.apple.mobile_container_manager.metadata.plist';
 // Apps expect these to exist, and the system does not recreate them on launch
-const CONTAINER_STANDARD_FOLDERS = ['Documents', 'Library/Caches', 'Library/Preferences', 'SystemData', 'tmp'];
+const CONTAINER_STANDARD_FOLDERS = [
+  'Documents',
+  'Library',
+  'Library/Caches',
+  'Library/Preferences',
+  'SystemData',
+  'tmp',
+];
 
 //#endregion
 

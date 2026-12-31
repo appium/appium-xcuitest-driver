@@ -26,11 +26,13 @@ export async function resolveWithinRoot(itemPath: string, root: string, options:
     keepLink && normalizedPath !== normalizedRoot
       ? path.posix.join(await resolveRealPath(path.posix.dirname(normalizedPath)), path.posix.basename(normalizedPath))
       : await resolveRealPath(normalizedPath);
-  const realRoots = await Promise.all([normalizedRoot, ...linkedRoots].map(resolveRealPath));
-  if (!realRoots.some((realRoot) => util.isSubPath(realPath, realRoot, true))) {
-    throw outsideError();
+  // Linked folders are only resolved if needed, so a broken one does not affect the root
+  for (const allowedRoot of [normalizedRoot, ...linkedRoots]) {
+    if (util.isSubPath(realPath, await resolveRealPath(allowedRoot), true)) {
+      return realPath;
+    }
   }
-  return realPath;
+  throw outsideError();
 }
 
 /**
