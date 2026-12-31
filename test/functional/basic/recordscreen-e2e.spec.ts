@@ -7,7 +7,7 @@ import {exec} from 'teen_process';
 import type {Browser} from 'webdriverio';
 
 import {getUICatalogCaps} from '../desired.js';
-import {deleteSession, initSession} from '../helpers/session.js';
+import {deleteSession, initSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 describe('XCUITestDriver - simulator screen recording (MJPEG + ffmpeg)', function () {
   let ffmpegPath!: string;
@@ -23,7 +23,7 @@ describe('XCUITestDriver - simulator screen recording (MJPEG + ffmpeg)', functio
     }
     const caps = await getUICatalogCaps();
     driver = await initSession(caps);
-  });
+  }, SESSION_TEST_OPTIONS);
 
   after(async function () {
     if (shouldSkip) {

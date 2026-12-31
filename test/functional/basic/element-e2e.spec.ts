@@ -5,7 +5,7 @@ import {retryInterval} from 'asyncbox';
 import type {Browser} from 'webdriverio';
 
 import {getUICatalogCaps} from '../desired.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 describe('XCUITestDriver - elements -', function () {
   let driver: Browser;
@@ -13,7 +13,7 @@ describe('XCUITestDriver - elements -', function () {
   before(async function () {
     const uiCatalogCaps = await getUICatalogCaps();
     driver = await initSession(uiCatalogCaps);
-  });
+  }, SESSION_TEST_OPTIONS);
   after(async function () {
     await deleteSession();
   });

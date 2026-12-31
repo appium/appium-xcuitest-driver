@@ -6,7 +6,7 @@ import type {Browser} from 'webdriverio';
 
 import {SAFARI_CAPS, amendCapabilities, isIosVersionBelow} from '../desired.js';
 import {IS_CI, ciSkip} from '../helpers/ci.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 import {createGuineaPigServerSession, guineaPigPage} from './helpers/index.js';
 
 const CI_WEBVIEW_ATOM_WAIT_TIMEOUT_MS = 45000;
@@ -28,7 +28,7 @@ describe(
 
       driver = await initSession(caps);
       await driver.setTimeout({implicit: 0});
-    });
+    }, SESSION_TEST_OPTIONS);
     after(async function () {
       await deleteSession();
       await guineaPigServer.teardown();

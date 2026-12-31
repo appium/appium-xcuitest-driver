@@ -1,6 +1,8 @@
 import type {Capabilities} from '@wdio/types';
 import type {Browser} from 'webdriverio';
 
+import {IS_CI} from './ci.js';
+
 export const HOST = process.env.APPIUM_TEST_SERVER_HOST || '127.0.0.1';
 export const PORT = parseInt(String(process.env.APPIUM_TEST_SERVER_PORT), 10) || 4567;
 // A modest margin above the server-side wdaLaunchTimeout/wdaConnectionTimeout/
@@ -11,6 +13,10 @@ export const PORT = parseInt(String(process.env.APPIUM_TEST_SERVER_PORT), 10) ||
 // not worth waiting out further than this - those should fail (or be skipped) rather
 // than balloon the whole suite's runtime.
 const E2E_TIMEOUT_MS = 60 * 1000 * 5;
+
+// Only the hook or test calling initSession needs time for two attempts and app preparation.
+export const SESSION_TEST_OPTIONS =
+  IS_CI && process.env.PREBUILT_WDA_PATH ? {timeout: 2 * E2E_TIMEOUT_MS + 60_000} : {};
 
 export type SessionCapabilities = Capabilities.RequestedStandaloneCapabilities;
 
@@ -45,11 +51,33 @@ export async function createRemoteSession(
   });
 }
 
+/**
+ * On CI with preinstalled WDA, split wdaLaunchTimeout across two attempts.
+ * Retry once only if the server confirms the first launch failed.
+ */
 export async function initSession(
   caps: SessionCapabilities,
   remoteOpts: RemoteSessionOptions = {},
 ): Promise<TestSessionDriver> {
-  driver = await createRemoteSession(caps, remoteOpts);
+  const opts = 'alwaysMatch' in caps ? caps.alwaysMatch : undefined;
+  const launchBudget = IS_CI && opts?.['appium:usePreinstalledWDA'] ? opts['appium:wdaLaunchTimeout'] : undefined;
+  if (launchBudget) {
+    caps = {...caps, alwaysMatch: {...opts, 'appium:wdaLaunchTimeout': launchBudget / 2}};
+  }
+  try {
+    driver = await createRemoteSession(caps, remoteOpts);
+  } catch (err) {
+    // Wait for an explicit launch failure. On a transport timeout the first POST may still be running.
+    if (
+      !launchBudget ||
+      !(err instanceof Error) ||
+      !err.message.includes('Failed to start the preinstalled WebDriverAgent in ')
+    ) {
+      throw err;
+    }
+    process.stderr.write('::warning::Preinstalled WebDriverAgent did not start. Retrying the launch once.\n');
+    driver = await createRemoteSession(caps, remoteOpts);
+  }
   driver.name = undefined;
   driver.errored = false;
   return driver;

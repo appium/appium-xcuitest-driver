@@ -6,7 +6,7 @@ import {retryInterval} from 'asyncbox';
 
 import {getUICatalogSimCaps, amendCapabilities, PLATFORM_VERSION} from '../desired.js';
 import {ciSkip} from '../helpers/ci.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 import {killAllSimulators} from '../helpers/simulator.js';
 
 async function getNumSims() {
@@ -22,7 +22,7 @@ describe('XCUITestDriver - simulator lifecycle', {skip: ciSkip('simulator lifecy
     await deleteSession();
   });
 
-  it('should boot a fresh simulator on a cold start and delete it afterwards', async function () {
+  it('should boot a fresh simulator on a cold start and delete it afterwards', SESSION_TEST_OPTIONS, async function () {
     await retryInterval(5, 1000, async () => {
       await killAllSimulators();
     });

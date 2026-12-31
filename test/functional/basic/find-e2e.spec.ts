@@ -8,7 +8,7 @@ import type {Browser} from 'webdriverio';
 
 import {getUICatalogCaps, PLATFORM_VERSION} from '../desired.js';
 import {PREDICATE_SEARCH, CLASS_CHAIN_SEARCH} from '../helpers/element.js';
-import {initSession, deleteSession} from '../helpers/session.js';
+import {initSession, deleteSession, SESSION_TEST_OPTIONS} from '../helpers/session.js';
 
 const TEST_PAUSE_DURATION = 500;
 
@@ -20,7 +20,7 @@ describe('XCUITestDriver - find -', function () {
   before(async function () {
     const uiCatalogCaps = await getUICatalogCaps();
     driver = await initSession(uiCatalogCaps);
-  });
+  }, SESSION_TEST_OPTIONS);
   after(async function () {
     await deleteSession();
   });
