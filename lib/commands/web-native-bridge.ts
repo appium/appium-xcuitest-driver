@@ -3,6 +3,7 @@ import {errors, isErrorType} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
+import {SAFARI_BUNDLE_ID} from '../device/safari-preferences.js';
 import type {XCUITestDriver} from '../driver.js';
 import {
   type FrameChainOffset,
@@ -290,6 +291,16 @@ async function computeViewportSignature(this: XCUITestDriver): Promise<string> {
   return `${this.curContext ?? ''}::${viewportSignature({...state, orientation})}::${JSON.stringify([currentDisplayId ?? null, x, y, width, height])}`;
 }
 
+// A native session can select Safari via includeSafariInWebviews. Context IDs
+// use "appId.pageId", while Web Inspector keys its applications by "PID:appId".
+function isSafariContext(this: XCUITestDriver): boolean {
+  const appId = this.curContext?.split('.')[0];
+  const apps = this.remote.appDict;
+  const app = apps[`PID:${appId}`];
+  const owner = app?.isProxy && app.hostId ? apps[app.hostId] : app;
+  return owner?.bundleId ? owner.bundleId === SAFARI_BUNDLE_ID : this.isSafari();
+}
+
 /**
  * Fits a fresh web-to-native calibration transform by injecting a temporary,
  * full-viewport click-capturing overlay into the current DOM, tapping it
@@ -306,42 +317,21 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
   const context = this.curContext;
   const frames = [...this.curWebFrames];
   let entry: CalibrationCacheEntry | undefined;
+  let retryShift = 0;
   await retryInterval(CALIBRATION_RETRIES, CALIBRATION_RETRY_INTERVAL_MS, async () => {
     const rect = await findWebviewRect.call(this);
-    const centerX = rect.x + rect.width / 2;
-    const anchorY = await getCalibrationAnchorY.call(this, rect);
-
+    const anchor = await getCalibrationAnchor.call(this, rect, retryShift);
     await this.waitForAtom(this.remote.execute(toProgram(injectCalibrationOverlay)));
     try {
-      const samples: CalibrationSample[] = [];
-      for (const [i, sign] of [-1, 1].entries()) {
-        const nativeX = centerX + sign * CALIBRATION_TAP_DELTA_PX;
-        const nativeY = anchorY + sign * CALIBRATION_TAP_DELTA_PX;
-        await this.mobileTap(nativeX, nativeY);
-        // Correlate by index rather than trusting "the last entry in the
-        // array" to be this tap's: WDA's tap response can resolve before the
-        // webview's own click handler has run and recorded it.
-        const expectedCount = i + 1;
-        const taps = (await retryInterval(
-          CALIBRATION_TAP_READBACK_RETRIES,
-          CALIBRATION_TAP_READBACK_INTERVAL_MS,
-          async () => {
-            const result = await this.waitForAtom(this.remote.execute<Position[]>(toProgram(readCalibrationTaps)));
-            if (!Array.isArray(result) || result.length < expectedCount) {
-              throw new Error('The calibration overlay has not observed this tap yet');
-            }
-            return result;
-          },
-        )) as Position[];
-        const web = taps[expectedCount - 1];
-        if (!web || !Number.isFinite(web.x) || !Number.isFinite(web.y)) {
-          throw new Error('The calibration overlay did not observe the expected click event');
-        }
-        samples.push({native: {x: nativeX, y: nativeY}, web});
-      }
+      const samples = await collectCalibrationSamples.call(this, anchor);
       const data = fitAffineTransform(samples);
       const signature = await computeViewportSignature.call(this);
       entry = {signature, data};
+    } catch (err) {
+      if (err instanceof MissedCalibrationTap && anchor.maxShift > 0 && isSafariContext.call(this)) {
+        retryShift = nextCalibrationShift(anchor.shift, anchor.maxShift, err.index);
+      }
+      throw err;
     } finally {
       try {
         await this.waitForAtom(this.remote.execute(toProgram(removeCalibrationOverlay)));
@@ -352,24 +342,85 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
         // failed removal here doesn't corrupt the next attempt.
         this.log.debug(`Failed to remove the calibration overlay: ${toErrorMessage(err)}`);
       }
-      // Removing our overlay iframe emits Page.frameDetached. The remote debugger
-      // currently reports this without identifying the detached frame, so the
-      // context listener clears even an unrelated, still-attached app frame.
-      // Resolve the original chain after cleanup before restoring it. Never
-      // resurrect a detached frame or carry frame selection into a different page.
-      if (frames.length && this.curContext === context && isEmpty(this.curWebFrames)) {
-        try {
-          await this.waitForAtom(this.remote.executeAtom('execute_script', ['return true;', []], frames));
-          if (this.curContext === context && isEmpty(this.curWebFrames)) {
-            this.curWebFrames = [...frames];
-          }
-        } catch (err) {
-          this.log.debug(`Could not restore the frame after calibration: ${toErrorMessage(err)}`);
-        }
-      }
+      await restoreCalibrationFrames.call(this, context, frames);
     }
   });
   return entry as CalibrationCacheEntry;
+}
+
+async function getCalibrationAnchor(this: XCUITestDriver, rect: Rect, retryShift: number) {
+  const preferredY = await getCalibrationAnchorY.call(this, rect);
+  const aboveKeyboard = preferredY < rect.y + rect.height / 2;
+  // Limit upward movement to avoid probing near the top browser controls.
+  const maxShift =
+    aboveKeyboard && rect.width > rect.height ? Math.max(0, (preferredY - rect.y) / 2 - CALIBRATION_TAP_DELTA_PX) : 0;
+  const shift = Math.min(retryShift, maxShift);
+  return {x: rect.x + rect.width / 2, y: preferredY - shift, shift, maxShift};
+}
+
+function nextCalibrationShift(shift: number, maxShift: number, missedIndex: number): number {
+  // Once the highest pair also misses, try the original anchor again in case
+  // the keyboard or rotation animation has settled.
+  if (shift >= maxShift) {
+    return 0;
+  }
+  // If the upper tap worked, reuse it as the lower tap. Otherwise move both above it.
+  const spacing = 2 * CALIBRATION_TAP_DELTA_PX;
+  return Math.min(maxShift, shift + (missedIndex === 0 ? 2 * spacing : spacing));
+}
+
+class MissedCalibrationTap extends Error {
+  constructor(readonly index: number) {
+    super('The calibration overlay has not observed this tap yet');
+  }
+}
+
+async function collectCalibrationSamples(this: XCUITestDriver, anchor: Position): Promise<CalibrationSample[]> {
+  const samples: CalibrationSample[] = [];
+  for (const [i, sign] of [-1, 1].entries()) {
+    const nativeX = anchor.x + sign * CALIBRATION_TAP_DELTA_PX;
+    const nativeY = anchor.y + sign * CALIBRATION_TAP_DELTA_PX;
+    await this.mobileTap(nativeX, nativeY);
+    // Correlate by index rather than trusting "the last entry in the
+    // array" to be this tap's: WDA's tap response can resolve before the
+    // webview's own click handler has run and recorded it.
+    const expectedCount = i + 1;
+    const taps = (await retryInterval(
+      CALIBRATION_TAP_READBACK_RETRIES,
+      CALIBRATION_TAP_READBACK_INTERVAL_MS,
+      async () => {
+        const result = await this.waitForAtom(this.remote.execute<Position[]>(toProgram(readCalibrationTaps)));
+        if (!Array.isArray(result) || result.length < expectedCount) {
+          throw new MissedCalibrationTap(i);
+        }
+        return result;
+      },
+    )) as Position[];
+    const web = taps[expectedCount - 1];
+    if (!web || !Number.isFinite(web.x) || !Number.isFinite(web.y)) {
+      throw new Error('The calibration overlay did not observe the expected click event');
+    }
+    samples.push({native: {x: nativeX, y: nativeY}, web});
+  }
+  return samples;
+}
+
+async function restoreCalibrationFrames(this: XCUITestDriver, context: string | null, frames: string[]): Promise<void> {
+  // Removing our overlay iframe emits Page.frameDetached. The remote debugger
+  // currently reports this without identifying the detached frame, so the
+  // context listener clears even an unrelated, still-attached app frame.
+  // Resolve the original chain after cleanup before restoring it. Never
+  // resurrect a detached frame or carry frame selection into a different page.
+  if (frames.length && this.curContext === context && isEmpty(this.curWebFrames)) {
+    try {
+      await this.waitForAtom(this.remote.executeAtom('execute_script', ['return true;', []], frames));
+      if (this.curContext === context && isEmpty(this.curWebFrames)) {
+        this.curWebFrames = [...frames];
+      }
+    } catch (err) {
+      this.log.debug(`Could not restore the frame after calibration: ${toErrorMessage(err)}`);
+    }
+  }
 }
 
 /**
