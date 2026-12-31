@@ -2,6 +2,10 @@
 title: iOS Input Events
 ---
 
+For the request format and supported gestures, see
+[W3C Actions in native iOS contexts](actions.md). The sections below describe
+how XCTest represents touches and how the driver resolves web elements.
+
 ## What Are Input Events
 
 iOS uses the Events concept to handle signals received from different input devices. An Event is an
@@ -75,9 +79,6 @@ Because every origin is resolved up front, keep two limits in mind:
   focused field. For sensitive input, verify that the intended field has focus before sending keys.
 
 ## Further Reading
-
-Unfortunately, there is no information on this topic at all (private API `¯\_(ツ)_/¯`). Consider
-visiting the following resources:
 
 * <https://github.com/appium/appium-ios/tree/main/packages/webdriveragent/PrivateHeaders/XCTest>
 * <https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/WebDriverAgentTests/IntegrationTests/FBW3CTouchActionsIntegrationTests.m>

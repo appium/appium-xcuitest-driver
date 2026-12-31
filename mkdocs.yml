@@ -82,6 +82,7 @@ nav:
           - guides/clipboard.md
           - guides/biometric-auth.md
           - guides/gestures.md
+          - guides/actions.md
       - Other:
           - guides/duo.md
           - guides/tvos.md

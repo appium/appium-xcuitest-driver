@@ -24,25 +24,8 @@ swipe, drag, rotate, scroll or pinch use the below gesture shortcuts:
 
 ## W3C actions
 
-Use [W3C actions](https://www.w3.org/TR/webdriver2/#dispatching-actions) to coordinate
-multiple input sources. When WebDriverAgent (WDA) reports `supportsW3CActionTicks: true`
-in its `GET /status` response, the driver preserves zero-duration pauses. For older
-agents that omit the flag or report `false`, the driver still removes those pauses.
-
-Each column below is one tick. A `none` source can supply timing without adding a finger.
-
-| Source | Tick 1 | Tick 2 | Tick 3 | Tick 4 |
-| --- | --- | --- | --- | --- |
-| Touch | Move to target | Press | Pause 0 ms | Lift |
-| `none` | Pause 0 ms | Pause 0 ms | Pause 400 ms | — |
-
-The 400 ms pause sets the duration of tick 3, so the lift waits until tick 4.
-Removing the zero pause from the touch source would move the lift into tick 3.
-A `pointerMove` without a duration uses the full tick. An explicit `duration: 0`
-requests an immediate move. Actual event times can vary.
-
-See [WDA's W3C actions guide](https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/docs/w3c-actions.md)
-for accepted input ranges and timing limits.
+See [W3C Actions in native iOS contexts](actions.md) for multi-finger gestures,
+pointer types and a [timed press example](actions.md#coordinate-a-press-with-another-source).
 
 ## Troubleshooting gestures
 
