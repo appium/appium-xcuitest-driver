@@ -1,3 +1,9 @@
+## [13.17.8](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.7...v13.17.8) (2026-12-31)
+
+### Bug Fixes
+
+* keep Simulator file transfer paths inside their root folder ([#3243](https://github.com/appium/appium-xcuitest-driver/issues/3243)) ([a5b9be8](https://github.com/appium/appium-xcuitest-driver/commit/a5b9be898d5f6382873289cc496f2f07faba7297))
+
 ## [13.17.7](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.6...v13.17.7) (2026-12-31)
 
 ### Bug Fixes
