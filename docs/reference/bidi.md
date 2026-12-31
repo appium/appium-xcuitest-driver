@@ -20,7 +20,7 @@ Log capture can also be disabled using the [`appium:skipLogCapture`](./capabilit
 #### Event Type (CDDL)
 
 ```cddl
-log.entryAded = (
+log.entryAdded = (
   context: text,
   method: "log.entryAdded",
   params: {

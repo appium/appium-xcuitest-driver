@@ -436,7 +436,7 @@ Whether to automatically switch the active application to the system application
 (SpringBoard on iOS or PineBoard on tvOS) if a native alert element is detected. Decreases the
 performance of the active app detection.
 
-By defualt, the driver sets the app under test as active if XCTest identifies it as running in
+By default, the driver sets the app under test as active if XCTest identifies it as running in
 foreground. The presence of a native alert element does not change the value returned by XCTest,
 which results in the driver being blocked from interacting with the app. Changing this setting can
 avoid such issues.

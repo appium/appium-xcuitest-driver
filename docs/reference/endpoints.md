@@ -129,7 +129,8 @@ GET /session/:sessionId/element/:elementId/size
     Please use the standard [Get Element Rect](https://appium.io/docs/en/latest/reference/api/webdriver/#getelementrect)
     endpoint instead
 
-Returns the element's size in pixels.
+Returns the element's size. Native context size is reported in points, while web context size is
+reported in CSS pixels.
 
 #### Response
 
@@ -146,7 +147,7 @@ GET /session/:sessionId/location
 !!! warning "Deprecated"
 
     Please use the [`mobile: getSimulatedLocation`](./execute-methods.md#mobile-getsimulatedlocation)
-    execute method instead
+    execute method to retrieve a previously simulated location
 
 Returns the current location of the device under test.
 
@@ -200,6 +201,49 @@ The `location` parameter is an object with the following properties:
 
 `Record<string, float>` - object with the `latitude`, `longitude` and `altitude` float values
 
+### getLog
+
+```
+POST /session/:sessionId/log
+```
+
+> JSONWP documentation: [/session/:sessionId/log](https://www.selenium.dev/documentation/legacy/json_wire_protocol/#sessionsessionidlog)
+
+Retrieves the logs for a given log type. Supported log types can be retrieved using the
+[getLogTypes](#getlogtypes) endpoint.
+
+#### Parameters
+
+|Name|Type|Description|
+|--|--|--|
+|`type`|`string`|Log type to retrieve the logs for|
+
+#### Response
+
+`GetLogEntry[]` - an array of log entries.
+
+Typically a log entry is an object with the following properties:
+
+|Name|Description|Type|
+|--|--|--|
+|`level`|Level at which the message was logged|string|
+|`message`|Contents of the actual log message|string|
+|`timestamp`|Message timestamp (in milliseconds) in Unix format|number|
+
+### getLogTypes
+
+```
+GET /session/:sessionId/log/types
+```
+
+> JSONWP documentation: [/session/:sessionId/log/types](https://www.selenium.dev/documentation/legacy/json_wire_protocol/#sessionsessionidlogtypes)
+
+Retrieves the available log types that can be used to call the [getLog](#getlog) endpoint.
+
+#### Response
+
+`string[]` - an array of log types
+
 ## Appium Protocol
 
 ### startRecordingScreen
@@ -232,7 +276,7 @@ The following keys are supported:
 |<div style="width:12em">Name</div>|Type|Description|
 |--|--|--|
 |`videoType?`|`string`|The video codec to use. Passed to `ffmpeg` as the `-vcodec` flag. Set to `mjpeg` by default.|
-|`timeLimit?`|`integer`|The time limit of the recording. Passed to `ffmpeg` as the `-reconnect_delay_max` flag. Must be in range `[1..4200]`. Set to `180` by default.|
+|`timeLimit?`|`integer`|The time limit of the recording, in seconds. The recording is automatically stopped once this limit is reached. Passed to `ffmpeg` as the `-reconnect_delay_max` flag. Must be in range `[1..4200]`. Set to `180` by default.|
 |`videoQuality?`|`string` or `integer`|The recording quality. Overrides the [`mjpegServerScreenshotQuality`](./settings.md#mjpegserverscreenshotquality) setting. Must be either an integer in range `[1..100]`, or one of the following preset strings: `low` (`10`), `medium` (`25`), `high` (`75`), `photo` (`100`). Set to `medium` by default.|
 |`videoFps?`|`integer`|The framerate of the recording. Passed to `ffmpeg` as the `-r` flag. Overrides the [`mjpegServerFramerate`](./settings.md#mjpegserverframerate) setting. Must be in the range `[1..60]`. Set to `10` by default.|
 |`videoFilters?`|`string`|Video filters to use. Passed to `ffmpeg` as the `-vf` flag. Only a subset of `ffmpeg` filters are supported - see [`mobile: startScreenRecording`](./execute-methods.md#mobile-startscreenrecording). By default, a single frame is recorded and its canvas is used to scale and pad the video.|
@@ -288,12 +332,6 @@ The following keys are supported:
 `string` - the Base64-encoded string of the screen recording, or an empty string if `remotePath` is
 set
 
-### hideKeyboard
-
-```
-POST /session/:sessionId/appium/device/hide_keyboard
-```
-
 ### queryAppState
 
 ```
@@ -312,7 +350,7 @@ under the hood.
 
 |Name|Type|Description|
 |--|--|--|
-|`bundleId`|`string`|Bundle identifier of the app|
+|`bundleId` or `appId`|`string`|Bundle identifier of the app|
 
 #### Response
 
@@ -370,7 +408,7 @@ strings cannot be fetched, or no strings exist for the specified language.
 |<div style="width:7em">Name</div>|Type|Description|
 |--|--|--|
 |`language?`|`string`|Language whose strings should be retrieved. Set to `en` by default.|
-|`stringFile?`|`string`|Subpath under the app resources directory from where to retrieve strings from. If not specified, the root of the resources directory is used.|
+|`stringFile?`|`string`|File in the language's `.lproj` directory inside the application bundle, from which the strings should be retrieved. If not specified, all `.strings` and `.stringsdict` files in the `.lproj` directory are used.|
 
 #### Response
 
