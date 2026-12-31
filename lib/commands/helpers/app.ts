@@ -243,45 +243,44 @@ export async function onDownloadApp(this: AppDriver, opts: DownloadAppOptions): 
 /** Post-processes configured apps and reuses a valid cache entry when possible. */
 export async function onPostConfigureApp(
   this: AppDriver,
-  opts: PostProcessOptions,
+  // Older servers do not provide the hash of the current package
+  opts: PostProcessOptions & {packageHash?: string | null},
 ): Promise<PostProcessResult | false> {
   // Pick the previously cached entry if its integrity has been preserved
-  const appInfo = isPlainObject(opts.cachedAppInfo) ? (opts.cachedAppInfo as CachedAppInfo) : undefined;
-  const cachedPath = appInfo ? appInfo.fullPath : undefined;
-
-  const shouldUseCachedApp = async () => {
+  const getValidCachedPath = async (): Promise<string | undefined> => {
+    const appInfo = isPlainObject(opts.cachedAppInfo) ? (opts.cachedAppInfo as CachedAppInfo) : undefined;
+    const cachedPath = appInfo?.fullPath;
     if (!appInfo || !cachedPath || !(await fs.exists(cachedPath))) {
-      return false;
+      return;
     }
 
-    const isCachedPathAFile = (await fs.stat(cachedPath)).isFile();
-    if (isCachedPathAFile) {
-      return (await fs.hash(cachedPath)) === (appInfo.integrity as any)?.file;
-    }
-    // If the cached path is a folder then it is expected to be previously extracted from
-    // an archive located under appPath whose hash is stored as `cachedAppInfo.packageHash`
-    if (
-      !isCachedPathAFile &&
-      opts.cachedAppInfo?.packageHash &&
+    // `packageHash` is the hash of the package the cached app comes from. If it differs then another build
+    // has been published under the same link, or the local archive has been replaced
+    const isSamePackage =
+      appInfo.packageHash &&
       opts.appPath &&
       (await fs.exists(opts.appPath)) &&
       (await fs.stat(opts.appPath)).isFile() &&
-      opts.cachedAppInfo.packageHash === (await fs.hash(opts.appPath))
-    ) {
-      const nestedItemsCountInCache = (appInfo.integrity as any)?.folder;
-      if (nestedItemsCountInCache !== undefined) {
-        return (await fs.glob('**/*', {cwd: cachedPath})).length >= nestedItemsCountInCache;
-      }
+      appInfo.packageHash === (opts.packageHash ?? (await fs.hash(opts.appPath)));
+    if (!isSamePackage) {
+      return;
     }
 
-    return false;
+    const integrity = appInfo.integrity as {file?: string; folder?: number} | undefined;
+    const isUndamaged = (await fs.stat(cachedPath)).isFile()
+      ? (await fs.hash(cachedPath)) === integrity?.file
+      : integrity?.folder !== undefined && (await fs.glob('**/*', {cwd: cachedPath})).length >= integrity.folder;
+    return isUndamaged ? cachedPath : undefined;
   };
 
-  if (await shouldUseCachedApp()) {
-    if (!cachedPath) {
-      return false;
+  const cachedPath = await getValidCachedPath();
+  if (cachedPath) {
+    const source = opts.isUrl ? opts.originalAppLink : opts.appPath;
+    this.log.info(`Using '${cachedPath}' which was cached from '${source || 'unknown'}'`);
+    if (opts.isUrl && opts.appPath && opts.appPath !== cachedPath) {
+      // The same build has just been downloaded once more
+      await fs.rimraf(opts.appPath);
     }
-    this.log.info(`Using '${cachedPath}' which was cached from '${opts.appPath || 'unknown'}'`);
     return {appPath: cachedPath};
   }
 
