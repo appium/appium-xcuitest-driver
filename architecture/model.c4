@@ -20,7 +20,7 @@ model {
       metadata { paths ['lib/commands/types.ts', 'lib/commands/advanced-battery-types.ts', 'lib/commands/enum.ts'] }
     }
     utils = component 'utils' {
-      description 'Generic helpers (platform, language, element, image, timeout, Xcode); no knowledge of commands or devices.'
+      description 'Generic helpers (platform, language, element, image, timeout, file system, Xcode); no knowledge of commands or devices.'
       metadata { paths 'lib/utils/**' }
     }
     desired-caps = component 'desired-caps' {

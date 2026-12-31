@@ -7,6 +7,15 @@ export {cropBase64Image, requireSharp} from './image.js';
 export {limitTimeoutMs, TimeoutError, withTimeout} from './async.js';
 export {getAndCheckIosSdkVersion, getAndCheckXcodeVersion} from './xcode.js';
 export {FfmpegFiltergraphValidator} from './ffmpeg-filtergraph.js';
+export {
+  emptyFolder,
+  isFolder,
+  isLinkTo,
+  isSameItem,
+  isSymlink,
+  resolveRealPath,
+  resolveWithinRoot,
+} from './file-system.js';
 export {isConditionUnmetError, withoutImplicitWait} from './implicit-wait.js';
 export {
   toApiLevelRequirementText,
