@@ -416,7 +416,7 @@ describe('web calibration overlay', () => {
       sandbox.restore();
     }
   });
-  for (const [title, keyboard, expectedY, landscape] of [
+  for (const [title, keyboard, expectedY, landscape, appId] of [
     ['centers the taps above a docked keyboard', {x: 0, y: 450, width: 400, height: 200}, 250],
     ['keeps the taps at the center when no keyboard is shown', null, 350],
     [
@@ -430,6 +430,22 @@ describe('web calibration overlay', () => {
       106.5,
       {bottom: 105, taps: [99.5, 113.5, 85.5, 99.5]},
     ],
+    ...(
+      [
+        ['shifts after switching from a native app to Safari', '123', 85.5],
+        ['shifts for a Web Inspector proxy hosted by Safari', '456', 85.5],
+        ['keeps the same points in a hybrid webview when Safari is also available', '789', 99.5],
+      ] as const
+    ).map(
+      ([title, id, nextY]) =>
+        [
+          title,
+          {x: 0, y: 213, width: 667, height: 162},
+          106.5,
+          {bottom: 105, taps: [99.5, 113.5, nextY, nextY + 14]},
+          id,
+        ] as const,
+    ),
     [
       'retries above the toolbar if neither original point is in the visible strip',
       {x: 0, y: 213, width: 667, height: 162},
@@ -439,7 +455,7 @@ describe('web calibration overlay', () => {
   ] as const) {
     it(title, async () => {
       const driver = new XCUITestDriver({} as any);
-      driver.curContext = 'WEBVIEW_keyboard';
+      driver.curContext = appId ? `${appId}.1` : 'WEBVIEW_keyboard';
       const rect = landscape ? {x: 0, y: 0, width: 667, height: 375} : {x: 0, y: 50, width: 400, height: 600};
       const state = {
         innerWidth: rect.width,
@@ -471,7 +487,7 @@ describe('web calibration overlay', () => {
       const sandbox = sinon.createSandbox();
       try {
         const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
-        sandbox.stub(driver, 'isSafari').returns(true);
+        sandbox.stub(driver, 'isSafari').returns(!appId);
         sandbox.stub(driver, 'waitForAtom').callsFake(async (p: any) => await p);
         sandbox
           .stub(driver, 'findNativeElementOrElements')
@@ -488,12 +504,17 @@ describe('web calibration overlay', () => {
           );
         sandbox.stub(driver, 'mobileTap').callsFake(async (x: number, y: number) => {
           taps.push(y);
-          if (landscape && y >= landscape.bottom) {
+          if (landscape && y >= landscape.bottom && (!appId || taps.length === 2)) {
             return;
           }
           onClick({clientX: x - rect.x, clientY: y - rect.y});
         });
         driver._remote = {
+          appDict: {
+            'PID:123': {bundleId: 'com.apple.mobilesafari'},
+            'PID:456': {bundleId: 'com.apple.WebKit.WebContent', isProxy: true, hostId: 'PID:123'},
+            'PID:789': {bundleId: 'com.example.app'},
+          },
           executeAtom: async () => true,
           execute: async (script: string) => {
             if (script === toProgram(injectCalibrationOverlay)) {

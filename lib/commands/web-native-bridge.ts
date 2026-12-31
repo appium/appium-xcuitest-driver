@@ -3,6 +3,7 @@ import {errors, isErrorType} from 'appium/driver.js';
 import {util} from 'appium/support.js';
 import {retryInterval} from 'asyncbox';
 
+import {SAFARI_BUNDLE_ID} from '../device/safari-preferences.js';
 import type {XCUITestDriver} from '../driver.js';
 import {
   type FrameChainOffset,
@@ -274,6 +275,16 @@ async function computeViewportSignature(this: XCUITestDriver): Promise<string> {
   return `${this.curContext ?? ''}::${viewportSignature({...state, orientation})}::${JSON.stringify([currentDisplayId ?? null, x, y, width, height])}`;
 }
 
+// A native session can select Safari via includeSafariInWebviews. Context IDs
+// use "appId.pageId", while Web Inspector keys its applications by "PID:appId".
+function isSafariContext(this: XCUITestDriver): boolean {
+  const appId = this.curContext?.split('.')[0];
+  const apps = this.remote.appDict;
+  const app = apps[`PID:${appId}`];
+  const owner = app?.isProxy && app.hostId ? apps[app.hostId] : app;
+  return owner?.bundleId ? owner.bundleId === SAFARI_BUNDLE_ID : this.isSafari();
+}
+
 /**
  * Fits a fresh web-to-native calibration transform by injecting a temporary,
  * full-viewport click-capturing overlay into the current DOM, tapping it
@@ -296,10 +307,10 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
     const centerX = rect.x + rect.width / 2;
     const preferredY = await getCalibrationAnchorY.call(this, rect);
     const aboveKeyboard = preferredY < rect.y + rect.height / 2;
-    const canShift = aboveKeyboard && rect.width > rect.height && this.isSafari();
+    const landscapeKeyboard = aboveKeyboard && rect.width > rect.height;
     // Limit the upward shift to avoid probing near the top browser controls.
     const maxShift = Math.max(0, (preferredY - rect.y) / 2 - CALIBRATION_TAP_DELTA_PX);
-    const anchorY = canShift ? preferredY - Math.min(retryShift, maxShift) : preferredY;
+    const anchorY = landscapeKeyboard ? preferredY - Math.min(retryShift, maxShift) : preferredY;
     const missedTap = new Error('The calibration overlay has not observed this tap yet');
 
     await this.waitForAtom(this.remote.execute(toProgram(injectCalibrationOverlay)));
@@ -336,7 +347,7 @@ async function performCalibration(this: XCUITestDriver): Promise<CalibrationCach
     } catch (err) {
       // Landscape Safari can obscure part of the webview above the keyboard frame.
       // Only move the next pair up when a tap never reached the overlay.
-      if (err === missedTap && canShift) {
+      if (err === missedTap && landscapeKeyboard && isSafariContext.call(this)) {
         // If the first (upper) tap missed, move both points above it. Otherwise
         // the upper point worked and can become the lower point of the next pair.
         const spacing = 2 * CALIBRATION_TAP_DELTA_PX;
