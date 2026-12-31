@@ -20,9 +20,12 @@ export function injectCalibrationOverlay(): void {
   const w = window as CalibrationWindow;
   if (w.__appiumCalibrationOverlay) {
     w.__appiumCalibrationOverlay.remove();
+    delete w.__appiumCalibrationOverlay;
+    delete w.__appiumCalibrationTaps;
   }
   if (w.__appiumCalibrationFocusGuard) {
     w.removeEventListener('mousedown', w.__appiumCalibrationFocusGuard, true);
+    delete w.__appiumCalibrationFocusGuard;
   }
   const overlay = document.createElement('iframe');
   overlay.setAttribute('aria-hidden', 'true');
