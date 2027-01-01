@@ -70,13 +70,20 @@ selects the sole remaining candidate. Names also seen on ordinary pages are
 ignored. Older Remote Debugger versions retain the normal wait.
 
 When all new candidates are recognized blank pages, the driver also waits
-up to 500 ms, even for a single page. A normal URL makes the tab eligible
-immediately. If Safari never updates the URL, the driver selects the last
-blank candidate at the original deadline for compatibility.
+up to 500 ms, even for a single page. When the current page is still open and
+the only new candidate is blank, a previously unseen Inspector override name
+also triggers this wait. This weaker hint does not affect the choice between
+multiple new pages. A normal popup without an override is selected immediately,
+as is an unrecognized single popup with an older Remote Debugger. Setting the
+HTML title or `window.name` does not set the Inspector override.
 
-A single unrecognized blank tab is selected immediately. If an automatically
-selected blank page turns out to be an extension, the driver tries the other
-new tabs, then the previous page. An explicit selection cancels this behavior.
+A normal URL makes the tab eligible immediately. If Safari never updates the
+URL, the driver selects the last blank candidate at the original deadline.
+Repeated listings do not restart the timer. A custom Inspector override can
+therefore delay selection of an ordinary blank tab by up to 500 ms.
+If an automatically selected blank page turns out to be an extension, the driver
+tries the other new tabs, then the previous page. An explicit selection takes
+precedence over pending automatic selection and correction.
 
 ### Automatically entering the web view context on session start
 

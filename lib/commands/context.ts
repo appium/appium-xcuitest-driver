@@ -349,14 +349,16 @@ export async function onPageChange(
   let candidates = newPages;
   if (isSafari && newPages.at(-1)?.url === 'about:blank') {
     const remaining = newPages.filter((page) => !isRecognizedSafariBlank(page));
-    if (remaining.length === 1) {
-      // No hint is needed for an ordinary standalone popup.
+    // An unseen Inspector name is weaker evidence. Only defer a lone blank
+    // while the opener exists, without changing how we rank multiple new tabs.
+    const deferSingle = current && newPages.length === 1 && newPages[0].hasUnconfirmedInspectorName === true;
+    if (remaining.length === 1 && !deferSingle) {
       candidates = remaining;
     } else if (!remaining.length && !current && fallbackId) {
       // The opener closed. Use the surviving tab instead of a suspected background page.
       candidates = [];
     } else {
-      // A blank page with a known name may be the only new page on Safari activation.
+      // A background page may be the only new page on Safari activation.
       // Keep the current tab until a later listing resolves it or the original grace period expires.
       const deadline = pending?.deadline ?? Date.now() + SAFARI_BLANK_PAGE_GRACE_MS;
       if (!(await waitForSafariPages(this, appIdKey, newPages, deadline))) {
