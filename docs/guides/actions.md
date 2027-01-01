@@ -17,12 +17,13 @@ Give each source a unique string `id`. Use one pointer source per finger.
 | `pointer` | `pointerMove`, `pointerDown`, `pointerUp`, `pause` | Position a finger, mouse or pen, press, drag and release. See [cancellation](#release-and-cancellation) for `pointerCancel`. |
 | `key` | `keyDown`, `keyUp`, `pause` | Type text or hold modifiers where XCTest supports key events. |
 | `none` | `pause` | Requires [shared ticks](#shared-ticks). Sets a wait without adding a contact. |
-| `wheel` | `scroll` | Unsupported by native WebDriverAgent (WDA). Use a touch drag or [mobile: scroll](../reference/execute-methods.md#mobile-scroll). |
+| `wheel` | `scroll` | Unsupported in native context. Use a touch drag or [`mobile: scroll`](../reference/execute-methods.md#mobile-scroll). |
 
 ## Timing a Press
 
-This request asks WDA to hold a finger at `(100, 200)` for 400 ms. Pick a point inside your target.
-Put the pause directly on the finger so the gesture works with or without shared ticks.
+This request asks WebDriverAgent (WDA) to hold a finger at `(100, 200)` for 400 ms.
+Pick a point inside your target. Put the pause directly on the finger so the
+gesture works with or without shared ticks.
 
 ```json
 {
@@ -153,8 +154,9 @@ the cancel and the preceding action in that source. With shared ticks, it
 replaces both with zero-duration pauses to preserve subsequent tick indices.
 Cancellation cannot interrupt a gesture already playing.
 
-See [WDA's W3C Actions guide](https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/docs/w3c-actions.md)
-for input ranges and timing limits. See [iOS Input Events](input-events.md)
-for how XCTest represents touches. For web contexts, see
-[W3C Actions with Web Elements](input-events.md#w3c-actions-with-web-elements)
-and [Safari automation sessions](../reference/execute-methods.md#mobile-startautomationsession).
+## Further Reading
+
+* [WDA's W3C Actions guide](https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/docs/w3c-actions.md) covers input ranges and timing limits.
+* [iOS Input Events](input-events.md) explains how XCTest represents touches.
+* [W3C Actions with Web Elements](input-events.md#w3c-actions-with-web-elements) describes how the default atoms backend resolves web element origins.
+* [`mobile: startAutomationSession`](../reference/execute-methods.md#mobile-startautomationsession) starts an automation session in the current Safari web view.
