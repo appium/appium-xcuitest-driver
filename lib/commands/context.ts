@@ -1,3 +1,5 @@
+import {setTimeout as delay} from 'node:timers/promises';
+
 import type {StringRecord} from '@appium/types';
 import type {Simulator} from 'appium-ios-simulator';
 import {createRemoteDebugger, RemoteDebugger, type RemoteDebuggerOptions} from 'appium-remote-debugger';
@@ -45,6 +47,8 @@ declare module '../driver.js' {
 
 const DEFAULT_REMOTE_DEBUGGER_CONNECT_TIMEOUT_MS = 5000;
 const DEFAULT_LIST_WEB_FRAMES_RETRIES = 20;
+const SAFARI_BLANK_PAGE_GRACE_MS = 500;
+const SAFARI_EXTENSION_URL = /^safari-web-extension:/i;
 
 /**
  * Retrieves the list of available contexts and their associated views.
@@ -231,6 +235,11 @@ export async function mobileGetContexts(this: XCUITestDriver, waitForWebviewMs: 
   }
 }
 
+function cancelSafariSelection(driver: XCUITestDriver): void {
+  driver._pendingSafariPages = undefined;
+  driver._provisionalSafariPage = undefined;
+}
+
 /**
  * Handles page change notifications from the remote debugger.
  *
@@ -244,6 +253,11 @@ export async function onPageChange(
 ): Promise<void> {
   this.log.debug(`Remote debugger notified us of a new page listing: ${JSON.stringify(pageChangeNotification)}`);
   if (this.selectingNewPage) {
+    const provisional = this._provisionalSafariPage;
+    if (provisional?.context.startsWith(`${pageChangeNotification.appIdKey}.`)) {
+      provisional.listing = pageChangeNotification;
+      return;
+    }
     this.log.debug('We are in the middle of selecting a page, ignoring');
     return;
   }
@@ -254,36 +268,43 @@ export async function onPageChange(
 
   const {appIdKey, pageArray} = pageChangeNotification;
 
-  const newIds: string[] = [];
-  const newPages: string[] = [];
-  let keyId: string | null = null;
+  const isSafari = this.isSafari();
+  const pages = new Map<string, Page>();
+  const newPages: Page[] = [];
+  let fallbackId: string | null = null;
   for (const page of pageArray) {
     const id = page.id.toString();
-    newIds.push(id);
-    if (page.isKey) {
-      keyId = id;
-    }
+    pages.set(id, page);
     const contextId = `${appIdKey}.${id}`;
+    const known = this.contexts.includes(contextId);
 
-    // add if this is a new page
-    if (!this.contexts.includes(contextId)) {
+    // Keep extension pages addressable by ID, even when they appear alongside a new tab.
+    // They can also have isKey set after an explicit selection.
+    if (isSafari && SAFARI_EXTENSION_URL.test(page.url)) {
+      if (!known) {
+        this.contexts.push(contextId);
+      }
+      continue;
+    }
+
+    // Preserve the last key page, or the first eligible page if none has a key.
+    if ((!isSafari || !isRecognizedSafariBlank(page)) && (page.isKey || fallbackId === null)) {
+      fallbackId = id;
+    }
+
+    if (!known || this._pendingSafariPages?.ids.has(contextId)) {
       if (isUrlIgnored(page.url, this.opts.safariIgnoreWebHostnames)) {
         this.log.info(
           `Not tracking '${page.url}' page because it is blacklisted. ` +
             `'safariIgnoreWebHostnames'=${this.opts.safariIgnoreWebHostnames}`,
         );
       } else {
-        newPages.push(id);
-        this.contexts.push(contextId);
+        newPages.push(page);
+        if (!known) {
+          this.contexts.push(contextId);
+        }
       }
     }
-  }
-
-  if (!keyId) {
-    // if there is no key id, pull the first id from the page array and use that
-    // as a stand in
-    this.log.debug('No key id found. Choosing first id from page array');
-    keyId = newIds[0] || null;
   }
 
   if (!util.hasValue(this.curContext)) {
@@ -296,23 +317,70 @@ export async function onPageChange(
     return;
   }
 
+  const current = pages.get(curPageIdKey);
+  const provisional = this._provisionalSafariPage;
+  let replacement: Page | undefined;
+  if (provisional && current?.url !== 'about:blank') {
+    this._provisionalSafariPage = undefined;
+    if (
+      provisional.context === this.curContext &&
+      current &&
+      SAFARI_EXTENSION_URL.test(current.url) &&
+      !newPages.length
+    ) {
+      // The URL arrived after selection. Prefer the other new tab, then the opener.
+      for (const id of provisional.alternatives) {
+        const page = pages.get(id);
+        if (
+          page &&
+          !SAFARI_EXTENSION_URL.test(page.url) &&
+          !isRecognizedSafariBlank(page) &&
+          !isUrlIgnored(page.url, this.opts.safariIgnoreWebHostnames)
+        ) {
+          replacement = page;
+          break;
+        }
+      }
+    }
+  }
+
+  const pending = this._pendingSafariPages;
+  this._pendingSafariPages = undefined;
+  let candidates = newPages;
+  if (isSafari && newPages.at(-1)?.url === 'about:blank') {
+    const remaining = newPages.filter((page) => !isRecognizedSafariBlank(page));
+    if (remaining.length === 1) {
+      // No hint is needed for an ordinary standalone popup.
+      candidates = remaining;
+    } else if (!remaining.length && !current && fallbackId) {
+      // The opener closed. Use the surviving tab instead of a suspected background page.
+      candidates = [];
+    } else {
+      // A blank page with a known name may be the only new page on Safari activation.
+      // Keep the current tab until a later listing resolves it or the original grace period expires.
+      const deadline = pending?.deadline ?? Date.now() + SAFARI_BLANK_PAGE_GRACE_MS;
+      if (!(await waitForSafariPages(this, appIdKey, newPages, deadline))) {
+        return;
+      }
+    }
+  }
+  const candidate = candidates.at(-1) ?? replacement;
+
   let newPage: string | null = null;
-  if (newPages.length) {
-    newPage = newPages.at(-1) as string;
+  if (candidate) {
+    newPage = candidate.id.toString();
     this.log.debug(`We have new pages, selecting page '${newPage}'`);
-  } else if (!newIds.includes(curPageIdKey)) {
+  } else if (!current) {
     this.log.debug('New page listing from remote debugger does not contain ' + 'current window; assuming it is closed');
-    if (!util.hasValue(keyId)) {
-      this.log.error(
-        'Do not have our current window anymore, and there ' + 'are not any more to load! Doing nothing...',
-      );
+    if (!util.hasValue(fallbackId)) {
+      this.log.debug('No remaining page is eligible for automatic selection');
       this.setCurrentUrl(null);
       return;
     }
 
-    this.log.debug(`Debugger already selected page '${keyId}', ` + `confirming that choice.`);
-    this.curContext = `${appIdKey}.${keyId}`;
-    newPage = keyId;
+    this.log.debug(`Current window closed, selecting page '${fallbackId}'`);
+    this.curContext = `${appIdKey}.${fallbackId}`;
+    newPage = fallbackId;
   } else {
     // at this point, there are no new pages, and the current page still exists
     this.log.debug('New page listing is same as old, doing nothing');
@@ -320,8 +388,7 @@ export async function onPageChange(
 
   // make sure that the page listing isn't indicating a redirect
   if (util.hasValue(this.curContext)) {
-    const currentPageId = parseInt(String(this.curContext.split('.').at(-1)), 10);
-    const page = pageArray.find((p) => parseInt(String(p.id), 10) === currentPageId);
+    const page = replacement ?? current ?? (newPage ? pages.get(newPage) : undefined);
     if (page && page.url !== this.getCurrentUrl()) {
       this.log.debug(`Redirected from '${this.getCurrentUrl()}' to '${page.url}'`);
       this.setCurrentUrl(page.url);
@@ -332,24 +399,71 @@ export async function onPageChange(
     this.selectingNewPage = true;
     const oldContext = this.curContext;
     const oldWebviewContext = this._lastWebviewContext;
+    cancelSafariSelection(this);
     this.curContext = this._lastWebviewContext = `${appIdKey}.${newPage}`;
+    if (isSafari && candidate?.url === 'about:blank') {
+      this._provisionalSafariPage = {
+        context: this.curContext,
+        alternatives:
+          replacement && provisional
+            ? provisional.alternatives.filter((id) => id !== newPage)
+            : [
+                ...candidates
+                  .slice(0, -1)
+                  .reverse()
+                  .map(({id}) => String(id)),
+                curPageIdKey,
+              ],
+      };
+    }
     try {
       await this.remote.selectPage(appIdKey, parseInt(newPage, 10));
       await notifyBiDiContextChange.bind(this)();
     } catch (e: any) {
       this.log.warn(`Failed to select page: ${e.message}`);
+      this._provisionalSafariPage = undefined;
       this.curContext = oldContext;
       this._lastWebviewContext = oldWebviewContext;
     } finally {
       this.selectingNewPage = false;
     }
+    const deferred = this._provisionalSafariPage?.listing;
+    if (deferred) {
+      delete this._provisionalSafariPage?.listing;
+      await this.onPageChange(deferred);
+    }
   }
+}
+
+function isRecognizedSafariBlank(page: Page): boolean {
+  return page.url === 'about:blank' && page.matchesKnownExtensionName === true;
+}
+
+async function waitForSafariPages(
+  driver: XCUITestDriver,
+  appIdKey: string,
+  pages: Page[],
+  deadline: number,
+): Promise<boolean> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    return true;
+  }
+  const batch = {ids: new Set(pages.map(({id}) => `${appIdKey}.${id}`)), deadline};
+  driver._pendingSafariPages = batch;
+  await delay(remaining);
+  if (driver._pendingSafariPages !== batch) {
+    return false;
+  }
+  driver._pendingSafariPages = undefined;
+  return !!driver._remote?.isConnected;
 }
 
 /**
  * Disconnects from the remote debugger and cleans up context state.
  */
 export async function stopRemote(this: XCUITestDriver): Promise<void> {
+  cancelSafariSelection(this);
   if (!this._remote) {
     return;
   }
@@ -526,17 +640,20 @@ export async function setContext(
     alreadyInContext(strName.replace(WEBVIEW_BASE, ''), this.curContext)
   ) {
     // already in the named context, no need to do anything
+    cancelSafariSelection(this);
     this.log.debug(`Already in '${strName || NATIVE_WIN}' context. Doing nothing.`);
     return;
   }
   if (isNativeContext(strName)) {
     // switching into the native context
+    cancelSafariSelection(this);
     this.curContext = null;
     await notifyBiDiContextChange.bind(this)();
     return;
   }
 
   const contextId = await resolveWebviewContextId.call(this, strName);
+  cancelSafariSelection(this);
   await stopPerformanceLog.call(this);
   await selectWebviewPage.call(this, contextId, skipReadyCheck);
 

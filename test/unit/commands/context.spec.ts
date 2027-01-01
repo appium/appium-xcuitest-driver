@@ -331,6 +331,255 @@ describe('context', function () {
   });
 
   describe('onPageChange', function () {
+    describe('Safari extension pages', function () {
+      const appIdKey = '5191';
+      const parent = {id: 1, url: 'https://example.test/', isKey: true};
+      const popup = {id: 2, url: 'about:blank', isKey: false};
+      const extension = {id: 3, url: 'safari-web-extension://ext.test/background.html', isKey: false};
+
+      function setup() {
+        const driver = new XCUITestDriver({} as any);
+        driver.safari = true;
+        driver.curContext = '5191.1';
+        driver.contexts = ['5191.1'];
+        const selected: number[] = [];
+        driver._remote = {
+          isConnected: true,
+          selectPage: async (_app: string, id: number) => selected.push(id),
+        } as any;
+        return {driver, selected};
+      }
+
+      it('keeps extension pages available for explicit selection without switching to them', async function () {
+        const {driver, selected} = setup();
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        assert.equal(driver.curContext, '5191.1');
+        assert.deepEqual(selected, []);
+
+        await driver.setContext('WEBVIEW_5191.3');
+        await driver.onPageChange({appIdKey, pageArray: [parent, {...extension, isKey: true}]});
+        assert.equal(driver.curContext, '5191.3');
+        assert.deepEqual(selected, [3]);
+      });
+
+      it('selects the last new tab even when a background page follows a blank popup', async function () {
+        const {driver, selected} = setup();
+        const tab = {id: 4, url: 'https://example.test/tab', isKey: false};
+        await driver.onPageChange({appIdKey, pageArray: [parent, tab, popup, extension]});
+        await driver.onPageChange({
+          appIdKey,
+          pageArray: [parent, tab, {...popup, url: 'https://example.test/popup'}, extension],
+        });
+        assert.deepEqual(selected, [2]);
+      });
+
+      const twoBlanks = {appIdKey, pageArray: [parent, popup, {...extension, url: 'about:blank'}]};
+
+      const recognized = {...extension, url: 'about:blank', matchesKnownExtensionName: true};
+
+      it('selects the sole other tab on the first listing regardless of blank page order', async function () {
+        for (const tabs of [
+          [popup, recognized],
+          [recognized, popup],
+          [popup, recognized, {...recognized, id: 4}],
+        ]) {
+          const {driver, selected} = setup();
+          const initial = driver.onPageChange({appIdKey, pageArray: [parent, ...tabs]});
+          assert.deepEqual(selected, [2]);
+          assert.equal(driver._pendingSafariPages, undefined);
+          await initial;
+          await driver.onPageChange({appIdKey, pageArray: [parent, popup, extension]});
+          assert.deepEqual(selected, [2]);
+          assert.equal(driver.curContext, '5191.2');
+        }
+      });
+
+      it('still allows explicitly selecting a recognized blank page', async function () {
+        const {driver, selected} = setup();
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, recognized]});
+        await driver.setContext('WEBVIEW_5191.3');
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, extension]});
+        assert.deepEqual(selected, [2, 3]);
+        assert.equal(driver.curContext, '5191.3');
+      });
+
+      it('keeps the grace period if zero or multiple unrecognized candidates remain', async function () {
+        for (const tabs of [
+          [popup, {...popup, id: 4}, recognized],
+          [{...recognized, id: 2}, recognized],
+        ]) {
+          const {driver, selected} = setup();
+          const initial = driver.onPageChange({appIdKey, pageArray: [parent, ...tabs]});
+          assert.deepEqual(selected, []);
+          assert.ok(driver._pendingSafariPages);
+          await driver.onPageChange({appIdKey, pageArray: [parent, popup, extension]});
+          await initial;
+          assert.deepEqual(selected, [2]);
+        }
+      });
+
+      it('keeps the opener when only known background pages appear on activation', async function () {
+        for (const tabs of [[recognized], [{...extension, id: 4}, recognized], [recognized, {...recognized, id: 4}]]) {
+          const {driver, selected} = setup();
+          const initial = driver.onPageChange({appIdKey, pageArray: [parent, ...tabs]});
+          assert.deepEqual(selected, []);
+          assert.equal(driver.curContext, '5191.1');
+          assert.ok(driver._pendingSafariPages);
+          await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+          await initial;
+          assert.deepEqual(selected, []);
+          assert.equal(driver._pendingSafariPages, undefined);
+        }
+      });
+
+      it('selects a suspected background as soon as it resolves to an ordinary tab', async function () {
+        const {driver, selected} = setup();
+        const initial = driver.onPageChange({appIdKey, pageArray: [parent, recognized]});
+        assert.deepEqual(selected, []);
+        await driver.onPageChange({appIdKey, pageArray: [parent, {...extension, url: 'https://example.test/tab'}]});
+        assert.deepEqual(selected, [3]);
+        await initial;
+        assert.deepEqual(selected, [3]);
+      });
+
+      it('uses the original deadline for a suspected background that stays blank', async function () {
+        const {driver, selected} = setup();
+        const listing = {appIdKey, pageArray: [parent, recognized]};
+        const initial = driver.onPageChange(listing);
+        const deadline = driver._pendingSafariPages?.deadline;
+        assert.ok(deadline);
+        const update = driver.onPageChange(listing);
+        assert.equal(driver._pendingSafariPages?.deadline, deadline);
+        assert.deepEqual(selected, []);
+        await Promise.all([initial, update]);
+        assert.deepEqual(selected, [3]);
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        assert.deepEqual(selected, [3, 1]);
+      });
+
+      it('respects an explicit choice of the only recognized blank page', async function () {
+        const {driver, selected} = setup();
+        const initial = driver.onPageChange({appIdKey, pageArray: [parent, recognized]});
+        assert.deepEqual(selected, []);
+        await driver.setContext('WEBVIEW_5191.3');
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        await initial;
+        assert.deepEqual(selected, [3]);
+        assert.equal(driver.curContext, '5191.3');
+      });
+
+      it('falls back to a surviving tab when the opener closes during the wait', async function () {
+        const {driver, selected} = setup();
+        driver.contexts.push('5191.2');
+        const initial = driver.onPageChange({appIdKey, pageArray: [parent, popup, recognized]});
+        await driver.onPageChange({appIdKey, pageArray: [popup, {...recognized, isKey: true}]});
+        await initial;
+        assert.deepEqual(selected, [2]);
+      });
+
+      it('ignores name hints outside Safari', async function () {
+        const {driver, selected} = setup();
+        driver.safari = false;
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, recognized]});
+        assert.deepEqual(selected, [3]);
+      });
+
+      it('can correct a provisional choice if the other tab becomes an extension', async function () {
+        const {driver, selected} = setup();
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, recognized]});
+        await driver.onPageChange({appIdKey, pageArray: [parent, {...extension, id: 2}, extension]});
+        assert.deepEqual(selected, [2, 1]);
+      });
+
+      it('resolves simultaneous blank pages without connecting to the extension first', async function () {
+        const {driver, selected} = setup();
+        const initial = driver.onPageChange(twoBlanks);
+        assert.deepEqual(selected, []);
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, extension]});
+        await initial;
+        assert.deepEqual(selected, [2]);
+      });
+
+      it('retains the last new page when both pages stay blank', async function () {
+        const {driver, selected} = setup();
+        await Promise.all([driver.onPageChange(twoBlanks), driver.onPageChange(twoBlanks)]);
+        assert.deepEqual(selected, [3]);
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, extension]});
+        assert.deepEqual(selected, [3, 2]);
+        assert.equal(driver.getCurrentUrl(), popup.url);
+      });
+
+      it('recovers if an extension URL arrives while the blank page is being selected', async function () {
+        const {driver, selected} = setup();
+        const initial = driver.onPageChange({appIdKey, pageArray: [parent, {...extension, url: 'about:blank'}]});
+        assert.deepEqual(selected, [3]);
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        await initial;
+        assert.deepEqual(selected, [3, 1]);
+        assert.equal(driver.curContext, '5191.1');
+      });
+
+      it('respects explicit re-selection of a blank page even when it becomes an extension', async function () {
+        const {driver, selected} = setup();
+        await driver.onPageChange({appIdKey, pageArray: [parent, {...extension, url: 'about:blank'}]});
+        await driver.setContext('WEBVIEW_5191.3');
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        assert.deepEqual(selected, [3]);
+        assert.equal(driver.curContext, '5191.3');
+      });
+
+      it('does not override an explicit choice while Safari resolves blank pages', async function () {
+        const {driver, selected} = setup();
+        const initial = driver.onPageChange(twoBlanks);
+        await driver.setContext('WEBVIEW_5191.3');
+        await driver.onPageChange({appIdKey, pageArray: [parent, popup, extension]});
+        await initial;
+        assert.equal(driver.curContext, '5191.3');
+        assert.deepEqual(selected, [3]);
+      });
+
+      it('cancels pending selection when switching to native', async function () {
+        const {driver, selected} = setup();
+        const initial = driver.onPageChange(twoBlanks);
+        await driver.setContext('NATIVE_APP');
+        await initial;
+        assert.equal(driver.curContext, null);
+        assert.deepEqual(selected, []);
+      });
+
+      it('skips a connected extension when the current tab closes', async function () {
+        const {driver, selected} = setup();
+        driver.opts.safariIgnoreWebHostnames = 'ext.test';
+        driver.contexts.push('5191.2', '5191.3');
+        driver.curContext = '5191.2';
+        await driver.onPageChange({appIdKey, pageArray: [parent, {...extension, isKey: true}]});
+        assert.deepEqual(selected, [1]);
+      });
+
+      it('falls back to the first ordinary page when no page has a key', async function () {
+        const {driver, selected} = setup();
+        driver.contexts.push('5191.2', '5191.3');
+        driver.curContext = '5191.2';
+        await driver.onPageChange({appIdKey, pageArray: [extension, {...parent, isKey: false}]});
+        assert.deepEqual(selected, [1]);
+      });
+
+      it('does not connect automatically when only an extension remains', async function () {
+        const {driver, selected} = setup();
+        driver.setCurrentUrl(parent.url);
+        await driver.onPageChange({appIdKey, pageArray: [extension]});
+        assert.deepEqual(selected, []);
+        assert.equal(driver.getCurrentUrl(), null);
+      });
+
+      it('preserves automatic selection outside Safari', async function () {
+        const {driver, selected} = setup();
+        driver.safari = false;
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        assert.deepEqual(selected, [3]);
+      });
+    });
+
     const pageChangeNotification = {
       appIdKey: '5191',
       pageArray: [
