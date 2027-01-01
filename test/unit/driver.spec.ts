@@ -6,9 +6,9 @@ import xcode from 'appium-xcode';
 import {WebDriverProxy} from 'appium/driver.js';
 import sinon from 'sinon';
 
+import type {XCUITestDriverOpts} from '../../lib/capabilities/types.js';
 import * as appModule from '../../lib/commands/helpers/app.js';
 import * as validationModule from '../../lib/commands/helpers/validation.js';
-import type {XCUITestDriverOpts} from '../../lib/desired-caps.js';
 import * as realDeviceDriverOpsModule from '../../lib/device/real-device-driver-ops.js';
 import {RealDevice} from '../../lib/device/real-device-management.js';
 import * as simulatorManagementModule from '../../lib/device/simulator-management.js';

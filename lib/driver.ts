@@ -8,7 +8,6 @@ import type {
   DefaultCreateSessionResult,
   StringRecord,
   ExternalDriver,
-  W3CDriverCaps,
   DriverCaps,
   TimeoutValue,
 } from '@appium/types';
@@ -22,6 +21,9 @@ import {LRUCache} from 'lru-cache';
 
 import {AppInfosCache} from './app-infos-cache.js';
 import {bidiEventMap} from './bidi-event-map.js';
+import {desiredCapConstraints, type XCUITestDriverConstraints} from './capabilities/constraints.js';
+import {DEFAULT_TIMEOUT_KEY, validateSessionCapabilities} from './capabilities/session.js';
+import type {W3CXCUITestDriverCaps, XCUITestDriverOpts} from './capabilities/types.js';
 import * as activeAppInfoCommands from './commands/active-app-info.js';
 import * as alertCommands from './commands/alert.js';
 import * as appManagementCommands from './commands/app-management.js';
@@ -47,11 +49,11 @@ import * as findCommands from './commands/find.js';
 import * as generalCommands from './commands/general.js';
 import * as geolocationCommands from './commands/geolocation.js';
 import * as gestureCommands from './commands/gesture.js';
-import {installAUT, onDownloadApp, onPostConfigureApp, parseOtherApps} from './commands/helpers/app.js';
+import {installAUT, onDownloadApp, onPostConfigureApp} from './commands/helpers/app.js';
 import {handleMjpegOptions, type MJpegStream} from './commands/helpers/mjpeg.js';
 import {getDriverInfo, printUser} from './commands/helpers/runtime.js';
 import {removeAllSessionWebSocketHandlers, shouldSetInitialSafariUrl} from './commands/helpers/session.js';
-import {DEFAULT_TIMEOUT_KEY, checkAppPresent, normalizeCommandTimeouts} from './commands/helpers/validation.js';
+import {checkAppPresent} from './commands/helpers/validation.js';
 import * as increaseContrastCommands from './commands/increase-contrast.js';
 import * as iohidCommands from './commands/iohid.js';
 import * as keyboardCommands from './commands/keyboard.js';
@@ -94,7 +96,6 @@ import * as webCommands from './commands/web.js';
 import * as windowCommands from './commands/window.js';
 import * as xctestRecordScreenCommands from './commands/xctest-record-screen.js';
 import * as xctestCommands from './commands/xctest.js';
-import {desiredCapConstraints, type XCUITestDriverConstraints, type XCUITestDriverOpts} from './desired-caps.js';
 import {DeviceConnectionsFactory} from './device/device-connections-factory.js';
 import {DeviceDiscovery, type DeviceDiscoveryResult} from './device/device-discovery.js';
 import type {MediaStream} from './device/media-stream/stream.js';
@@ -122,7 +123,6 @@ import type {CalibrationCacheEntry, IConditionInducer, LifecycleData} from './ty
 import {
   getAndCheckXcodeVersion,
   isEmpty,
-  isPlainObject,
   getScriptTimeoutMs,
   isWatchOs,
   limitTimeoutMs,
@@ -280,8 +280,6 @@ const NO_PROXY_WEB_LIST: RouteMatcher[] = [
   ...NO_PROXY_NATIVE_LIST,
 ] as RouteMatcher[];
 /* eslint-enable no-useless-escape */
-
-export type W3CXCUITestDriverCaps = W3CDriverCaps<XCUITestDriverConstraints>;
 
 export class XCUITestDriver
   extends BaseDriver<XCUITestDriverConstraints, StringRecord>
@@ -718,131 +716,12 @@ export class XCUITestDriver
       return false;
     }
 
-    // make sure that the capabilities have one of `app` or `bundleId`
-    if (String(caps.browserName).toLowerCase() !== 'safari' && !caps.app && !caps.bundleId) {
-      this.log.info(
-        'The desired capabilities include neither an app nor a bundleId. ' +
-          'WebDriverAgent will be started without the default app',
-      );
-    }
-
-    if (!util.coerceVersion(String(caps.platformVersion), false)) {
-      this.log.warn(
-        `'platformVersion' capability ('${caps.platformVersion}') is not a valid version number. ` +
-          `Consider fixing it or be ready to experience an inconsistent driver behavior.`,
-      );
-    }
-
-    const verifyProcessArgument = (processArguments: {args: string[]; env: Record<string, string>}) => {
-      const {args, env} = processArguments;
-      if (args != null && !Array.isArray(args)) {
-        throw this.log.errorWithException('processArguments.args must be an array of strings');
-      }
-      if (env != null && !isPlainObject(env)) {
-        throw this.log.errorWithException('processArguments.env must be an object <key,value> pair {a:b, c:d}');
-      }
-    };
-
-    // `processArguments` should be JSON string or an object with arguments and/ environment details
-    if (caps.processArguments) {
-      if (typeof caps.processArguments === 'string') {
-        try {
-          // try to parse the string as JSON
-          caps.processArguments = JSON.parse(caps.processArguments as string);
-          verifyProcessArgument(caps.processArguments as {args: string[]; env: Record<string, string>});
-        } catch (err) {
-          throw this.log.errorWithException(
-            `processArguments must be a JSON format or an object with format {args : [], env : {a:b, c:d}}. ` +
-              `Both environment and argument can be null. Error: ${String(err)}`,
-          );
-        }
-      } else if (isPlainObject(caps.processArguments)) {
-        verifyProcessArgument(caps.processArguments as {args: string[]; env: Record<string, string>});
-      } else {
-        throw this.log.errorWithException(
-          `'processArguments must be an object, or a string JSON object with format {args : [], env : {a:b, c:d}}. ` +
-            `Both environment and argument can be null.`,
-        );
-      }
-    }
-
-    // there is no point in having `keychainPath` without `keychainPassword`
-    if ((caps.keychainPath && !caps.keychainPassword) || (!caps.keychainPath && caps.keychainPassword)) {
-      throw this.log.errorWithException(
-        `If 'keychainPath' is set, 'keychainPassword' must also be set (and vice versa).`,
-      );
-    }
+    validateSessionCapabilities(caps, this.log, this.helpers);
 
     // `resetOnSessionStartOnly` should be set to true by default
     this.opts.resetOnSessionStartOnly =
       !util.hasValue(this.opts.resetOnSessionStartOnly) || this.opts.resetOnSessionStartOnly;
     this.opts.useNewWDA = util.hasValue(this.opts.useNewWDA) ? this.opts.useNewWDA : false;
-
-    if (caps.commandTimeouts) {
-      caps.commandTimeouts = normalizeCommandTimeouts(caps.commandTimeouts as string | number | Record<string, number>);
-    }
-
-    if (typeof caps.webDriverAgentUrl === 'string') {
-      try {
-        new URL(caps.webDriverAgentUrl);
-      } catch {
-        throw this.log.errorWithException(
-          `'webDriverAgentUrl' capability is expected to contain a valid WebDriverAgent server URL. ` +
-            `'${caps.webDriverAgentUrl}' is given instead`,
-        );
-      }
-    }
-
-    if (caps.browserName) {
-      if (caps.bundleId) {
-        throw this.log.errorWithException(`'browserName' cannot be set together with 'bundleId' capability`);
-      }
-      // warn if the capabilities have both `app` and `browser, although this
-      // is common with selenium grid
-      if (caps.app) {
-        this.log.warn(`The capabilities should generally not include both an 'app' and a 'browserName'`);
-      }
-    }
-
-    if (caps.permissions) {
-      try {
-        for (const [bundleId, perms] of Object.entries(JSON.parse(caps.permissions))) {
-          if (typeof bundleId !== 'string') {
-            throw new Error(`'${JSON.stringify(bundleId)}' must be a string`);
-          }
-          if (!isPlainObject(perms)) {
-            throw new Error(`'${JSON.stringify(perms)}' must be a JSON object`);
-          }
-        }
-      } catch (e) {
-        throw this.log.errorWithException(
-          `'${caps.permissions}' is expected to be a valid object with format ` +
-            `{"<bundleId1>": {"<serviceName1>": "<serviceStatus1>", ...}, ...}. Original error: ${(e as Error).message}`,
-        );
-      }
-    }
-
-    if (caps.platformVersion && !util.coerceVersion(caps.platformVersion, false)) {
-      throw this.log.errorWithException(
-        `'platformVersion' must be a valid version number. ` + `'${caps.platformVersion}' is given instead.`,
-      );
-    }
-
-    if (caps.otherApps != null) {
-      parseOtherApps(this, caps.otherApps);
-    }
-
-    // additionalWebviewBundleIds is an array, JSON array, or string
-    if (caps.additionalWebviewBundleIds) {
-      caps.additionalWebviewBundleIds = this.helpers.parseCapsArray(
-        caps.additionalWebviewBundleIds as string | string[],
-      );
-    }
-
-    // ignoredWebviewBundleIds is an array, JSON array, or string
-    if (caps.ignoredWebviewBundleIds) {
-      caps.ignoredWebviewBundleIds = this.helpers.parseCapsArray(caps.ignoredWebviewBundleIds as string | string[]);
-    }
 
     // finally, return true since the superclass check passed, as did this
     return true;
