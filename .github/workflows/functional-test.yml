@@ -74,6 +74,12 @@ jobs:
         with:
           xcode-version: '${{ matrix.xcodeVersion }}'
 
+      # The first session otherwise pays for a cold SDK lookup inside appium-xcode's 15s timeout.
+      - name: Check iOS simulator SDK
+        if: matrix.target == 'ios'
+        timeout-minutes: 2
+        run: xcrun --sdk iphonesimulator --show-sdk-version
+
       - name: Select simulator target
         id: simTarget
         # ios exercises iOS; tvos/watchos need their own OS/device/version.
