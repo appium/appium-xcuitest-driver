@@ -18,7 +18,8 @@ import {toFunctionBody, toProgram} from '../page-scripts/serialize.js';
 import type {CalibrationCacheEntry, CalibrationData, CalibrationSample, ViewportState} from '../types.js';
 import {isEmpty, toErrorMessage, withoutImplicitWait} from '../utils/index.js';
 import {requireWebContext} from './helpers/guards.js';
-import type {AtomsElement} from './types.js';
+import {findSafariWindow, readSafariRect, readSafariGeometry, sameRect} from './helpers/safari-window.js';
+import type {AtomsElement, WebPoint, WebPointBatch} from './types.js';
 
 declare module '../driver.js' {
   interface XCUITestDriver {
@@ -28,6 +29,9 @@ declare module '../driver.js' {
     translateMeasuredWebCoords(
       ...args: Parameters<typeof translateMeasuredWebCoords>
     ): ReturnType<typeof translateMeasuredWebCoords>;
+    translateMeasuredWebPoints(
+      ...args: Parameters<typeof translateMeasuredWebPoints>
+    ): ReturnType<typeof translateMeasuredWebPoints>;
     mobileCalibrateWebToRealCoordinatesTranslation(
       ...args: Parameters<typeof mobileCalibrateWebToRealCoordinatesTranslation>
     ): ReturnType<typeof mobileCalibrateWebToRealCoordinatesTranslation>;
@@ -185,8 +189,8 @@ export async function nativeWebTap(this: XCUITestDriver, el: Element | string): 
 export async function translateWebCoords(this: XCUITestDriver, x: number, y: number): Promise<Position> {
   this.log.debug(`Translating web coordinates (${JSON.stringify({x, y})}) to native coordinates`);
 
-  const {data} = await getOrCreateWebviewCalibration.call(this);
-  return await applyCalibration.call(this, data, x, y);
+  const [point] = await translateMeasuredWebPoints.call(this, [{x, y}]);
+  return point;
 }
 
 /**
@@ -200,18 +204,43 @@ export async function translateMeasuredWebCoords(
   this: XCUITestDriver,
   measure: () => Promise<Position>,
 ): Promise<Position> {
+  const [point] = await this.translateMeasuredWebPoints(async () => [await measure()]);
+  return point;
+}
+
+/** Translate a set of points against the same viewport, retrying the whole measurement if it changes. */
+export async function translateMeasuredWebPoints(this: XCUITestDriver, measure: WebPointBatch): Promise<Position[]> {
+  const checkContext = watchSafariContext(this);
+  // Fixed coordinates have no intervening DOM measurement to revalidate.
+  if (Array.isArray(measure)) {
+    const {data} = await getOrCreateWebviewCalibration.call(this, checkContext);
+    const frameOffset = await getFrameChainOffset.call(this);
+    checkContext();
+    return measure.map((point) => applyCalibration(data, frameOffset, point));
+  }
+
   // Calibrate first, as calibration can change the viewport; re-measure if it moves again.
   for (let attempt = 1; attempt <= MAX_MEASURE_ATTEMPTS; attempt++) {
-    const {signature, data} = await getOrCreateWebviewCalibration.call(this);
-    const {x, y} = await measure();
-    const currentSignature = await withoutImplicitWait(this, () => computeViewportSignature.call(this));
-    if (currentSignature === signature) {
-      return await applyCalibration.call(this, data, x, y);
-    }
-    this.log.debug(
-      `The viewport changed while measuring the element (attempt ${attempt}/${MAX_MEASURE_ATTEMPTS}): ` +
-        `'${signature}' -> '${currentSignature}'`,
+    // The cached transform is only a candidate until both the web and native
+    // geometry have been checked after measuring the entire batch.
+    const entry = await getOrCreateWebviewCalibration.call(this, checkContext, 'deferNativeCheck');
+    checkContext();
+    const points = await measure();
+    checkContext();
+    const frameOffset = await getFrameChainOffset.call(this);
+    const stable = await withoutImplicitWait(
+      this,
+      async () =>
+        (await computeViewportSignature.call(this)) === entry.signature && (await matchesNativeRect.call(this, entry)),
     );
+    checkContext();
+    if (stable) {
+      return points.map((point) => applyCalibration(entry.data, frameOffset, point));
+    }
+    if (this._webviewCalibrationCache === entry) {
+      this._webviewCalibrationCache = null;
+    }
+    this.log.debug(`The viewport changed while measuring the element (attempt ${attempt}/${MAX_MEASURE_ATTEMPTS})`);
   }
   throw new Error(
     `Cannot locate the web element on the screen: the page viewport kept changing while measuring it ` +
@@ -238,7 +267,7 @@ export async function translateMeasuredWebCoords(
 export async function mobileCalibrateWebToRealCoordinatesTranslation(this: XCUITestDriver): Promise<CalibrationData> {
   requireWebContext(this, 'This API can only be called from a web context');
 
-  const {data: result} = await getOrCreateWebviewCalibration.call(this, true);
+  const {data: result} = await getOrCreateWebviewCalibration.call(this, watchSafariContext(this), 'force');
   return {
     ...result,
     offsetX: Math.round(result.offsetX),
@@ -248,26 +277,88 @@ export async function mobileCalibrateWebToRealCoordinatesTranslation(this: XCUIT
 
 // ---- private helpers ----
 
+type WebviewGeometry = Pick<CalibrationCacheEntry, 'rect' | 'webviewId'>;
+
 /**
- * Finds the current native XCUIElementTypeWebView and returns its rect.
- * Used to pick native points to tap during calibration.
- *
- * A single attempt: this is only ever called from inside
- * {@linkcode performCalibration}'s own retry loop, so retrying here too
- * would just compound into an excessive worst-case number of attempts.
+ * Safari can expose several nested XCUIElementTypeWebView nodes for a single
+ * page. Require all the other matches to be inside the first one. Matching
+ * rectangles alone cannot distinguish stacked or side-by-side windows.
  */
-async function findWebviewRect(this: XCUITestDriver): Promise<Rect> {
-  let webview: Element | undefined | string;
+async function findSafariRoot(this: XCUITestDriver): Promise<Element | undefined> {
+  try {
+    const [root, ...others] = await this.findNativeElementOrElements('class name', 'XCUIElementTypeWebView', true);
+    if (!root || !others.length) {
+      return root;
+    }
+    const nested = await this.findNativeElementOrElements('class name', 'XCUIElementTypeWebView', true, root);
+    const ids = new Set(nested.map((el) => util.unwrapElement(el)));
+    if (others.every((el) => ids.has(util.unwrapElement(el)))) {
+      return root;
+    }
+  } catch (err) {
+    this.log.debug(`Could not identify a single Safari WebView: ${toErrorMessage(err)}`);
+  }
+}
+
+function canReuseSafariRoot(this: XCUITestDriver): boolean {
+  return (
+    this.isSafari() &&
+    !!this.curContext &&
+    this.opts.useNativeCachingStrategy !== false &&
+    !util.hasValue(this.settings.getSettings().currentDisplayId)
+  );
+}
+
+/**
+ * Never cache the geometry itself. Null requests the original single lookup,
+ * including for calibration anchors and ambiguous webviews. Only probe once
+ * per calibration or after the reference was invalidated.
+ */
+async function findWebviewGeometry(this: XCUITestDriver, cachedId?: string | null): Promise<WebviewGeometry> {
+  const canReuse = cachedId !== null && canReuseSafariRoot.call(this);
+  const readRect = (id: string) => readSafariRect(this, id);
+  if (canReuse && cachedId) {
+    try {
+      return {rect: await readRect(cachedId), webviewId: cachedId};
+    } catch (err) {
+      if (!isErrorType(err, errors.StaleElementReferenceError) && !isErrorType(err, errors.NoSuchElementError)) {
+        throw err;
+      }
+      this.log.debug('The cached Safari WebView is no longer available. Looking it up again.');
+    }
+  }
+  const root = canReuse ? await findSafariRoot.call(this) : undefined;
+  if (root) {
+    const webviewId = util.unwrapElement(root);
+    return {rect: await readRect(webviewId), webviewId};
+  }
+  let webview: Element | undefined;
   try {
     webview = await this.findNativeElementOrElements('class name', 'XCUIElementTypeWebView', false);
   } catch {}
-
   if (!webview) {
-    throw new Error(`No WebView found. Unable to calibrate web coordinates for native web tap.`);
+    throw new Error('No WebView found. Unable to calibrate web coordinates for native web tap.');
   }
+  const rect = await this.proxyCommand<undefined, Rect>(`/element/${util.unwrapElement(webview)}/rect`, 'GET');
+  return {rect, webviewId: null};
+}
 
-  webview = util.unwrapElement(webview);
-  return (await this.proxyCommand(`/element/${webview}/rect`, 'GET')) as Rect;
+/** A page may change during a DOM read, frame lookup, WDA request or calibration. */
+function watchSafariContext(driver: XCUITestDriver): () => void {
+  if (driver.cachedWdaStatus?.device !== 'ipad' || !driver.isSafari() || !driver.isRealDevice()) {
+    return () => {};
+  }
+  const {curContext, _webContextGeneration: generation} = driver;
+  return () => {
+    if (
+      !curContext ||
+      driver.selectingNewPage ||
+      driver.curContext !== curContext ||
+      driver._webContextGeneration !== generation
+    ) {
+      throw new Error('Safari context changed while translating web coordinates. Retry on the visible tab.');
+    }
+  };
 }
 
 /**
@@ -280,15 +371,53 @@ async function findWebviewRect(this: XCUITestDriver): Promise<Rect> {
  * Uses `this.remote.execute` (not `this.execute`) to always read the
  * top-level page's viewport, regardless of the current frame.
  */
-async function computeViewportSignature(this: XCUITestDriver): Promise<string> {
+async function computeViewportSignature(
+  this: XCUITestDriver,
+  requireVisible = !!this._webviewCalibrationCache?.safariWindow,
+): Promise<string> {
   const state = await this.waitForAtom(
     this.remote.execute<ReturnType<typeof readViewportState>>(toProgram(readViewportState)),
   );
+  // Selecting a debugger context does not bring its Safari tab to the foreground.
+  if (requireVisible && state.visibilityState !== 'visible') {
+    throw new Error('The selected Safari tab is not visible. Bring it to the foreground and retry.');
+  }
   const orientation: ViewportState['orientation'] = state.innerHeight >= state.innerWidth ? 'PORTRAIT' : 'LANDSCAPE';
-  const {x, y, width, height} = await findWebviewRect.call(this);
   const {currentDisplayId} = this.settings.getSettings();
-  // Equal CSS viewports can occupy different native windows or displays.
-  return `${this.curContext ?? ''}::${viewportSignature({...state, orientation})}::${JSON.stringify([currentDisplayId ?? null, x, y, width, height])}`;
+  return `${this.curContext ?? ''}::${viewportSignature({...state, orientation})}::${currentDisplayId ?? 'default'}`;
+}
+
+// Equal CSS viewports can occupy different positions in native windows.
+async function matchesNativeRect(this: XCUITestDriver, entry: CalibrationCacheEntry): Promise<boolean> {
+  const {rect, webviewId: previousId, safariWindow} = entry;
+  if (safariWindow) {
+    if (!previousId || safariWindow.context !== this.curContext || !canReuseSafariRoot.call(this)) {
+      return false;
+    }
+    try {
+      const live = await readSafariGeometry(this, previousId, safariWindow.id);
+      return (
+        sameRect(live.rect, rect) && live.card.name === safariWindow.name && sameRect(live.card.rect, safariWindow.rect)
+      );
+    } catch (err) {
+      if (this._webviewCalibrationCache === entry) {
+        this._webviewCalibrationCache = null;
+      }
+      if (isErrorType(err, errors.StaleElementReferenceError) || isErrorType(err, errors.NoSuchElementError)) {
+        return false;
+      }
+      throw err;
+    }
+  }
+  const {rect: current, webviewId} = await findWebviewGeometry.call(this, previousId);
+  if (previousId && previousId !== webviewId) {
+    if (this._webviewCalibrationCache === entry) {
+      this._webviewCalibrationCache = null;
+    }
+    return false;
+  }
+  entry.webviewId = webviewId;
+  return sameRect(current, rect);
 }
 
 // A native session can select Safari via includeSafariInWebviews. Context IDs
@@ -313,23 +442,52 @@ function isSafariContext(this: XCUITestDriver): boolean {
  * top-level page, regardless of the current frame; {@linkcode translateWebCoords}
  * adds a sub-frame's own offset (via {@linkcode getFrameChainOffset}) on top.
  */
-async function performCalibration(this: XCUITestDriver): Promise<CalibrationCacheEntry> {
+async function performCalibration(this: XCUITestDriver, checkContext: () => void): Promise<CalibrationCacheEntry> {
   const context = this.curContext;
   const frames = [...this.curWebFrames];
   let entry: CalibrationCacheEntry | undefined;
   let retryShift = 0;
   await retryInterval(CALIBRATION_RETRIES, CALIBRATION_RETRY_INTERVAL_MS, async () => {
-    const rect = await findWebviewRect.call(this);
-    const anchor = await getCalibrationAnchor.call(this, rect, retryShift);
+    checkContext();
+    const checkWindow =
+      this.isSafari() &&
+      this.isRealDevice() &&
+      this.cachedWdaStatus?.device === 'ipad' &&
+      this._supportsElementAttributes !== false;
+    const anchor = await findWebviewGeometry.call(this, checkWindow ? undefined : null);
+    const safariWindow = anchor.webviewId
+      ? await findSafariWindow(this, anchor.rect, () =>
+          this.waitForAtom(this.remote.execute<Size>('({width: window.screen.width, height: window.screen.height})')),
+        )
+      : undefined;
+    // Keep keyboard and WebView coordinates in the same local space until dispatch.
+    const local = await getCalibrationAnchor.call(this, anchor.rect, retryShift);
+    const position = {x: local.x + (safariWindow?.rect.x ?? 0), y: local.y + (safariWindow?.rect.y ?? 0)};
+
+    const initialSignature = safariWindow ? await computeViewportSignature.call(this, true) : undefined;
+    checkContext();
     await this.waitForAtom(this.remote.execute(toProgram(injectCalibrationOverlay)));
     try {
-      const samples = await collectCalibrationSamples.call(this, anchor);
+      const samples = await collectCalibrationSamples.call(this, position, checkContext);
       const data = fitAffineTransform(samples);
-      const signature = await computeViewportSignature.call(this);
-      entry = {signature, data};
+      checkContext();
+      const signature = await computeViewportSignature.call(this, !!safariWindow);
+      if (safariWindow) {
+        if (!context || signature !== initialSignature) {
+          throw new Error('Safari viewport changed during calibration');
+        }
+        const candidate = {signature, data, ...anchor, safariWindow: {...safariWindow, context}};
+        if (!(await matchesNativeRect.call(this, candidate))) {
+          throw new Error('Safari window changed during calibration');
+        }
+        entry = candidate;
+      } else {
+        const geometry = await findWebviewGeometry.call(this, anchor.webviewId ?? undefined);
+        entry = {signature, data, ...geometry};
+      }
     } catch (err) {
-      if (err instanceof MissedCalibrationTap && anchor.maxShift > 0 && isSafariContext.call(this)) {
-        retryShift = nextCalibrationShift(anchor.shift, anchor.maxShift, err.index);
+      if (err instanceof MissedCalibrationTap && local.maxShift > 0 && isSafariContext.call(this)) {
+        retryShift = nextCalibrationShift(local.shift, local.maxShift, err.index);
       }
       throw err;
     } finally {
@@ -375,11 +533,16 @@ class MissedCalibrationTap extends Error {
   }
 }
 
-async function collectCalibrationSamples(this: XCUITestDriver, anchor: Position): Promise<CalibrationSample[]> {
+async function collectCalibrationSamples(
+  this: XCUITestDriver,
+  anchor: Position,
+  checkContext: () => void,
+): Promise<CalibrationSample[]> {
   const samples: CalibrationSample[] = [];
   for (const [i, sign] of [-1, 1].entries()) {
     const nativeX = anchor.x + sign * CALIBRATION_TAP_DELTA_PX;
     const nativeY = anchor.y + sign * CALIBRATION_TAP_DELTA_PX;
+    checkContext();
     await this.mobileTap(nativeX, nativeY);
     // Correlate by index rather than trusting "the last entry in the
     // array" to be this tap's: WDA's tap response can resolve before the
@@ -482,13 +645,11 @@ async function measureElementCenter(this: XCUITestDriver, atomsElement: AtomsEle
  * @throws {Error} If the current frame (or one of its ancestors) has a different
  *   origin than the top-level page
  */
-async function applyCalibration(
-  this: XCUITestDriver,
+export function applyCalibration(
   {offsetX, offsetY, pixelRatioX, pixelRatioY}: CalibrationData,
-  x: number,
-  y: number,
-): Promise<Position> {
-  const frameOffset = await getFrameChainOffset.call(this);
+  frameOffset: FrameChainOffset,
+  {x, y, relative}: WebPoint,
+): Position {
   if (frameOffset.crossOrigin) {
     throw new Error(
       'Cannot translate coordinates for the current frame: it (or one of its ancestor frames) has a ' +
@@ -497,18 +658,19 @@ async function applyCalibration(
         'or a same-origin ancestor before tapping elements here.',
     );
   }
+  // WDA adds a pointer displacement to an already translated position.
+  if (relative) {
+    return {x: x * pixelRatioX, y: y * pixelRatioY};
+  }
   const frameX = x + frameOffset.offsetX;
   const frameY = y + frameOffset.offsetY;
 
   // Calibration already measures the CSS-to-native scale, including viewport zoom.
   // Inner/outer window dimensions cannot determine whether that fitted scale applies.
-  const newCoords = {
+  return {
     x: offsetX + frameX * pixelRatioX,
     y: offsetY + frameY * pixelRatioY,
   };
-
-  this.log.debug(`Converted web coords ${JSON.stringify({x, y})} into real coords ${JSON.stringify(newCoords)}`);
-  return newCoords;
 }
 
 /**
@@ -517,20 +679,34 @@ async function applyCalibration(
  * otherwise transparently (re)calibrates. This is what makes calibration
  * automatic: callers never need to notice or handle staleness themselves.
  *
- * @param force - Recalibrate unconditionally, ignoring any cached entry
+ * @param mode - Defer native validation only for batches that recheck after DOM measurement.
  */
-async function getOrCreateWebviewCalibration(this: XCUITestDriver, force = false): Promise<CalibrationCacheEntry> {
+async function getOrCreateWebviewCalibration(
+  this: XCUITestDriver,
+  checkContext: () => void,
+  mode: 'validate' | 'deferNativeCheck' | 'force' = 'validate',
+): Promise<CalibrationCacheEntry> {
+  checkContext();
   return await withoutImplicitWait(this, async () => {
-    if (!force) {
+    if (mode !== 'force') {
       const signature = await computeViewportSignature.call(this);
-      if (this._webviewCalibrationCache?.signature === signature) {
-        this.log.debug(`Reusing cached web-to-native calibration for signature '${signature}'`);
-        return this._webviewCalibrationCache;
+      checkContext();
+      const entry = this._webviewCalibrationCache;
+      if (
+        entry?.signature === signature &&
+        (mode === 'deferNativeCheck' || (await matchesNativeRect.call(this, entry)))
+      ) {
+        checkContext();
+        this.log.debug(`Found cached web-to-native calibration for signature '${signature}'`);
+        return entry;
       }
     }
     this.log.debug('Fitting a new web-to-native coordinates calibration');
-    this._webviewCalibrationCache = await performCalibration.call(this);
-    return this._webviewCalibrationCache;
+    checkContext();
+    const entry = await performCalibration.call(this, checkContext);
+    checkContext();
+    this._webviewCalibrationCache = entry;
+    return entry;
   });
 }
 

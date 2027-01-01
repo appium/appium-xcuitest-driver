@@ -67,7 +67,8 @@ describe('AtomsBackend', function () {
         : sandbox.stub(driver, 'proxyCommand');
     proxy.withArgs('/element/webview/rect', 'GET').resolves({x: 0, y: 0, width: 400, height: 800});
     driver._webviewCalibrationCache = {
-      signature: `${driver.curContext}::${viewportSignature({...viewportState, orientation: 'PORTRAIT'})}::[null,0,0,400,800]`,
+      signature: `${driver.curContext}::${viewportSignature({...viewportState, orientation: 'PORTRAIT'})}::default`,
+      rect: {x: 0, y: 0, width: 400, height: 800},
       data: {offsetX: 0, offsetY: 0, pixelRatioX: 1, pixelRatioY: 1},
     };
   }
@@ -492,6 +493,131 @@ describe('AtomsBackend', function () {
     assert.strictEqual(remoteStub.captureScreenshot.calledOnceWithExactly({fullPage: true}), true);
   });
 
+  describe('webActionsCoordinateSystem', function () {
+    it('defaults to legacy, validates changes locally and preserves the last valid mode', async function () {
+      const proxy = sandbox.stub(driver, 'proxyCommand');
+      assert.equal((await driver.getSettings()).webActionsCoordinateSystem, 'legacy');
+      await driver.updateSettings({webActionsCoordinateSystem: 'web'});
+      for (const value of ['WEB', 'native', true, null, 0]) {
+        await assert.rejects(driver.updateSettings({webActionsCoordinateSystem: value}), errors.InvalidArgumentError);
+        assert.equal((await driver.getSettings()).webActionsCoordinateSystem, 'web');
+      }
+      await driver.updateSettings({webActionsCoordinateSystem: 'legacy'});
+      assert.equal((await driver.getSettings()).webActionsCoordinateSystem, 'legacy');
+      sinon.assert.notCalled(proxy);
+    });
+
+    it('uses one calibration for viewport and relative moves, including an omitted origin', async function () {
+      const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+      seedIdentityCalibration();
+      driver._webviewCalibrationCache!.data = {offsetX: 7, offsetY: 20, pixelRatioX: 0.5, pixelRatioY: 1.5};
+      driver.curWebFrames = ['frame'];
+      const frame = sandbox.stub(driver, 'execute').resolves({crossOrigin: false, offsetX: 10, offsetY: 5});
+      const actions = [
+        {
+          type: 'pointer',
+          id: 'a',
+          actions: [
+            {type: 'pointerMove', x: 5, y: 15, duration: 0},
+            {type: 'pointerMove', origin: 'pointer', x: -3, y: 0},
+            {type: 'pointerMove', origin: 'viewport', x: 0, y: 1, duration: 150},
+            {type: 'pointerMove', origin: 'pointer', x: 0, y: -5},
+          ],
+        },
+      ] as any;
+      const input = structuredClone(actions);
+      const sent = proxy.withArgs('/actions');
+      await backend.performActions(actions);
+      assert.deepStrictEqual((sent.firstCall.args[2] as any).actions[0].actions, input[0].actions);
+      sinon.assert.notCalled(remoteStub.execute);
+      await driver.updateSettings({webActionsCoordinateSystem: 'web'});
+      await backend.performActions(actions);
+      assert.deepStrictEqual((sent.secondCall.args[2] as any).actions[0].actions, [
+        {type: 'pointerMove', origin: 'viewport', x: 14.5, y: 50, duration: 0},
+        {type: 'pointerMove', origin: 'pointer', x: -1.5, y: 0},
+        {type: 'pointerMove', origin: 'viewport', x: 12, y: 29, duration: 150},
+        {type: 'pointerMove', origin: 'pointer', x: 0, y: -7.5},
+      ]);
+      await driver.updateSettings({webActionsCoordinateSystem: 'legacy'});
+      await backend.performActions(actions);
+      assert.deepStrictEqual((sent.thirdCall.args[2] as any).actions[0].actions, input[0].actions);
+      assert.deepStrictEqual(actions, input);
+      sinon.assert.calledOnce(remoteStub.execute);
+      sinon.assert.calledOnce(frame);
+      sinon.assert.notCalled(executeAtomStub);
+    });
+
+    it('shares a measured batch with element origins and retains relative moves, pauses and durations', async function () {
+      const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+      await driver.updateSettings({webActionsCoordinateSystem: 'web'});
+      seedIdentityCalibration();
+      driver._webviewCalibrationCache!.data = {offsetX: 0, offsetY: 20, pixelRatioX: 0.5, pixelRatioY: 0.5};
+      executeAtomStub.resolves([{x: 375, y: 549}]);
+      await backend.performActions([
+        {
+          type: 'pointer',
+          id: 'a',
+          actions: [
+            {type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: -80, y: 0},
+            {type: 'pointerMove', origin: 'pointer', x: 80, y: 0, duration: 400},
+          ],
+        },
+        {
+          type: 'pointer',
+          id: 'b',
+          actions: [
+            {type: 'pointerMove', origin: 'viewport', x: 375, y: 549, duration: 0},
+            {type: 'pause', duration: 25},
+          ],
+        },
+      ] as any);
+      const [a, b] = (proxy.withArgs('/actions').firstCall.args[2] as any).actions;
+      assert.deepStrictEqual(a.actions, [
+        {type: 'pointerMove', origin: 'viewport', x: 147.5, y: 294.5},
+        {type: 'pointerMove', origin: 'pointer', x: 40, y: 0, duration: 400},
+      ]);
+      assert.deepStrictEqual(b.actions, [
+        {type: 'pointerMove', origin: 'viewport', x: 187.5, y: 294.5, duration: 0},
+        {type: 'pause', duration: 25},
+      ]);
+      sinon.assert.calledOnce(proxy.withArgs('/element/webview/rect'));
+      sinon.assert.calledTwice(remoteStub.execute);
+      sinon.assert.calledTwice(executeAtomStub);
+    });
+
+    it('leaves native elements, wheel and keyboard actions alone in web mode', async function () {
+      const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+      await driver.updateSettings({webActionsCoordinateSystem: 'web'});
+      const actions = [
+        {
+          type: 'pointer',
+          id: 'a',
+          parameters: {pointerType: 'touch'},
+          actions: [{type: 'pointerMove', origin: {ELEMENT: 'native-id'}, x: 8, y: 5}],
+        },
+        {type: 'wheel', id: 'b', actions: [{type: 'scroll', origin: 'viewport', x: 8, y: 5, deltaX: 0, deltaY: 40}]},
+        {type: 'key', id: 'c', actions: [{type: 'keyDown', value: 'a'}]},
+      ] as any;
+      await backend.performActions(actions);
+      sinon.assert.calledOnceWithExactly(proxy, '/actions', 'POST', {actions});
+      sinon.assert.notCalled(remoteStub.execute);
+    });
+
+    it('rejects bad numeric coordinates before calibration and never falls back to unconverted coordinates', async function () {
+      const proxy = sandbox.stub(driver, 'proxyCommand');
+      await driver.updateSettings({webActionsCoordinateSystem: 'web'});
+      const move = (x: unknown) =>
+        backend.performActions([{type: 'pointer', id: 'a', actions: [{type: 'pointerMove', x, y: 20}]}] as any);
+      for (const x of [undefined, Infinity, NaN, '10', null]) {
+        await assert.rejects(move(x), errors.InvalidArgumentError);
+      }
+      sinon.assert.notCalled(remoteStub.execute);
+      remoteStub.execute.throws(new Error('viewport unavailable'));
+      await assert.rejects(move(10), /viewport unavailable/);
+      sinon.assert.notCalled(proxy);
+    });
+  });
+
   it('performActions has no atoms implementation, but still proxies non-web-element sequences to WDA', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     const actions = [{type: 'pointer', id: 'finger1', parameters: {pointerType: 'mouse'}, actions: []}] as any;
@@ -505,7 +631,7 @@ describe('AtomsBackend', function () {
   it('performActions resolves a web-element origin to native coordinates before proxying to WDA', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // the element's in-view center point (already clipped to the viewport by the script)
-    executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
+    executeAtomStub.withArgs('execute_script').resolves([{x: 120, y: 210}]);
     seedIdentityCalibration();
 
     const actions = [
@@ -529,7 +655,7 @@ describe('AtomsBackend', function () {
 
   it('performActions moves to the center of a web element if the move has no coordinates', async function () {
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
-    executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});
+    executeAtomStub.withArgs('execute_script').resolves([{x: 120, y: 210}]);
     seedIdentityCalibration();
 
     await backend.performActions([
@@ -543,7 +669,7 @@ describe('AtomsBackend', function () {
   it('performActions throws MoveTargetOutOfBoundsError for a web-element origin currently out of view', async function () {
     sandbox.stub(driver, 'proxyCommand').resolves();
     // the in-view center point script returns null when the element's clipped rectangle is empty
-    executeAtomStub.withArgs('execute_script').resolves(null);
+    executeAtomStub.withArgs('execute_script').resolves([null]);
     const actions = [
       {
         type: 'pointer',
@@ -555,38 +681,73 @@ describe('AtomsBackend', function () {
     await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
   });
 
-  it('performActions resolves each web-element origin independently - a lookup that scrolled could invalidate an earlier one', async function () {
-    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+  it('batches distinct origins across sources and applies each offset before scaling', async function () {
+    const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
     seedIdentityCalibration();
-    // distinct, already-in-view centers for each element - if resolving the second element's
-    // coordinates scrolled the page (as get_top_left_coordinates/get_size would), the first
-    // element's already-resolved coordinates would no longer point at it
-    executeAtomStub
-      .withArgs('execute_script')
-      .resolves({x: 300, y: 300})
-      .onFirstCall()
-      .resolves({x: 10, y: 10})
-      .onSecondCall()
-      .resolves({x: 10, y: 10});
+    driver._webviewCalibrationCache!.data = {pixelRatioX: 0.5, pixelRatioY: 2, offsetX: 5, offsetY: 20};
+    driver.curWebFrames = ['frame'];
+    const frame = sandbox.stub(driver, 'execute').resolves({crossOrigin: false, offsetX: 10, offsetY: 5});
+    executeAtomStub.resolves([
+      {x: 10, y: 10},
+      {x: 300, y: 300},
+    ]);
     const actions = [
       {
         type: 'pointer',
-        id: 'finger1',
+        id: 'a',
         actions: [
-          {type: 'pointerMove', duration: 0, origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
-          {type: 'pointerMove', duration: 60, origin: {ELEMENT: ':wdc:2'}, x: 0, y: 0},
+          {type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: -1, y: 2, duration: 0},
+          {type: 'pointerMove', origin: {ELEMENT: ':wdc:2'}, x: 0, y: 0, duration: 60},
+          {type: 'pointerMove', origin: 'pointer', x: 45, y: -10},
+        ],
+      },
+      {
+        type: 'pointer',
+        id: 'b',
+        actions: [
+          {type: 'pointerMove', origin: util.wrapElement(':wdc:1'), x: 3, y: 0},
+          {type: 'pointerMove', origin: 'viewport', x: 1, y: 2},
         ],
       },
     ] as any;
-
+    const input = structuredClone(actions);
     await backend.performActions(actions);
 
-    // executeAtom is stubbed for every call, so no scroll-triggering get_top_left_coordinates or
-    // get_size call is possible here in the first place - this asserts the two lookups instead
-    // resolve to the two distinct, independent coordinates set up above
-    const [moveToSource, moveToTarget] = (proxyStub.withArgs('/actions').firstCall.args[2] as any).actions[0].actions;
-    assert.deepStrictEqual({x: moveToSource.x, y: moveToSource.y}, {x: 10, y: 10});
-    assert.deepStrictEqual({x: moveToTarget.x, y: moveToTarget.y}, {x: 300, y: 300});
+    assert.deepStrictEqual(actions, input);
+    sinon.assert.calledTwice(executeAtomStub);
+    for (const call of executeAtomStub.getCalls()) {
+      assert.strictEqual(call.args[0], 'execute_script');
+      assert.strictEqual(call.args[1][1].length, 2);
+    }
+    sinon.assert.calledTwice(remoteStub.execute);
+    sinon.assert.calledOnce(frame);
+    const sent = proxy.withArgs('/actions');
+    sinon.assert.calledOnce(sent);
+    const [a, b] = (sent.firstCall.args[2] as {actions: {actions: unknown[]}[]}).actions;
+    assert.deepStrictEqual(a.actions, [
+      {type: 'pointerMove', origin: 'viewport', x: 14.5, y: 54, duration: 0},
+      {type: 'pointerMove', origin: 'viewport', x: 160, y: 630, duration: 60},
+      input[0].actions[2],
+    ]);
+    assert.deepStrictEqual(b.actions, [{type: 'pointerMove', origin: 'viewport', x: 16.5, y: 50}, input[1].actions[1]]);
+  });
+
+  it('rejects the entire batch before calibration if a later origin is out of view', async function () {
+    const proxy = sandbox.stub(driver, 'proxyCommand');
+    executeAtomStub.resolves([{x: 10, y: 10}, null]);
+    const actions = [
+      {
+        type: 'pointer',
+        id: 'a',
+        actions: [
+          {type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: 0, y: 0},
+          {type: 'pointerMove', origin: {ELEMENT: ':wdc:2'}, x: 0, y: 0},
+        ],
+      },
+    ] as any;
+    await assert.rejects(backend.performActions(actions), errors.MoveTargetOutOfBoundsError);
+    sinon.assert.notCalled(proxy);
+    sinon.assert.notCalled(remoteStub.execute);
   });
 
   for (const [title, afterCalibration] of [
@@ -596,8 +757,11 @@ describe('AtomsBackend', function () {
     it(`performActions ${title}`, async function () {
       const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
       seedIdentityCalibration();
-      executeAtomStub.withArgs('execute_script').resolves(afterCalibration);
-      executeAtomStub.withArgs('execute_script').onFirstCall().resolves({x: 120, y: 210});
+      executeAtomStub.withArgs('execute_script').resolves([afterCalibration]);
+      executeAtomStub
+        .withArgs('execute_script')
+        .onFirstCall()
+        .resolves([{x: 120, y: 210}]);
       const actions = [
         {type: 'pointer', id: 'finger1', actions: [{type: 'pointerMove', origin: {ELEMENT: ':wdc:1'}, x: 5, y: -5}]},
       ] as any;

@@ -231,6 +231,15 @@ export async function mobileGetContexts(this: XCUITestDriver, waitForWebviewMs: 
   }
 }
 
+/** Only windowed Safari can validate both cached native identities on return. */
+function changingContext(driver: XCUITestDriver): void {
+  driver._webContextGeneration++;
+  const entry = driver._webviewCalibrationCache;
+  if (!entry?.safariWindow) {
+    delete entry?.webviewId;
+  }
+}
+
 /**
  * Handles page change notifications from the remote debugger.
  *
@@ -277,6 +286,13 @@ export async function onPageChange(
         this.contexts.push(contextId);
       }
     }
+  }
+
+  // A closed page may disappear while another tab or NATIVE_APP is selected.
+  const owner = this._webviewCalibrationCache?.safariWindow?.context;
+  if (owner?.startsWith(`${appIdKey}.`) && !newIds.some((id) => owner === `${appIdKey}.${id}`)) {
+    this._webviewCalibrationCache = null;
+    this._webContextGeneration++;
   }
 
   if (!keyId) {
@@ -332,6 +348,7 @@ export async function onPageChange(
     this.selectingNewPage = true;
     const oldContext = this.curContext;
     const oldWebviewContext = this._lastWebviewContext;
+    changingContext(this);
     this.curContext = this._lastWebviewContext = `${appIdKey}.${newPage}`;
     try {
       await this.remote.selectPage(appIdKey, parseInt(newPage, 10));
@@ -355,6 +372,8 @@ export async function stopRemote(this: XCUITestDriver): Promise<void> {
   }
 
   try {
+    this._webContextGeneration++;
+    this._webviewCalibrationCache = null;
     await this.remote.disconnect();
     this.curContext = null;
     try {
@@ -531,6 +550,7 @@ export async function setContext(
   }
   if (isNativeContext(strName)) {
     // switching into the native context
+    changingContext(this);
     this.curContext = null;
     await notifyBiDiContextChange.bind(this)();
     return;
@@ -691,6 +711,7 @@ async function selectWebviewPage(this: XCUITestDriver, contextId: string, skipRe
   const oldContext = this.curContext;
   const oldWebviewContext = this._lastWebviewContext;
   // Assigned before selecting the page, so logs emitted while it is being selected get its context
+  changingContext(this);
   this.curContext = this.curWindowHandle = this._lastWebviewContext = contextId;
 
   const [appIdKey, pageIdKey] = contextId.split('.').map((id) => parseInt(id, 10));

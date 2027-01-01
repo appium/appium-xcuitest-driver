@@ -43,10 +43,10 @@ measures might be applied:
   your automation code with this feature enabled you would be able to see the exact pointer trace path
   and check the velocity of the gesture. Compare the trace
   to how the same gesture is usually done manually and apply the necessary updates to your code.
-- Do not mix webview and native elements in actions arguments. It simply won't work. Native
-  actions could only consume native elements. A single possibility to perform a native action
-  on a web element would be to translate its coordinates into the native context and pass these
-  coordinates as native action arguments.
+- In a web context, the driver resolves web element origins before sending gestures to WDA.
+  Use [webActionsCoordinateSystem](../reference/settings.md#webactionscoordinatesystem)
+  to express viewport positions and pointer displacements in CSS pixels. In `NATIVE_APP`,
+  use native elements or screen coordinates.
 
 Check the below tutorials for more details on how to build reliable action chains:
 

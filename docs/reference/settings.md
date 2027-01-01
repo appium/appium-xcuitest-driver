@@ -575,6 +575,52 @@ Setting this value to `0` disables idling checks completely (not recommended).
 
 This property can also be set using the [`appium:waitForIdleTimeout`](./capabilities.md) capability.
 
+## `webActionsCoordinateSystem`
+
+| Type | Default |
+| -- | -- |
+| `string` | `legacy` |
+
+Controls how the driver interprets W3C `pointerMove` coordinates in a web context
+when it sends actions through WebDriverAgent (WDA). Set
+`"appium:settings[webActionsCoordinateSystem]": "web"` at session creation or change
+the setting between requests using the Settings API.
+
+| Origin | `legacy` | `web` |
+| -- | -- | -- |
+| `viewport` or omitted | Absolute native screen coordinates | CSS pixels in the current frame's viewport |
+| `pointer` | Native displacement from the previous position | CSS pixel displacement from the previous position |
+| Web element | CSS pixel offsets from the visible center | Same as `legacy` |
+
+Start each pointer sequence with a viewport or element position. For a page displayed
+at half scale, a relative move of 80 CSS pixels in `web` mode sends a displacement of
+40 native points. The driver applies the screen and frame offsets only to absolute
+positions. Keep `legacy` if your client already converts coordinates to native points.
+
+The driver automatically [calibrates the coordinate mapping](./execute-methods.md#mobile-calibratewebtorealcoordinatestranslation).
+The first request or a changed viewport may require two native taps on a temporary
+overlay. Positions are resolved before dispatch. If the viewport changes during a
+gesture, split the interaction into separate, complete gestures to remeasure it.
+A calibration failure or inaccessible cross-origin frame fails the request.
+
+On a real iPhone or iPad, the driver uses WDA's batched attributes endpoint
+to recheck a unique Safari WebView when available. Older WDA versions keep
+using individual rect requests. On windowed iPadOS 26 or later, a compatible
+WDA also lets the driver check the Safari window position before reusing a
+calibration. Once both element IDs are known, the driver requests the WebView
+rect and Safari window attributes together. WDA reads them sequentially.
+Versions supporting only single-element batches use two requests.
+Returning to the same visible Safari tab can reuse the last calibration if its
+viewport, WebView, foreground scene and window bounds still match. Selecting a
+Web context does not make a hidden tab visible. Bring the tab to the foreground
+before dispatching actions. Keep the target window in front and close overlapping menus.
+If the driver cannot identify a single foreground Safari window, the request
+can fail before dispatch. A window check cannot detect every overlay.
+
+This setting is independent of [nativeWebTap](#nativewebtap). It does not change
+native element origins, wheel input, `NATIVE_APP`, or an active
+[WebKit automation session](./execute-methods.md#mobile-startautomationsession).
+
 ## `webInspectorSettings`
 
 | Type | Default |

@@ -1,4 +1,4 @@
-import type {Position} from '@appium/types';
+import type {Position, Rect} from '@appium/types';
 
 export interface Page {
   id: number | string;
@@ -102,12 +102,24 @@ export interface ViewportState {
   visualViewportScale: number;
 }
 
+/** A SpringBoard scene validated independently of its window-local Safari WebView. */
+export interface SafariWindow {
+  id: string;
+  name: string;
+  rect: Rect;
+}
+
 /**
  * A calibration result cached against the {@linkcode ViewportState} signature
  * it was fitted under, so it can be transparently reused or invalidated.
  */
 export interface CalibrationCacheEntry {
   signature: string;
+  rect: Rect;
+  /** Revalidate the current rect by Safari root ID. Null disables reuse, absent means probe again. */
+  webviewId?: string | null;
+  /** Keep the owning page identity so its removal invalidates a suspended calibration. */
+  safariWindow?: SafariWindow & {context: string};
   data: CalibrationData;
 }
 

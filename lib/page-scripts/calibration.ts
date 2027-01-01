@@ -87,6 +87,7 @@ export function readCalibrationTaps(): {x: number; y: number}[] {
 export function readViewportState() {
   const vv = window.visualViewport;
   return {
+    visibilityState: document.visibilityState,
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
     isScrolledToTop: document.documentElement.scrollTop === 0 && document.body.scrollTop === 0,
