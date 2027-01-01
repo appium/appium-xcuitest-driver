@@ -6,7 +6,7 @@ import {hasWebElementId, isPlainObject} from '../../utils/index.js';
 
 /** The part of the driver that proxies W3C actions to WDA. */
 export interface ActionsDriver {
-  readonly cachedWdaStatus?: {build?: {version?: string}; os?: {name?: string}} | null;
+  readonly cachedWdaStatus?: {build?: {version?: unknown}; os?: {name?: string}} | null;
   readonly log: {debug(...args: any[]): void};
   proxyCommand<TReq = any, TRes = unknown>(url: string, method: 'GET' | 'POST' | 'DELETE', body?: TReq): Promise<TRes>;
 }
@@ -31,8 +31,12 @@ export async function performActionsViaWDA(driver: ActionsDriver, actions: Actio
   // Externally managed WDA can differ from the version bundled with the driver.
   // tvOS and watchOS share the release number but lack the iOS actions synthesizer.
   const {build, os} = driver.cachedWdaStatus ?? {};
+  const version = build?.version;
   const supportsTicks =
-    os?.name !== 'tvOS' && os?.name !== 'watchOS' && semver.satisfies(build?.version ?? '', '>=17.9.0');
+    os?.name !== 'tvOS' &&
+    os?.name !== 'watchOS' &&
+    typeof version === 'string' &&
+    semver.satisfies(version, '>=17.9.0');
   const preprocessedActions = actions.map((source) => {
     const items = source.actions ?? [];
     return {

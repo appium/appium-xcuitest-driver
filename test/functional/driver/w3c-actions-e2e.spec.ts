@@ -26,9 +26,12 @@ describe(
         signal: AbortSignal.timeout(10000),
       });
       assert.ok(status.ok, `WDA /status returned HTTP ${status.status}`);
-      const {value} = (await status.json()) as {value?: {build?: {version?: string}}};
+      const {value} = (await status.json()) as {value?: {build?: {version?: unknown}}};
       const version = value?.build?.version;
-      assert.ok(semver.satisfies(version ?? '', '>=17.9.0'), `Expected WDA 17.9.0 or newer, got ${version}`);
+      assert.ok(
+        typeof version === 'string' && semver.satisfies(version, '>=17.9.0'),
+        `Expected WDA 17.9.0 or newer, got ${JSON.stringify(version)}`,
+      );
 
       driver = await initSession({
         platformName: 'iOS',

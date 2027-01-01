@@ -452,6 +452,8 @@ describe('performActions', function () {
     {},
     {build: {}},
     {build: {version: 'unknown'}},
+    {build: {version: 1790}},
+    {build: {version: {}}},
     {build: {version: '17.9.0-beta.1'}},
     {build: {version: '17.8.3'}, supportsW3CActionTicks: true},
     {build: {version: '17.9.0'}, os: {name: 'tvOS'}},
