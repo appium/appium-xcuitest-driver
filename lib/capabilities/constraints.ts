@@ -355,6 +355,9 @@ export const desiredCapConstraints = {
   forceAppLaunch: {
     isBoolean: true,
   },
+  useNativePointerTypes: {
+    isBoolean: true,
+  },
   useNativeCachingStrategy: {
     isBoolean: true,
   },

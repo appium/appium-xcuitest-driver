@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {describe, it, beforeEach, afterEach} from 'node:test';
 
+import type {ActionSequence} from '@appium/types';
 import {errors} from 'appium/driver.js';
 import sinon from 'sinon';
 
@@ -503,6 +504,91 @@ describe('performActions', function () {
     assert.deepStrictEqual(actions, original);
     original[0].parameters.pointerType = 'touch';
     assert.strictEqual(proxy.calledOnceWithExactly('/actions', 'POST', {actions: original}), true);
+  });
+
+  for (const pointerType of ['mouse', 'pen'] as const) {
+    it(`forwards native ${pointerType} properties and shared ticks without modifying the request`, async function () {
+      driver.opts.useNativePointerTypes = true;
+      driver.cachedWdaStatus = {supportsW3CActionTicks: true};
+      const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+      const pause = {type: 'pause', duration: 0} as const;
+      const button = pointerType === 'mouse' ? 2 : 0;
+      const down = {type: 'pointerDown', button, pressure: 0.6, tiltX: -15, twist: 80} as const;
+      const actions: ActionSequence[] = [
+        {
+          type: 'pointer',
+          id: 'tool',
+          parameters: {pointerType},
+          actions: [
+            {
+              type: 'pointerMove',
+              origin: {'element-6066-11e4-a52e-4f735466cecf': 'native-id'},
+              x: 1,
+              y: 2,
+              duration: 0,
+            },
+            down,
+            pause,
+            {type: 'pointerMove', origin: 'pointer', x: 40, y: 0},
+            {type: 'pointerUp', button},
+          ],
+        },
+        {type: 'none', id: 'clock', actions: [pause, pause, {type: 'pause', duration: 100}]},
+      ];
+      const original = structuredClone(actions);
+      await driver.performActions(actions);
+      assert.deepStrictEqual(actions, original);
+      assert.ok(proxy.calledOnceWithExactly('/actions', 'POST', {actions: original}));
+    });
+
+    it(`does not retry unsupported ${pointerType} input as a finger`, async function () {
+      driver.opts.useNativePointerTypes = true;
+      driver.cachedWdaStatus = null;
+      const error = new errors.UnsupportedOperationError('Unsupported pointer');
+      const proxy = sandbox.stub(driver, 'proxyCommand').rejects(error);
+      const move = {type: 'pointerMove', x: 10, y: 20} as const;
+      const source = {type: 'pointer' as const, id: 'tool', parameters: {pointerType}, actions: [move]};
+      await assert.rejects(driver.performActions([{...source, actions: [{type: 'pause', duration: 0}, move]}]), error);
+      assert.ok(proxy.calledOnceWithExactly('/actions', 'POST', {actions: [source]}));
+    });
+  }
+
+  it('defaults omitted native pointer types to touch without mutating the request', async function () {
+    driver.opts.useNativePointerTypes = true;
+    const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+    const actions = [
+      {type: 'pointer', id: 'implicit', actions: []},
+      {type: 'pointer', id: 'empty', parameters: {}, actions: []},
+      {type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: []},
+    ] as ActionSequence[];
+    const original = structuredClone(actions);
+
+    await driver.performActions(actions);
+
+    assert.deepStrictEqual(actions, original);
+    assert.deepStrictEqual(proxy.firstCall.args[2], {
+      actions: original.map((source) => ({...source, parameters: {pointerType: 'touch'}})),
+    });
+  });
+
+  it('leaves malformed native pointer parameters for WDA to reject', async function () {
+    driver.opts.useNativePointerTypes = true;
+    const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+    const actions = [
+      {type: 'pointer', id: 'invalid', parameters: null, actions: []},
+      {type: 'pointer', id: 'unknown', parameters: {pointerType: 'trackpad'}, actions: []},
+    ] as unknown as ActionSequence[];
+    await driver.performActions(actions);
+    assert.ok(proxy.calledOnceWithExactly('/actions', 'POST', {actions}));
+  });
+
+  it('keeps mapping a pen to touch when native pointer types are disabled', async function () {
+    driver.opts.useNativePointerTypes = false;
+    const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+    await driver.performActions([{type: 'pointer', id: 'pen', parameters: {pointerType: 'pen'}, actions: []}]);
+    assert.deepStrictEqual(proxy.firstCall.args[2], {
+      actions: [{type: 'pointer', id: 'pen', parameters: {pointerType: 'touch'}, actions: []}],
+    });
   });
 
   it('propagates WDA validation failures without retrying or dropping pauses', async function () {
