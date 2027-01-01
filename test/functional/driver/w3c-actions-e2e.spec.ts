@@ -68,7 +68,7 @@ describe(
         activePointers: number;
         lastDurationMs: number;
         eventCount: number;
-        mouseHovers: number;
+        mouseHoverPoints: {x: number; y: number}[];
         events: {
           action: string;
           buttonState: number;
@@ -136,9 +136,14 @@ describe(
         const across = {...drag, duration: 750};
         const back = {...across, x: -across.x};
         await driver.performActions([{...mouse, actions: [{type: 'pause', duration: 1500}, move, across, back]}]);
-        const report = await read();
-        assert.ok(report.mouseHovers > 0);
-        assert.equal(report.eventCount, 0);
+        const {mouseHoverPoints, eventCount} = await read();
+        assert.equal(eventCount, 0);
+        const center = move.x + across.x / 2;
+        assert.ok(
+          mouseHoverPoints.some(({x}) => Math.abs(x - center) < 30),
+          'Hover should cross the pad',
+        );
+        assert.ok(Math.abs(mouseHoverPoints.at(-1)!.x - move.x) <= 2, 'Hover should return to its start');
       });
 
       it('delivers a Pencil stroke with shared timing, angles and roll', async () => {
