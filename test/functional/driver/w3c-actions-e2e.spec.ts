@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {after, before, beforeEach, describe, it} from 'node:test';
 
+import * as semver from 'semver';
 import type {Browser} from 'webdriverio';
 
 import {deleteSession, initSession} from '../helpers/session.js';
 
-// Requires a WDA with shared ticks (appium/appium-ios#391) and its IntegrationApp (Touch Event Recorder).
+// Requires WDA 17.9.0 or newer and its IntegrationApp (Touch Event Recorder).
 // Use the signed IntegrationApp bundle id when running on a physical device.
 const {INPUT_EVENTS_UDID, INPUT_EVENTS_WDA_URL, INPUT_EVENTS_BUNDLE_ID} = process.env;
 
@@ -25,12 +26,9 @@ describe(
         signal: AbortSignal.timeout(10000),
       });
       assert.ok(status.ok, `WDA /status returned HTTP ${status.status}`);
-      const {value} = (await status.json()) as {value?: {supportsW3CActionTicks?: boolean}};
-      assert.equal(
-        value?.supportsW3CActionTicks,
-        true,
-        'This suite requires WDA with supportsW3CActionTicks: true (appium/appium-ios#391)',
-      );
+      const {value} = (await status.json()) as {value?: {build?: {version?: string}}};
+      const version = value?.build?.version;
+      assert.ok(semver.satisfies(version ?? '', '>=17.9.0'), `Expected WDA 17.9.0 or newer, got ${version}`);
 
       driver = await initSession({
         platformName: 'iOS',

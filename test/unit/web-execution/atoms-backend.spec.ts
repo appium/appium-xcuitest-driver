@@ -503,7 +503,7 @@ describe('AtomsBackend', function () {
   });
 
   it('performActions resolves a web-element origin to native coordinates before proxying to WDA', async function () {
-    driver.cachedWdaStatus = {supportsW3CActionTicks: true};
+    driver.cachedWdaStatus = {build: {version: '17.10.0'}, os: {name: 'iPadOS'}};
     const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
     // the element's in-view center point (already clipped to the viewport by the script)
     executeAtomStub.withArgs('execute_script').resolves({x: 120, y: 210});

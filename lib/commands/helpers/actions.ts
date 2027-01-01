@@ -1,11 +1,12 @@
 import type {ActionSequence} from '@appium/types';
 import {errors} from 'appium/driver.js';
+import * as semver from 'semver';
 
 import {hasWebElementId, isPlainObject} from '../../utils/index.js';
 
 /** The part of the driver that proxies W3C actions to WDA. */
 export interface ActionsDriver {
-  readonly cachedWdaStatus?: {supportsW3CActionTicks?: boolean} | null;
+  readonly cachedWdaStatus?: {build?: {version?: string}; os?: {name?: string}} | null;
   readonly log: {debug(...args: any[]): void};
   proxyCommand<TReq = any, TRes = unknown>(url: string, method: 'GET' | 'POST' | 'DELETE', body?: TReq): Promise<TRes>;
 }
@@ -27,7 +28,11 @@ export interface ActionsDriver {
  */
 export async function performActionsViaWDA(driver: ActionsDriver, actions: ActionSequence[]): Promise<void> {
   assertNoWebElements(actions);
-  const supportsTicks = driver.cachedWdaStatus?.supportsW3CActionTicks === true;
+  // Externally managed WDA can differ from the version bundled with the driver.
+  // tvOS and watchOS share the release number but lack the iOS actions synthesizer.
+  const {build, os} = driver.cachedWdaStatus ?? {};
+  const supportsTicks =
+    os?.name !== 'tvOS' && os?.name !== 'watchOS' && semver.satisfies(build?.version ?? '', '>=17.9.0');
   const preprocessedActions = actions.map((source) => {
     const items = source.actions ?? [];
     return {

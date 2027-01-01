@@ -45,13 +45,15 @@ gesture works with or without shared ticks.
 
 ### Shared Ticks
 
-Check `value.supportsW3CActionTicks` in the **WDA** `GET /status` response,
-including when using the agent bundled with the driver.
+The driver checks `value.build.version` in the **WDA** `GET /status` response
+cached at session startup. If you supply your own WDA, its running version
+determines how the driver handles pauses.
 
-- **Missing or false** (including WDA 17.8.2). WDA times each source
-  independently and rejects `none`. Put waits on each finger. An omitted
-  move duration means 0 ms. The driver removes explicit zero pauses.
-- **True**. The driver preserves zero pauses. Actions at the same index
+- **Before 17.9.0**. WDA times each source independently and rejects `none`.
+  Put waits on each finger. An omitted move duration means 0 ms. The driver
+  removes explicit zero pauses. It also removes them if the version is
+  missing or invalid, or the agent runs on tvOS or watchOS.
+- **17.9.0 or later on iOS and iPadOS**. The driver preserves zero pauses. Actions at the same index
   start together. The longest pause or move sets the tick duration.
   A move with no duration takes the full tick. Set `duration: 0` to move
   immediately.

@@ -447,7 +447,16 @@ describe('performActions', function () {
     assert.strictEqual(backendStub.performActions.calledOnceWithExactly(actions), true);
   });
 
-  for (const status of [null, {}, {supportsW3CActionTicks: false}]) {
+  for (const status of [
+    null,
+    {},
+    {build: {}},
+    {build: {version: 'unknown'}},
+    {build: {version: '17.9.0-beta.1'}},
+    {build: {version: '17.8.3'}, supportsW3CActionTicks: true},
+    {build: {version: '17.9.0'}, os: {name: 'tvOS'}},
+    {build: {version: '17.9.0'}, os: {name: 'watchOS'}},
+  ]) {
     it(`keeps the zero-pause workaround with WDA status ${JSON.stringify(status)}`, async function () {
       driver.cachedWdaStatus = status;
       const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
@@ -473,7 +482,7 @@ describe('performActions', function () {
   }
 
   it('preserves tick indices, omitted durations and explicit zero on a supporting WDA', async function () {
-    driver.cachedWdaStatus = {supportsW3CActionTicks: true};
+    driver.cachedWdaStatus = {build: {version: '17.9.0'}, os: {name: 'iOS'}};
     const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
     const zero = {type: 'pause', duration: 0};
     const actions = [
@@ -506,7 +515,7 @@ describe('performActions', function () {
   });
 
   it('propagates WDA validation failures without retrying or dropping pauses', async function () {
-    driver.cachedWdaStatus = {supportsW3CActionTicks: true};
+    driver.cachedWdaStatus = {build: {version: '17.9.0'}, os: {name: 'iOS'}};
     const error = new errors.InvalidArgumentError('Invalid pressure');
     const proxy = sandbox.stub(driver, 'proxyCommand').rejects(error);
     const up = {type: 'pointerUp', button: 0, pressure: 1.1} as const;
