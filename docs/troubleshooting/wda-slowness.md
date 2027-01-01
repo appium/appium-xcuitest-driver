@@ -164,8 +164,16 @@ In general, the common advice would be to avoid XPath locators where possible, a
 that are natively supported by XCTest (such as `id` or `predicate`), which are also more performant.
 To migrate existing XPath locators to [class chain](../reference/locator-strategies.md#class-chain),
 you can use the third-party [xpath-to-class-chain](https://github.com/domovou69/xpath-to-class-chain)
-converter, which flags locators it could only convert approximately and skips those it cannot
-convert.
+converter. It needs no installation:
+
+```bash
+npx xpath-to-class-chain ./tests                  # show the changes, write nothing
+npx xpath-to-class-chain ./tests --write          # save only the exact conversions
+npx xpath-to-class-chain ./tests --write --loose  # also save the close ones, see their warnings
+```
+
+Locators it cannot convert are left unchanged and reported with the reason.
+
 If using XPath locators is the only option, then the following suggestions may help:
 
 - Enable [`excludeNonModalElements`](../reference/settings.md#excludenonmodalelements)
