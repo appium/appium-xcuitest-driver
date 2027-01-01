@@ -7,8 +7,8 @@ import {fs, tempDir, zip, util, timing} from 'appium/support.js';
 import {asyncmap} from 'asyncbox';
 import {Devicectl} from 'node-devicectl';
 
+import type {XCUITestDriverOpts} from '../capabilities/types.js';
 import {IPA_EXT} from '../commands/constants.js';
-import type {XCUITestDriverOpts} from '../desired-caps.js';
 import {log as defaultLogger} from '../logger.js';
 import {TimeoutError, withTimeout} from '../utils/index.js';
 import {AfcClient} from './afc-client.js';

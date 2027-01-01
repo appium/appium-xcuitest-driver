@@ -7,7 +7,7 @@ import type {
   WdaLaunchEnvironment,
 } from 'appium-webdriveragent';
 
-import type {XCUITestDriverOpts} from '../desired-caps.js';
+import type {XCUITestDriverOpts} from '../capabilities/types.js';
 import {supportsApiLevel18, supportsApiLevel27} from '../utils/index.js';
 import type {RealDevice} from './real-device-management.js';
 import type {RemoteXPCFacade} from './remote-xpc/index.js';

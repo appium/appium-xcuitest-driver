@@ -5,7 +5,7 @@ import {describe, it, beforeEach, afterEach} from 'node:test';
 import {fs, tempDir} from 'appium/support.js';
 import sinon from 'sinon';
 
-import type {XCUITestDriverOpts} from '../../lib/desired-caps.js';
+import type {XCUITestDriverOpts} from '../../lib/capabilities/types.js';
 import {AfcClient} from '../../lib/device/afc-client.js';
 import {InstallationProxyClient} from '../../lib/device/installation-proxy-client.js';
 import {NotificationClient} from '../../lib/device/notification-client.js';

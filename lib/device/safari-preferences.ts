@@ -1,6 +1,6 @@
 import type {DriverOpts, StringRecord} from '@appium/types';
 
-import type {XCUITestDriverConstraints} from '../desired-caps.js';
+import type {XCUITestDriverConstraints} from '../capabilities/constraints.js';
 
 type SafariPreferencesOpts = Pick<DriverOpts<XCUITestDriverConstraints>, 'safariGlobalPreferences'>;
 

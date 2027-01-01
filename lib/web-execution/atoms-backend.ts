@@ -3,10 +3,10 @@ import type {AtomName, RemoteDebugger} from 'appium-remote-debugger';
 import {errors} from 'appium/driver.js';
 import {waitForCondition} from 'asyncbox';
 
+import type {XCUITestDriverOpts} from '../capabilities/types.js';
 import {NATIVE_WIN} from '../commands/constants.js';
 import {performActionsViaWDA} from '../commands/helpers/actions.js';
 import type {AllowedHttpMethod, AtomsElement, ViewContext} from '../commands/types.js';
-import type {XCUITestDriverOpts} from '../desired-caps.js';
 import {getInViewCenterPoint} from '../page-scripts/element.js';
 import {toFunctionBody} from '../page-scripts/serialize.js';
 import {readWindowRect} from '../page-scripts/window.js';
