@@ -1,12 +1,13 @@
 ---
-title: W3C Actions in native iOS contexts
+title: W3C Actions
 ---
 
-Use [WebDriver Actions](https://www.w3.org/TR/webdriver2/#actions) to coordinate
-multiple fingers or control the timing of a gesture on iOS and iPadOS. For a single
-tap, swipe or pinch, see [Gestures](gestures.md).
+The XCUITest driver implements the [W3C WebDriver Actions API](https://www.w3.org/TR/webdriver2/#actions)
+for iOS and iPadOS. Use it to coordinate multiple fingers, send keystrokes
+or control the timing of a gesture. For a single tap, swipe or pinch, see
+[Gestures](gestures.md).
 
-## Supported input sources
+## Input Sources
 
 Send an `actions` array to `POST /session/{sessionId}/actions` in `NATIVE_APP`.
 Give each source a unique string `id`. Use one pointer source per finger.
@@ -18,7 +19,7 @@ Give each source a unique string `id`. Use one pointer source per finger.
 | `none` | `pause` | Set the duration of a tick without adding a contact. |
 | `wheel` | `scroll` | Unsupported by native WebDriverAgent (WDA). Use a touch drag or [mobile: scroll](../reference/execute-methods.md#mobile-scroll). |
 
-## Coordinate a press with another source
+## Timing a Press
 
 This request asks WDA to hold a finger at `(100, 200)` for 400 ms. Pick a point inside your target.
 For a single finger you can put the 400 ms pause directly on the finger. A separate
@@ -69,7 +70,7 @@ missing or false flag it removes explicit zero pauses for compatibility.
 The flag describes tick scheduling. Actual event times can vary, especially
 when XCTest needs separate records for repeated taps.
 
-## Pointer input through Appium
+## Pointer Types
 
 By default the driver sends every native pointer as a finger. This keeps
 existing gestures working when clients send `mouse` for touch input.
@@ -143,12 +144,14 @@ pause in tick 3 with the following move. It inherits the clock's duration.
 {"type": "pointerMove", "origin": "pointer", "x": 120, "y": 0}
 ```
 
-## Release and cancellation
+## Release and Cancellation
 
-Keep each gesture in one request. Pair each `pointerDown` with a `pointerUp`
-and each `keyDown` with a `keyUp`. A pointer cannot stay down across native
-requests. `DELETE /session/{sessionId}/actions` (Release Actions) is a no-op
-in native context.
+Keep each gesture in one request. Pair each `pointerDown` with a `pointerUp`.
+Release a held key with `keyUp`. If you repeat `keyDown` before releasing
+the key, send the sequence separately from active pointers.
+
+A pointer cannot stay down across native requests. In a native context,
+`DELETE /session/{sessionId}/actions` (Release Actions) has no effect.
 
 WDA processes `pointerCancel` before playback. It replaces the cancel and
 the preceding action in that source with zero-duration pauses. It cannot

@@ -22,12 +22,8 @@ swipe, drag, rotate, scroll or pinch use the below gesture shortcuts:
 - [mobile: scroll](../reference/execute-methods.md#mobile-scroll)
 - [mobile: pinch](../reference/execute-methods.md#mobile-pinch)
 
-## W3C actions
-
-See [W3C Actions in native iOS contexts](actions.md) for multi-finger gestures,
-pointer types and a [timed press example](actions.md#coordinate-a-press-with-another-source).
-
-## Troubleshooting gestures
+For more sophisticated gestures
+consider using [W3C Actions](actions.md).
 
 Make sure you don't use deprecated JSONWP TouchActions APIs. They have been
 removed from the XCUITest driver since version 7.
