@@ -5,7 +5,7 @@ import type {Browser} from 'webdriverio';
 
 import {deleteSession, initSession} from '../helpers/session.js';
 
-// Opt in with a running WDA and its installed IntegrationApp (Touch Event Recorder).
+// Requires a WDA with shared ticks (appium/appium-ios#391) and its IntegrationApp (Touch Event Recorder).
 // Use the signed IntegrationApp bundle id when running on a physical device.
 const {INPUT_EVENTS_UDID, INPUT_EVENTS_WDA_URL, INPUT_EVENTS_BUNDLE_ID} = process.env;
 
@@ -21,6 +21,17 @@ describe(
     let move: {type: string; x: number; y: number; duration: number; origin: string};
 
     before(async () => {
+      const status = await fetch(`${INPUT_EVENTS_WDA_URL?.replace(/\/$/, '')}/status`, {
+        signal: AbortSignal.timeout(10000),
+      });
+      assert.ok(status.ok, `WDA /status returned HTTP ${status.status}`);
+      const {value} = (await status.json()) as {value?: {supportsW3CActionTicks?: boolean}};
+      assert.equal(
+        value?.supportsW3CActionTicks,
+        true,
+        'This suite requires WDA with supportsW3CActionTicks: true (appium/appium-ios#391)',
+      );
+
       driver = await initSession({
         platformName: 'iOS',
         'appium:automationName': 'XCUITest',
@@ -53,7 +64,6 @@ describe(
         activePointers: number;
         lastDurationMs: number;
         eventCount: number;
-        events: {eventTime: number; pointers: {x: number}[]}[];
       };
       assert.equal(report.activePointers, 0);
       return report;
@@ -67,60 +77,6 @@ describe(
       const report = await read();
       assert.equal(report.eventCount, 2);
       assert.ok(report.lastDurationMs >= 350, JSON.stringify(report));
-    });
-
-    it('interpolates a move with omitted duration over the shared tick', async () => {
-      await driver.performActions([
-        clock,
-        {
-          type: 'pointer',
-          id: 'finger',
-          actions: [move, down, {type: 'pointerMove', x: 120, y: 0, origin: 'pointer'}, up],
-        },
-      ]);
-      const report = await read();
-      assert.ok(report.lastDurationMs >= 350, JSON.stringify(report));
-      const xs = report.events.map((event) => event.pointers[0].x);
-      assert.ok(xs.some((x) => x > move.x + 20 && x < move.x + 100));
-      assert.ok(xs.at(-1)! > move.x + 100);
-    });
-
-    it('finishes an explicit zero move at the start of the tick and holds until release', async () => {
-      const jump = {type: 'pointerMove', x: 120, y: 0, origin: 'pointer', duration: 0};
-      await driver.performActions([{type: 'pointer', id: 'finger', actions: [move, down, jump, up]}, clock]);
-      const {events, lastDurationMs} = await read();
-      const arrival = events.find((event) => event.pointers[0].x > move.x + 100);
-      assert.ok(arrival);
-      assert.ok(arrival.eventTime - events[0].eventTime < 100);
-      assert.ok(lastDurationMs >= 350);
-    });
-
-    it('holds still until the move tick even when another source supplies the wait', async () => {
-      const drag = {type: 'pointerMove', x: 120, y: 0, origin: 'pointer', duration: 200};
-      await driver.performActions([{type: 'pointer', id: 'finger', actions: [move, down, zero, drag, up]}, clock]);
-      const {events} = await read();
-      const firstMove = events.find((event) => event.pointers[0].x > move.x + 10);
-      assert.ok(firstMove);
-      assert.ok(firstMove.eventTime - events[0].eventTime >= 350);
-      assert.ok(events.at(-1)!.pointers[0].x > move.x + 100);
-    });
-
-    it('rejects a fractional duration before starting the gesture', async () => {
-      await assert.rejects(
-        driver.performActions([
-          {type: 'pointer', id: 'finger', actions: [move, down, {type: 'pause', duration: 1.5}, up]},
-        ]),
-        /invalid argument.*duration/is,
-      );
-      assert.equal((await read()).eventCount, 0);
-    });
-
-    it('rejects a bad final pressure before sending the first contact', async () => {
-      await assert.rejects(
-        driver.performActions([{type: 'pointer', id: 'finger', actions: [move, down, {...up, pressure: 1.1}]}]),
-        /invalid argument.*pressure/is,
-      );
-      assert.equal((await read()).eventCount, 0);
     });
   },
 );

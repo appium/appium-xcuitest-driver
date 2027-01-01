@@ -16,14 +16,13 @@ Give each source a unique string `id`. Use one pointer source per finger.
 | --- | --- | --- |
 | `pointer` | `pointerMove`, `pointerDown`, `pointerUp`, `pause` | Position a finger, press, drag and lift. See [cancellation](#release-and-cancellation) for `pointerCancel`. |
 | `key` | `keyDown`, `keyUp`, `pause` | Type text or hold modifiers where XCTest supports key events. |
-| `none` | `pause` | Set the duration of a tick without adding a contact. |
+| `none` | `pause` | Requires [shared ticks](#shared-ticks). Sets a wait without adding a contact. |
 | `wheel` | `scroll` | Unsupported by native WebDriverAgent (WDA). Use a touch drag or [mobile: scroll](../reference/execute-methods.md#mobile-scroll). |
 
 ## Timing a Press
 
 This request asks WDA to hold a finger at `(100, 200)` for 400 ms. Pick a point inside your target.
-For a single finger you can put the 400 ms pause directly on the finger. A separate
-clock is useful when several fingers need to wait for the same interval.
+Put the pause directly on the finger so the gesture works with or without shared ticks.
 
 ```json
 {
@@ -35,40 +34,37 @@ clock is useful when several fingers need to wait for the same interval.
       "actions": [
         {"type": "pointerMove", "origin": "viewport", "x": 100, "y": 200, "duration": 0},
         {"type": "pointerDown", "button": 0},
-        {"type": "pause", "duration": 0},
+        {"type": "pause", "duration": 400},
         {"type": "pointerUp", "button": 0}
-      ]
-    },
-    {
-      "type": "none",
-      "id": "clock",
-      "actions": [
-        {"type": "pause", "duration": 0},
-        {"type": "pause", "duration": 0},
-        {"type": "pause", "duration": 400}
       ]
     }
   ]
 }
 ```
 
-Each column is a tick. Actions at the same index start together. The longest
-pause or move determines when the next tick starts.
+### Shared Ticks
+
+Check `value.supportsW3CActionTicks` in the **WDA** `GET /status` response,
+including when using the agent bundled with the driver.
+
+- **Missing or false** (including WDA 17.8.2). WDA times each source
+  independently and rejects `none`. Put waits on each finger. An omitted
+  move duration means 0 ms. The driver removes explicit zero pauses.
+- **True**. The driver preserves zero pauses. Actions at the same index
+  start together. The longest pause or move sets the tick duration.
+  A move with no duration takes the full tick. Set `duration: 0` to move
+  immediately.
+
+Only with shared ticks can you move the 400 ms wait to a separate `none`
+source. The same press then looks like this. Each column is one tick.
 
 | Source | Tick 1 | Tick 2 | Tick 3 | Tick 4 |
 | --- | --- | --- | --- | --- |
 | `finger` | Move to target | Press | Pause 0 ms | Lift |
-| `clock` | Pause 0 ms | Pause 0 ms | Pause 400 ms | — |
+| `clock` (`none`) | Pause 0 ms | Pause 0 ms | Pause 400 ms | — |
 
-The zero pause keeps the lift in tick 4. Removing it from the finger would
-move the lift to the start of tick 3, before the 400 ms wait. A `pointerMove`
-with no duration uses the full tick. Set `duration: 0` to move immediately.
-
-Check WDA's `GET /status` response when reusing an existing agent. The driver
-preserves zero pauses only when `supportsW3CActionTicks` is `true`. With a
-missing or false flag it removes explicit zero pauses for compatibility.
-The flag describes tick scheduling. Actual event times can vary, especially
-when XCTest needs separate records for repeated taps.
+The finger's zero pause keeps the lift in tick 4. Removing it moves the
+lift to the start of tick 3, before the wait. Actual event times can vary.
 
 ## Pointer Types
 
@@ -99,24 +95,24 @@ both `x` and `y` in points. WDA rejects a move with only one coordinate.
 | `pointer` | Offsets from this finger's previous position in the request. Both can be negative. Omitting both keeps the previous position. |
 
 For example, to drag 120 points to the right over 400 ms, replace the finger's
-pause in tick 3 with the following move. It inherits the clock's duration.
+400 ms pause with the following move. Specify the duration explicitly.
 
 ```json
-{"type": "pointerMove", "origin": "pointer", "x": 120, "y": 0}
+{"type": "pointerMove", "origin": "pointer", "x": 120, "y": 0, "duration": 400}
 ```
 
 ## Release and Cancellation
 
 Keep each gesture in one request. Pair each `pointerDown` with a `pointerUp`.
-Release a held key with `keyUp`. If you repeat `keyDown` before releasing
-the key, send the sequence separately from active touches.
+Release a held key with `keyUp`. Send text and touches in separate requests.
 
 A finger cannot stay down across native requests. In a native context,
 `DELETE /session/{sessionId}/actions` (Release Actions) has no effect.
 
-WDA processes `pointerCancel` before playback. It replaces the cancel and
-the preceding action in that source with zero-duration pauses. It cannot
-interrupt a gesture already playing.
+WDA processes `pointerCancel` before playback. Without shared ticks, it drops
+the cancel and the preceding action in that source. With shared ticks, it
+replaces both with zero-duration pauses to preserve subsequent tick indices.
+Cancellation cannot interrupt a gesture already playing.
 
 See [WDA's W3C Actions guide](https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/docs/w3c-actions.md)
 for input ranges and timing limits. See [iOS Input Events](input-events.md)
