@@ -23,7 +23,7 @@ swipe, drag, rotate, scroll or pinch use the below gesture shortcuts:
 - [mobile: pinch](../reference/execute-methods.md#mobile-pinch)
 
 For more sophisticated gestures
-consider using [W3C actions](https://w3c.github.io/webdriver/#actions).
+consider using [W3C Actions](actions.md).
 
 Make sure you don't use deprecated JSONWP TouchActions APIs. They have been
 removed from the XCUITest driver since version 7.
@@ -34,9 +34,8 @@ measures might be applied:
 
 - Make sure the gesture has valid coordinates and respects pauses between pointer state changes.
   For example, it is always mandatory to provide a valid element or valid `absolute` coordinates
-  to any gesture at the beginning. iOS only registers
-  a long touch/click if the pointer has been depressed for longer than 500ms. For shorter actions
-  a simple click is registered instead.
+  to any gesture at the beginning. Long-press recognition depends on the app's gesture
+  recognizer and the actual time the finger stays down.
 - If your tests run on Simulator then it is possible to activate pointer tracing by enabling
   the [appium:simulatorTracePointer](../reference/capabilities.md#simulator) capability or by enabling
   `Visual Indicators` items from Simulator settings. After running

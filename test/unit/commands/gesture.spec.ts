@@ -447,32 +447,76 @@ describe('performActions', function () {
     assert.strictEqual(backendStub.performActions.calledOnceWithExactly(actions), true);
   });
 
-  it('outside a web context (or via AtomsBackend), normalizes pointer type to touch, strips zero-duration pauses, and proxies to WDA', async function () {
-    sandbox.stub(driver, 'isWebContext').returns(false);
-    const proxyStub = sandbox.stub(driver, 'proxyCommand').resolves();
+  for (const status of [null, {}, {supportsW3CActionTicks: false}]) {
+    it(`keeps the zero-pause workaround with WDA status ${JSON.stringify(status)}`, async function () {
+      driver.cachedWdaStatus = status;
+      const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+      const down = {type: 'pointerDown', button: 0} as const;
+      const wait = {type: 'pause', duration: 100} as const;
+
+      await driver.performActions([
+        {
+          type: 'pointer',
+          id: 'finger',
+          parameters: {pointerType: 'mouse'},
+          actions: [{type: 'pause', duration: 0}, down, wait],
+        },
+      ]);
+
+      assert.strictEqual(
+        proxy.calledOnceWithExactly('/actions', 'POST', {
+          actions: [{type: 'pointer', id: 'finger', parameters: {pointerType: 'touch'}, actions: [down, wait]}],
+        }),
+        true,
+      );
+    });
+  }
+
+  it('preserves tick indices, omitted durations and explicit zero on a supporting WDA', async function () {
+    driver.cachedWdaStatus = {supportsW3CActionTicks: true};
+    const proxy = sandbox.stub(driver, 'proxyCommand').resolves();
+    const zero = {type: 'pause', duration: 0};
     const actions = [
       {
         type: 'pointer',
-        id: 'finger1',
+        id: 'mouse',
         parameters: {pointerType: 'mouse'},
         actions: [
-          {type: 'pause', duration: 0},
-          {type: 'pointerDown', button: 0},
+          {type: 'pointerMove', x: 10, y: 20, duration: 0},
+          {type: 'pointerDown', button: 0, pressure: 0},
+          zero,
+          {type: 'pointerMove', origin: 'pointer', x: 20, y: 0, pressure: 0.5},
+          {type: 'pointerUp', button: 0},
         ],
       },
+      {
+        type: 'none',
+        id: 'clock',
+        actions: [zero, zero, {type: 'pause', duration: 400}, {type: 'pause', duration: 200}],
+      },
+      {type: 'key', id: 'keyboard', actions: [zero, {type: 'pause'}]},
     ] as any;
+    const original = structuredClone(actions);
 
     await driver.performActions(actions);
 
-    assert.strictEqual(proxyStub.calledOnce, true);
-    const [endpoint, method, body] = proxyStub.firstCall.args as [string, string, any];
-    assert.strictEqual(endpoint, '/actions');
-    assert.strictEqual(method, 'POST');
-    assert.strictEqual(body.actions[0].parameters.pointerType, 'touch');
-    assert.deepStrictEqual(
-      body.actions[0].actions.map((a: any) => a.type),
-      ['pointerDown'],
-    );
+    assert.deepStrictEqual(actions, original);
+    original[0].parameters.pointerType = 'touch';
+    assert.strictEqual(proxy.calledOnceWithExactly('/actions', 'POST', {actions: original}), true);
+  });
+
+  it('propagates WDA validation failures without retrying or dropping pauses', async function () {
+    driver.cachedWdaStatus = {supportsW3CActionTicks: true};
+    const error = new errors.InvalidArgumentError('Invalid pressure');
+    const proxy = sandbox.stub(driver, 'proxyCommand').rejects(error);
+    const up = {type: 'pointerUp', button: 0, pressure: 1.1} as const;
+    const sequence = [{type: 'pause', duration: 0} as const, up];
+
+    await assert.rejects(driver.performActions([{type: 'pointer', id: 'touch', actions: sequence}]), error);
+    assert.strictEqual(proxy.calledOnce, true);
+    assert.deepStrictEqual(proxy.firstCall.args[2], {
+      actions: [{type: 'pointer', id: 'touch', parameters: {pointerType: 'touch'}, actions: sequence}],
+    });
   });
 
   it('rejects an action sequence that references a web element when proxying to WDA', async function () {

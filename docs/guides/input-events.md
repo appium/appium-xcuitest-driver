@@ -76,9 +76,7 @@ Because every origin is resolved up front, keep two limits in mind:
 
 ## Further Reading
 
-Unfortunately, there is no information on this topic at all (private API `¯\_(ツ)_/¯`). Consider
-visiting the following resources:
-
+* [W3C Actions](actions.md)
 * <https://github.com/appium/appium-ios/tree/main/packages/webdriveragent/PrivateHeaders/XCTest>
 * <https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/WebDriverAgentTests/IntegrationTests/FBW3CTouchActionsIntegrationTests.m>
 * <https://github.com/appium/appium-ios/blob/main/packages/webdriveragent/WebDriverAgentTests/IntegrationTests/FBW3CMultiTouchActionsIntegrationTests.m>

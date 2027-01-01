@@ -5,6 +5,7 @@ import {hasWebElementId, isPlainObject} from '../../utils/index.js';
 
 /** The part of the driver that proxies W3C actions to WDA. */
 export interface ActionsDriver {
+  readonly cachedWdaStatus?: {supportsW3CActionTicks?: boolean} | null;
   readonly log: {debug(...args: any[]): void};
   proxyCommand<TReq = any, TRes = unknown>(url: string, method: 'GET' | 'POST' | 'DELETE', body?: TReq): Promise<TRes>;
 }
@@ -14,10 +15,10 @@ export interface ActionsDriver {
  * input against whatever's on screen - including the rendered content of a web view, as long as
  * no action in the sequence originates from a web element (WDA has no notion of those).
  *
- * Automatically converts MOUSE pointer type to TOUCH and filters out zero-duration pauses, since
- * these exist only to paper over WDA's limitations.
+ * Converts pointer sources to touch. A zero-duration pause keeps later actions aligned with
+ * other input sources. Only remove it for older agents that lack shared tick support.
  *
- * Shared by the native-context path above and {@linkcode AtomsBackend}'s `performActions` -
+ * Shared by the native-context path and {@linkcode AtomsBackend}'s `performActions` -
  * atoms have no actions implementation of their own, but WDA can still drive on-screen web
  * content this way. `AtomsBackend` resolves web element origins into native coordinates before
  * calling this, so by the time actions reach here from that path they are already element-free.
@@ -26,27 +27,15 @@ export interface ActionsDriver {
  */
 export async function performActionsViaWDA(driver: ActionsDriver, actions: ActionSequence[]): Promise<void> {
   assertNoWebElements(actions);
-  // This is mandatory, since WDA only supports TOUCH pointer type
-  // and Selenium API uses MOUSE as the default one
-  const preprocessedActions = actions
-    .map((action) => ({
-      ...action,
-      ...(action.type === 'pointer'
-        ? {
-            parameters: {
-              pointerType: 'touch',
-            },
-          }
-        : {}),
-    }))
-    .map((action) => {
-      const modifiedAction = structuredClone(action) || {};
-      // Selenium API unexpectedly inserts zero pauses, which are not supported by WDA
-      modifiedAction.actions = (action.actions || []).filter(
-        (innerAction) => !(innerAction.type === 'pause' && innerAction.duration === 0),
-      ) as any;
-      return modifiedAction;
-    });
+  const supportsTicks = driver.cachedWdaStatus?.supportsW3CActionTicks === true;
+  const preprocessedActions = actions.map((source) => {
+    const items = source.actions ?? [];
+    return {
+      ...source,
+      ...(source.type === 'pointer' ? {parameters: {pointerType: 'touch'}} : {}),
+      actions: supportsTicks ? items : items.filter((item) => !(item.type === 'pause' && item.duration === 0)),
+    };
+  });
   driver.log.debug(`Preprocessed actions: ${JSON.stringify(preprocessedActions, null, '  ')}`);
   await driver.proxyCommand('/actions', 'POST', {actions: preprocessedActions});
 }
