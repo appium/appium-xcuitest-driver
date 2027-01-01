@@ -158,6 +158,7 @@ export async function mobileLaunchApp(
   if (asAppUnderTest) {
     launchOptions.asAppUnderTest = true;
   }
+  delete this._webviewCalibrationCache?.webviewId;
   await this.proxyCommand('/wda/apps/launch', 'POST', launchOptions);
 }
 
@@ -169,6 +170,7 @@ export async function mobileLaunchApp(
  * @returns `true` if the app has been terminated successfully; `false` otherwise
  */
 export async function mobileTerminateApp(this: XCUITestDriver, bundleId: string): Promise<boolean> {
+  delete this._webviewCalibrationCache?.webviewId;
   return (await this.proxyCommand('/wda/apps/terminate', 'POST', {bundleId})) as boolean;
 }
 
@@ -180,6 +182,7 @@ export async function mobileTerminateApp(this: XCUITestDriver, bundleId: string)
  * @param bundleId - The bundle identifier of the application to be activated
  */
 export async function mobileActivateApp(this: XCUITestDriver, bundleId: string): Promise<void> {
+  delete this._webviewCalibrationCache?.webviewId;
   await this.proxyCommand('/wda/apps/activate', 'POST', {bundleId});
 }
 
@@ -400,5 +403,6 @@ export async function background(
       `Argument value is expected to be a valid number. ` + `${JSON.stringify(seconds)} has been provided instead`,
     );
   }
+  delete this._webviewCalibrationCache?.webviewId;
   return await this.proxyCommand(endpoint, 'POST', params, endpoint !== homescreen);
 }

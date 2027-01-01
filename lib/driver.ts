@@ -206,6 +206,7 @@ const defaultServerCaps = {
 const DEFAULT_SETTINGS = {
   nativeWebTap: false,
   nativeWebTapStrict: false,
+  webActionsCoordinateSystem: 'legacy',
   useJSONSource: false,
   webScreenshotMode: 'native',
   webInspectorSettings: {},
@@ -306,7 +307,11 @@ export class XCUITestDriver
   /** `curContext` before `mobile: startAutomationSession`, to restore it on stop. */
   _preAutomationSessionContext: string | null = null;
 
-  _webviewCalibrationCache: CalibrationCacheEntry | null;
+  _webviewCalibrationCache: CalibrationCacheEntry | null = null;
+  /** Detect a context round trip even if the same page is current again when an async check finishes. */
+  _webContextGeneration = 0;
+  _supportsElementAttributes?: boolean;
+  _supportsMultiElementAttributes?: boolean;
   _syslogWebsocketListener: ((logRecord: {message: string}) => void) | null = null;
   _perfRecorders: PerfRecorder[];
   /** @deprecated Always empty, will be removed */
@@ -373,7 +378,6 @@ export class XCUITestDriver
     this.curWebFrames = [];
     this._perfRecorders = [];
     this.desiredCapConstraints = desiredCapConstraints;
-    this._webviewCalibrationCache = null;
     this._waitingAtoms = {
       count: 0,
       alertNotifier: new EventEmitter(),
@@ -888,6 +892,13 @@ export class XCUITestDriver
 
   // Core driver methods
   private async onSettingsUpdate(key: string, value: any): Promise<any> {
+    if (key === 'webActionsCoordinateSystem') {
+      if (value !== 'legacy' && value !== 'web') {
+        throw new errors.InvalidArgumentError("webActionsCoordinateSystem must be either 'legacy' or 'web'");
+      }
+      return;
+    }
+
     if (key === 'webInspectorSettings') {
       try {
         validateWebInspectorPageSettings(value);
@@ -913,6 +924,8 @@ export class XCUITestDriver
       const result = await this.proxyCommand('/appium/settings', 'POST', {
         settings: {[key]: value},
       });
+      // WDA settings may change the active application, display or element binding.
+      delete this._webviewCalibrationCache?.webviewId;
       if (key === 'currentDisplayId') {
         this._hasUpdatedDisplaySelection = true;
       }
@@ -1280,6 +1293,10 @@ export class XCUITestDriver
     this.jwpProxyActive = false;
     this.proxyReqRes = null;
     this.safari = false;
+    this._webContextGeneration++;
+    this._webviewCalibrationCache = null;
+    this._supportsElementAttributes = undefined;
+    this._supportsMultiElementAttributes = undefined;
     this.cachedWdaStatus = null;
 
     this.curWebFrames = [];
@@ -1669,6 +1686,7 @@ Object.assign(XCUITestDriver.prototype, {
   nativeWebTap: webNativeBridgeCommands.nativeWebTap,
   translateWebCoords: webNativeBridgeCommands.translateWebCoords,
   translateMeasuredWebCoords: webNativeBridgeCommands.translateMeasuredWebCoords,
+  translateMeasuredWebPoints: webNativeBridgeCommands.translateMeasuredWebPoints,
   mobileCalibrateWebToRealCoordinatesTranslation:
     webNativeBridgeCommands.mobileCalibrateWebToRealCoordinatesTranslation,
 

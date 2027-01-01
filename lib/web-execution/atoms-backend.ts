@@ -1,13 +1,25 @@
-import type {ActionSequence, AppiumLogger, Cookie, Element, Position, Rect, Size, StringRecord} from '@appium/types';
+import type {
+  ActionSequence,
+  AppiumLogger,
+  Cookie,
+  Element,
+  PointerMoveAction,
+  Position,
+  Rect,
+  ScrollAction,
+  Size,
+  StringRecord,
+} from '@appium/types';
 import type {AtomName, RemoteDebugger} from 'appium-remote-debugger';
 import {errors} from 'appium/driver.js';
+import {util} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
 
 import {NATIVE_WIN} from '../commands/constants.js';
 import {performActionsViaWDA} from '../commands/helpers/actions.js';
-import type {AllowedHttpMethod, AtomsElement, ViewContext} from '../commands/types.js';
+import type {AllowedHttpMethod, AtomsElement, ViewContext, WebPoint, WebPointBatch} from '../commands/types.js';
 import type {XCUITestDriverOpts} from '../desired-caps.js';
-import {getInViewCenterPoint} from '../page-scripts/element.js';
+import {getInViewCenterPoints} from '../page-scripts/element.js';
 import {toFunctionBody} from '../page-scripts/serialize.js';
 import {readWindowRect} from '../page-scripts/window.js';
 import {
@@ -53,7 +65,7 @@ export interface AtomsDriver {
     ctx?: Element | string | null,
   ): Promise<Element>;
   nativeWebTap(el: Element | string): Promise<void>;
-  translateMeasuredWebCoords(measure: () => Promise<Position>): Promise<Position>;
+  translateMeasuredWebPoints(measure: WebPointBatch): Promise<Position[]>;
   mobileWebNav(navType: string): Promise<void>;
   checkForAlert(): Promise<boolean>;
   getContextsAndViews(useUrl?: boolean): Promise<ViewContext[]>;
@@ -393,10 +405,7 @@ export class AtomsBackend implements WebExecutionBackend {
   }
 
   async performActions(actions: ActionSequence[]): Promise<void> {
-    // atoms have no actions implementation of their own, but WDA can still drive real touch
-    // input against on-screen web content. Web element origins are resolved to native
-    // coordinates first, the same way `nativeWebTap` does, since WDA has no notion of them.
-    const resolvedActions = await this.resolveWebElementActionOrigins(actions);
+    const resolvedActions = await this.resolveActionOrigins(actions);
     await performActionsViaWDA(this.driver, resolvedActions);
   }
 
@@ -438,62 +447,80 @@ export class AtomsBackend implements WebExecutionBackend {
   }
 
   /**
-   * Resolves every web element origin in a W3C action sequence (a `pointerMove` or `scroll`
-   * action whose `origin` is a web element, e.g. `driver.action('pointer').move({origin: el})`)
-   * into a `'viewport'`-relative native screen coordinate, so the result can be driven through
-   * WDA's `/actions` endpoint via {@linkcode performActionsViaWDA}.
-   *
-   * An origin shaped like an element without a web element id is a native element,
-   * not a web one - {@linkcode hasWebElementId} tells the two apart, since WDA understands native
-   * elements just fine, such an origin is left untouched for `performActionsViaWDA` to pass through.
-   *
-   * @param actions - Array of action sequences, potentially containing web element origins
-   * @returns A deep copy of `actions` with every web element origin replaced by native coordinates
+   * Resolve web elements in both modes. In web mode, include pointer coordinates in
+   * the same calibration batch. Native element origins are always handled by WDA.
    */
-  private async resolveWebElementActionOrigins(actions: ActionSequence[]): Promise<ActionSequence[]> {
+  private async resolveActionOrigins(actions: ActionSequence[]): Promise<ActionSequence[]> {
+    const useWebCoords = this.driver.settings.getSettings().webActionsCoordinateSystem === 'web';
     const resolvedActions = structuredClone(actions);
+    const indexById = new Map<string, number>();
+    const elements: AtomsElement[] = [];
+    const origins: {action: PointerMoveAction | ScrollAction; index?: number}[] = [];
     for (const sequence of resolvedActions) {
-      for (const action of ((sequence as any).actions ?? []) as any[]) {
-        if (!hasWebElementId(action?.origin)) {
+      for (const action of sequence.actions ?? []) {
+        if (action?.type !== 'pointerMove' && action?.type !== 'scroll') {
           continue;
         }
-        const {x, y} = await this.resolveElementOriginToNativeCoords(action.origin, action.x ?? 0, action.y ?? 0);
-        action.origin = 'viewport';
-        action.x = x;
-        action.y = y;
+        if (!hasWebElementId(action.origin)) {
+          if (
+            useWebCoords &&
+            action.type === 'pointerMove' &&
+            (action.origin === undefined || action.origin === 'viewport' || action.origin === 'pointer')
+          ) {
+            if (!Number.isFinite(action.x) || !Number.isFinite(action.y)) {
+              throw new errors.InvalidArgumentError('A web pointerMove requires finite x and y coordinates');
+            }
+            origins.push({action});
+          }
+          continue;
+        }
+        const id = util.unwrapElement(action.origin);
+        let index = indexById.get(id);
+        if (index === undefined) {
+          index = elements.length;
+          indexById.set(id, index);
+          elements.push(this.driver.getAtomsElement(action.origin));
+        }
+        origins.push({action, index});
       }
     }
-    return resolvedActions;
-  }
+    if (!origins.length) {
+      return resolvedActions;
+    }
 
-  /**
-   * Converts a single web element origin (plus its action's own `x`/`y` offset from the element's
-   * W3C "in-view center point" - its bounding rectangle, clipped to the current viewport) into
-   * native screen coordinates via `translateMeasuredWebCoords`'s calibrated transform.
-   *
-   * @see {@linkcode resolveWebElementActionOrigins}
-   * @throws {errors.MoveTargetOutOfBoundsError} If the element is currently entirely out of view
-   */
-  private async resolveElementOriginToNativeCoords(
-    origin: Element,
-    offsetX: number,
-    offsetY: number,
-  ): Promise<Position> {
-    const atomsElement = this.driver.getAtomsElement(origin);
-    const measure = async (): Promise<Position> => {
-      const center = (await this.driver.executeAtom('execute_script', [
-        toFunctionBody(getInViewCenterPoint),
-        [atomsElement],
-      ])) as ReturnType<typeof getInViewCenterPoint>;
-      if (!center) {
-        throw new errors.MoveTargetOutOfBoundsError(
-          'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
-        );
+    const getPoints = (centers: ReturnType<typeof getInViewCenterPoints>): WebPoint[] =>
+      origins.map(({action, index}) => {
+        if (index === undefined) {
+          return {x: action.x, y: action.y, relative: action.origin === 'pointer'};
+        }
+        const center = centers[index];
+        if (!center) {
+          throw new errors.MoveTargetOutOfBoundsError(
+            'The element used as a W3C action origin is currently out of view, so its coordinates cannot be resolved',
+          );
+        }
+        return {x: center.x + (action.x ?? 0), y: center.y + (action.y ?? 0)};
+      });
+
+    let batch: WebPointBatch;
+    if (elements.length) {
+      // Calibration taps can move or hide any origin. Check before tapping, then
+      // measure again on each viewport stability attempt.
+      const measure = async () =>
+        getPoints(await this.driver.executeAtom('execute_script', [toFunctionBody(getInViewCenterPoints), elements]));
+      await measure();
+      batch = measure;
+    } else {
+      batch = getPoints([]);
+    }
+    const points = await this.driver.translateMeasuredWebPoints(batch);
+    for (const [i, {action}] of origins.entries()) {
+      if (action.origin !== 'pointer') {
+        action.origin = 'viewport';
       }
-      return {x: center.x + offsetX, y: center.y + offsetY};
-    };
-    // Reject a stale or hidden element before a costly calibration.
-    await measure();
-    return await this.driver.translateMeasuredWebCoords(measure);
+      action.x = points[i].x;
+      action.y = points[i].y;
+    }
+    return resolvedActions;
   }
 }

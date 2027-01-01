@@ -1,10 +1,16 @@
 import type {EventEmitter} from 'node:events';
 
-import type {AnyCase, Element, HTTPHeaders, Rect, Size, StringRecord} from '@appium/types';
+import type {AnyCase, Element, HTTPHeaders, Position, Rect, Size, StringRecord} from '@appium/types';
 
 import type {XCUITestDriverOpts} from '../desired-caps.js';
 import type {Page} from '../types.js';
 import type {AuthorizationStatus, BatteryState, ThermalState} from './enum.js';
+
+/** CSS client coordinates or a displacement from the previous pointer position. */
+export type WebPoint = Position & {relative?: boolean};
+
+/** Element-based coordinates must be remeasured if calibration changes the viewport. */
+export type WebPointBatch = WebPoint[] | (() => Promise<WebPoint[]>);
 
 export type Direction = 'up' | 'down' | 'left' | 'right';
 

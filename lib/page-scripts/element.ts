@@ -38,12 +38,11 @@ export function restoreElementAriaLabel(el: Element | null, hadAttribute: boolea
 }
 
 /**
- * Returns the center of the element's part inside the viewport, or null if it is out of view.
+ * Measures all origins in one layout snapshot. Each result is the visible center or null if out of view.
  * Unlike the location atoms, this does not scroll: that could invalidate coordinates which were
  * already resolved for earlier origins of the same W3C action sequence.
  */
-export function getInViewCenterPoint(el: Element): {x: number; y: number} | null {
-  const rect = el.getBoundingClientRect();
+export function getInViewCenterPoints(...elements: Element[]): ({x: number; y: number} | null)[] {
   // The keyboard makes only the visual viewport smaller. The rect is usually relative to its top left corner,
   // but not on some sites (discord.com on iOS 27), so an event at client position 0,0 tells where it starts.
   const origin = new MouseEvent('mousemove', {view: window});
@@ -52,14 +51,17 @@ export function getInViewCenterPoint(el: Element): {x: number; y: number} | null
   const vv = window.visualViewport;
   const right = left + (vv ? vv.width : document.documentElement.clientWidth);
   const bottom = top + (vv ? vv.height : document.documentElement.clientHeight);
-  const x0 = Math.max(left, Math.min(rect.left, rect.left + rect.width));
-  const x1 = Math.min(right, Math.max(rect.left, rect.left + rect.width));
-  const y0 = Math.max(top, Math.min(rect.top, rect.top + rect.height));
-  const y1 = Math.min(bottom, Math.max(rect.top, rect.top + rect.height));
-  if (x0 >= x1 || y0 >= y1) {
-    return null;
-  }
-  return {x: (x0 + x1) / 2, y: (y0 + y1) / 2};
+  return elements.map((el) => {
+    const rect = el.getBoundingClientRect();
+    const x0 = Math.max(left, Math.min(rect.left, rect.left + rect.width));
+    const x1 = Math.min(right, Math.max(rect.left, rect.left + rect.width));
+    const y0 = Math.max(top, Math.min(rect.top, rect.top + rect.height));
+    const y1 = Math.min(bottom, Math.max(rect.top, rect.top + rect.height));
+    if (x0 >= x1 || y0 >= y1) {
+      return null;
+    }
+    return {x: (x0 + x1) / 2, y: (y0 + y1) / 2};
+  });
 }
 
 /** Fires an `input` event which frameworks tracking the element value (e.g. React) do not ignore. */

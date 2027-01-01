@@ -59,7 +59,7 @@ describe('page scripts', function () {
     assert.strictEqual(el.hasAttribute('aria-label'), false);
   });
 
-  it('getInViewCenterPoint returns the center of the visible part', function () {
+  it('getInViewCenterPoints clips each element and preserves out-of-view slots', function () {
     const globals = {
       window: {scrollX: 0, scrollY: 0},
       document: {documentElement: {clientWidth: 60, clientHeight: 800}},
@@ -68,9 +68,11 @@ describe('page scripts', function () {
         pageY = 0;
       },
     };
-    assert.deepStrictEqual(run(element.getInViewCenterPoint, globals, [fakeElement()]), {x: 35, y: 40});
     const outside = fakeElement({}, {left: 70, top: 20, width: 10, height: 10});
-    assert.strictEqual(run(element.getInViewCenterPoint, globals, [outside]), null);
+    assert.deepStrictEqual(run(element.getInViewCenterPoints, globals, [fakeElement(), outside]), [
+      {x: 35, y: 40},
+      null,
+    ]);
   });
 
   it('triggerInputEvent resets the value tracker and dispatches an input event', function () {

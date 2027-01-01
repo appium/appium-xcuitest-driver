@@ -18,6 +18,9 @@ const DELETE = 'DELETE';
 const SUPPORTED_METHODS = Object.freeze(new Set([GET, POST, DELETE] as const));
 
 const WDA_ROUTES = {
+  '/wda/elements/attributes': {
+    POST: 'getAttribute',
+  },
   '/wda/screen': {
     GET: 'getScreenInfo',
   },
@@ -122,6 +125,9 @@ export async function proxyCommand<TReq = any, TRes = unknown>(
 }
 
 function wdaRouteToCommandName(endpoint: string, method: AllowedHttpMethod): string | undefined {
+  if (method === POST && /^\/wda\/element\/[^/]+\/attributes$/.test(endpoint)) {
+    return 'getAttribute';
+  }
   if (endpoint in WDA_ROUTES) {
     return (WDA_ROUTES as Record<string, any>)[endpoint]?.[method];
   }

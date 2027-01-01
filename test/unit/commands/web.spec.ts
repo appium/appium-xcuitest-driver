@@ -319,9 +319,8 @@ describe('web commands', function () {
     const DATA_B = {offsetX: 0, offsetY: 20, pixelRatioX: 1, pixelRatioY: 1};
 
     const entryFor = (state: typeof STATE_A, data: typeof DATA_A) => ({
-      signature:
-        `::${viewportSignature({...state, orientation: 'PORTRAIT'})}::` +
-        JSON.stringify([null, WEBVIEW_RECT.x, WEBVIEW_RECT.y, WEBVIEW_RECT.width, WEBVIEW_RECT.height]),
+      signature: `::${viewportSignature({...state, orientation: 'PORTRAIT'})}::default`,
+      rect: WEBVIEW_RECT,
       data,
     });
 
@@ -397,6 +396,28 @@ describe('web commands', function () {
 
       assert.strictEqual(executeAtom.callCount, 5);
       sinon.assert.calledOnceWithExactly(mobileTap, 100, 210 + 20);
+    });
+
+    it('discards all measured points when the viewport changes', async function () {
+      const {d} = createDriver([STATE_A, STATE_B]);
+      d._webviewCalibrationCache = entryFor(STATE_A, DATA_A);
+      const measure = sinon.stub().resolves([
+        {x: 10, y: 20},
+        {x: 30, y: 40},
+      ]);
+      measure.onFirstCall().callsFake(async () => {
+        d._webviewCalibrationCache = entryFor(STATE_B, DATA_B);
+        return [
+          {x: 1, y: 2},
+          {x: 3, y: 4},
+        ];
+      });
+
+      assert.deepStrictEqual(await d.translateMeasuredWebPoints(measure), [
+        {x: 10, y: 40},
+        {x: 30, y: 60},
+      ]);
+      sinon.assert.calledTwice(measure);
     });
 
     it('should not tap if the viewport keeps changing while measuring the element', async function () {
