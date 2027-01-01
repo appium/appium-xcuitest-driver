@@ -81,9 +81,14 @@ A normal URL makes the tab eligible immediately. If Safari never updates the
 URL, the driver selects the last blank candidate at the original deadline.
 Repeated listings do not restart the timer. A custom Inspector override can
 therefore delay selection of an ordinary blank tab by up to 500 ms.
-If an automatically selected blank page turns out to be an extension, the driver
-tries the other new tabs, then the previous page. An explicit selection takes
-precedence over pending automatic selection and correction.
+
+The 500 ms limit applies to waiting for a listing. Attaching Web Inspector
+to the selected page can take longer. If a blank page turns out to be an
+extension during attachment, the driver saves the latest listing and checks
+it when selection finishes. It tries the other new tabs, then the previous
+page. A temporary change of automation context can therefore outlast the
+500 ms wait even when the visible tab stays the same. An explicit selection
+takes precedence over pending automatic selection and correction.
 
 ### Automatically entering the web view context on session start
 
