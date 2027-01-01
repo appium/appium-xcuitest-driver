@@ -9,8 +9,8 @@ import {
 import {resetTestProcesses} from 'appium-webdriveragent';
 import {util, timing} from 'appium/support.js';
 
+import type {XCUITestDriverOpts} from '../capabilities/types.js';
 import {UDID_AUTO} from '../constants.js';
-import type {XCUITestDriverOpts} from '../desired-caps.js';
 import {isEmpty, normalizePlatformName} from '../utils/index.js';
 import type {DeviceDriver} from './device-driver.js';
 import {buildSafariPreferences} from './safari-preferences.js';

@@ -6,7 +6,7 @@ import type {WebDriverAgent} from 'appium-webdriveragent';
 import {fs} from 'appium/support.js';
 import {exec} from 'teen_process';
 
-import type {XCUITestDriverOpts} from '../../desired-caps.js';
+import type {XCUITestDriverOpts} from '../../capabilities/types.js';
 import {log} from '../../logger.js';
 import {isEmpty} from '../../utils/index.js';
 import {isXcodebuildNeeded, SHARED_RESOURCES_GUARD, XCUITEST_DRIVER_SYNC_NAME} from './constants.js';

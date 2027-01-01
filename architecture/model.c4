@@ -20,12 +20,12 @@ model {
       metadata { paths ['lib/commands/types.ts', 'lib/commands/advanced-battery-types.ts', 'lib/commands/enum.ts'] }
     }
     utils = component 'utils' {
-      description 'Generic helpers (platform, language, element, image, timeout, Xcode); no knowledge of commands or devices.'
+      description 'Generic helpers (platform, language, element, image, timeout, file system, Xcode); no knowledge of commands or devices.'
       metadata { paths 'lib/utils/**' }
     }
-    desired-caps = component 'desired-caps' {
-      description 'Capability constraints of the driver.'
-      metadata { paths 'lib/desired-caps.ts' }
+    capabilities = component 'capabilities' {
+      description 'Capability constraints and types, and the session capability checks. Knows nothing about the driver class or its commands.'
+      metadata { paths 'lib/capabilities/**' }
     }
     page-scripts = component 'page-scripts' {
       description 'Self-contained functions that run in the web page, sent as source text; imports nothing.'
@@ -93,10 +93,10 @@ model {
     }
   }
 
+  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.capabilities
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.commands-helpers
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.constants
-  appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.page-scripts
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.atoms-backend -> appium-xcuitest-driver.web-backends
@@ -106,7 +106,9 @@ model {
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.constants
   appium-xcuitest-driver.bidi-handlers -> appium-xcuitest-driver.device
-  appium-xcuitest-driver.command-types -> appium-xcuitest-driver.desired-caps
+  appium-xcuitest-driver.capabilities -> appium-xcuitest-driver.constants
+  appium-xcuitest-driver.capabilities -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.command-types -> appium-xcuitest-driver.capabilities
   appium-xcuitest-driver.command-types -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-events
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.bidi-handlers
@@ -121,9 +123,9 @@ model {
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.page-scripts
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands -> appium-xcuitest-driver.utils
+  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.capabilities
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.constants
-  appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.device
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.driver-support
@@ -131,20 +133,19 @@ model {
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.types
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.commands-helpers -> appium-xcuitest-driver.web-backends
+  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.capabilities
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.commands-helpers
-  appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.device
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.driver
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.logger
   appium-xcuitest-driver.commands-wda -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.content-size-model -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.css -> appium-xcuitest-driver.utils
-  appium-xcuitest-driver.desired-caps -> appium-xcuitest-driver.constants
   appium-xcuitest-driver.device -> appium-xcuitest-driver.bidi-events
+  appium-xcuitest-driver.device -> appium-xcuitest-driver.capabilities
   appium-xcuitest-driver.device -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.device -> appium-xcuitest-driver.constants
   appium-xcuitest-driver.device -> appium-xcuitest-driver.content-size-model
-  appium-xcuitest-driver.device -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.device -> appium-xcuitest-driver.device-xpc
   appium-xcuitest-driver.device -> appium-xcuitest-driver.logger
   appium-xcuitest-driver.device -> appium-xcuitest-driver.types
@@ -152,12 +153,12 @@ model {
   appium-xcuitest-driver.device-xpc -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.doctor -> appium-xcuitest-driver.utils
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.atoms-backend
+  appium-xcuitest-driver.driver -> appium-xcuitest-driver.capabilities
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.command-types
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.commands
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.commands-helpers
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.commands-wda
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.constants
-  appium-xcuitest-driver.driver -> appium-xcuitest-driver.desired-caps
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.device
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.device-xpc
   appium-xcuitest-driver.driver -> appium-xcuitest-driver.driver-support

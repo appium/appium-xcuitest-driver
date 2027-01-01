@@ -1,3 +1,37 @@
+## [13.17.11](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.10...v13.17.11) (2027-01-01)
+
+### Bug Fixes
+
+* preserve zero-duration pauses when WDA supports shared action ticks ([#3248](https://github.com/appium/appium-xcuitest-driver/issues/3248)) ([d3ac410](https://github.com/appium/appium-xcuitest-driver/commit/d3ac41065a40e4aceebe247a28fcea68d47da55f))
+
+### Code Refactoring
+
+* gather the capability checks in lib/capabilities ([#3253](https://github.com/appium/appium-xcuitest-driver/issues/3253)) ([c1ded1b](https://github.com/appium/appium-xcuitest-driver/commit/c1ded1b285973ae2ea925900b63e10e44300b67f))
+
+## [13.17.10](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.9...v13.17.10) (2026-12-31)
+
+### Bug Fixes
+
+* install the new build if the .ipa behind the same link has changed ([#3237](https://github.com/appium/appium-xcuitest-driver/issues/3237)) ([9318c09](https://github.com/appium/appium-xcuitest-driver/commit/9318c0934dffdcb39c7020ba49fbae15386b8b48))
+
+## [13.17.9](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.8...v13.17.9) (2026-12-31)
+
+### Bug Fixes
+
+* retry missed Safari calibration taps higher above the landscape keyboard ([#3247](https://github.com/appium/appium-xcuitest-driver/issues/3247)) ([317e55a](https://github.com/appium/appium-xcuitest-driver/commit/317e55a3118cf73b6d310c3903fbc738f9adf2ed))
+
+## [13.17.8](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.7...v13.17.8) (2026-12-31)
+
+### Bug Fixes
+
+* keep Simulator file transfer paths inside their root folder ([#3243](https://github.com/appium/appium-xcuitest-driver/issues/3243)) ([a5b9be8](https://github.com/appium/appium-xcuitest-driver/commit/a5b9be898d5f6382873289cc496f2f07faba7297))
+
+## [13.17.7](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.6...v13.17.7) (2026-12-31)
+
+### Bug Fixes
+
+* clear stale calibration state before injecting the overlay ([#3242](https://github.com/appium/appium-xcuitest-driver/issues/3242)) ([a43f21c](https://github.com/appium/appium-xcuitest-driver/commit/a43f21ca4979caf987079fa5ec2e7e0a0d70b29e))
+
 ## [13.17.6](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.5...v13.17.6) (2026-12-31)
 
 ### Bug Fixes

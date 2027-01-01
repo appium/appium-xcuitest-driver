@@ -1,6 +1,6 @@
-import type {Constraints, DriverOpts} from '@appium/types';
+import type {Constraints} from '@appium/types';
 
-import {PLATFORM_NAME_IOS, PLATFORM_NAME_TVOS, PLATFORM_NAME_WATCHOS} from './constants.js';
+import {PLATFORM_NAME_IOS, PLATFORM_NAME_TVOS, PLATFORM_NAME_WATCHOS} from '../constants.js';
 
 export const desiredCapConstraints = {
   platformName: {
@@ -77,7 +77,7 @@ export const desiredCapConstraints = {
   },
   processArguments: {
     // recognize the cap,
-    // but validate in the driver#validateDesiredCaps method
+    // but validate in `validateSessionCapabilities`
   },
   webviewConnectRetries: {
     isNumber: true,
@@ -186,7 +186,7 @@ export const desiredCapConstraints = {
   },
   commandTimeouts: {
     // recognize the cap,
-    // but validate in the driver#validateDesiredCaps method
+    // but validate in `validateSessionCapabilities`
   },
   wdaStartupRetries: {
     isNumber: true,
@@ -291,18 +291,18 @@ export const desiredCapConstraints = {
     isNumber: true,
   },
   otherApps: {
-    // Accept a string or an array of strings in validateDesiredCaps.
+    // Accept a string or an array of strings in `validateSessionCapabilities`.
   },
   includeSafariInWebviews: {
     isBoolean: true,
   },
   additionalWebviewBundleIds: {
     // recognize the capability
-    // but validate in driver#validateDesiredCaps
+    // but validate in `validateSessionCapabilities`
   },
   ignoredWebviewBundleIds: {
     // recognize the capability
-    // but validate in driver#validateDesiredCaps
+    // but validate in `validateSessionCapabilities`
   },
   webviewConnectTimeout: {
     isNumber: true,
@@ -389,4 +389,3 @@ export const desiredCapConstraints = {
 } as const satisfies Constraints;
 
 export type XCUITestDriverConstraints = typeof desiredCapConstraints;
-export type XCUITestDriverOpts = DriverOpts<XCUITestDriverConstraints> & {otherApps?: string | string[]};

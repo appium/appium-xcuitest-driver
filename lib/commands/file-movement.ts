@@ -11,6 +11,16 @@ import {
   pushFile as realDevicePushFile,
 } from '../device/real-device-management.js';
 import type {XCUITestDriver} from '../driver.js';
+import type {ResolveOptions} from '../utils/file-system.js';
+import {
+  emptyFolder,
+  isFolder,
+  isLinkTo,
+  isSameItem,
+  isSymlink,
+  resolveRealPath,
+  resolveWithinRoot,
+} from '../utils/index.js';
 import type {ContainerObject, ContainerRootSupplier} from './types.js';
 
 declare module '../driver.js' {
@@ -48,6 +58,20 @@ const CONTAINER_PATH_PATTERN = new RegExp(`^${CONTAINER_PATH_MARKER}([^/]+)/(.*)
 const CONTAINER_TYPE_SEPARATOR = ':';
 const CONTAINER_DOCUMENTS_PATH = 'Documents';
 const OBJECT_NOT_FOUND_ERROR_MESSAGE = 'OBJECT_NOT_FOUND';
+// A link to the log folder of a Simulator, relative to its data root
+const SIMULATOR_LOGS_PATH = 'Library/Logs';
+const APP_BUNDLE_CONTAINER_TYPE = 'app';
+// Identifies a data or a group container to the system
+const CONTAINER_METADATA_NAME = '.com.apple.mobile_container_manager.metadata.plist';
+// Apps expect these to exist, and the system does not recreate them on launch
+const CONTAINER_STANDARD_FOLDERS = [
+  'Documents',
+  'Library',
+  'Library/Caches',
+  'Library/Preferences',
+  'SystemData',
+  'tmp',
+];
 
 //#endregion
 
@@ -59,11 +83,13 @@ const OBJECT_NOT_FOUND_ERROR_MESSAGE = 'OBJECT_NOT_FOUND';
  * @param driver - The driver instance
  * @param remotePath - Path string matching `CONTAINER_PATH_PATTERN`, e.g. `@bundle.id:container/relative/path`
  * @param containerRootSupplier - Container root path supplier or explicit root
+ * @param options - Applied to the resolved path if the container root is known
  */
 export async function parseContainerPath(
   driver: XCUITestDriver,
   remotePath: string,
   containerRootSupplier?: ContainerRootSupplier | string,
+  options: ResolveOptions = {},
 ): Promise<ContainerObject> {
   const match = CONTAINER_PATH_PATTERN.exec(remotePath);
   if (!match) {
@@ -95,8 +121,11 @@ export async function parseContainerPath(
     typeof containerRootSupplier === 'function'
       ? await containerRootSupplier(bundleId, containerType)
       : containerRootSupplier;
-  const pathInContainer = path.posix.resolve(containerRoot, relativePath);
-  verifyIsSubPath(pathInContainer, containerRoot);
+  const pathInContainer = await resolveWithinRoot(
+    path.posix.resolve(containerRoot, relativePath),
+    containerRoot,
+    options,
+  );
   return {bundleId, pathInContainer, containerType};
 }
 
@@ -255,15 +284,13 @@ function isDocumentsContainer(containerType?: string | null): boolean {
 }
 
 /**
- * Verify that a path is a subpath of a root directory
+ * Bring a data or a group container of an application to its initial state
  */
-function verifyIsSubPath(originalPath: string, root: string): void {
-  const normalizedRoot = path.normalize(root);
-  const normalizedPath = path.normalize(path.dirname(originalPath));
-  // If originalPath is root, `/`, originalPath should equal to normalizedRoot
-  if (normalizedRoot !== originalPath && !normalizedPath.startsWith(normalizedRoot)) {
-    throw new Error(`'${normalizedPath}' is expected to be a subpath of '${normalizedRoot}'`);
-  }
+async function resetContainer(containerRoot: string): Promise<void> {
+  const folders = CONTAINER_STANDARD_FOLDERS.map((name) => path.join(containerRoot, name));
+  const existence = await Promise.all(folders.map(isFolder));
+  await emptyFolder(containerRoot, [CONTAINER_METADATA_NAME]);
+  await Promise.all(folders.filter((_, idx) => existence[idx]).map((folder) => fs.mkdirp(folder)));
 }
 
 /**
@@ -392,11 +419,16 @@ async function pullFromSimulator(this: XCUITestDriver, remotePath: string, isFil
     pathOnServer = dstPath;
   } else {
     const simRoot = device.getDir();
-    pathOnServer = path.posix.join(simRoot, remotePath);
-    verifyIsSubPath(pathOnServer, simRoot);
+    pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
+      // Library/Logs of a Simulator is a link to its log folder
+      linkedRoots: [device.getLogDir()],
+    });
+    if (pathOnServer === (await resolveRealPath(simRoot))) {
+      throw new errors.InvalidArgumentError(`Refusing to pull the Simulator root '${simRoot}'`);
+    }
     this.log.info(`Got the full item path: ${pathOnServer}`);
   }
-  if (!(await fs.exists(pathOnServer))) {
+  if (!(await (isFile ? fs.exists(pathOnServer) : isFolder(pathOnServer)))) {
     throw this.log.errorWithException(`The remote ${isFile ? 'file' : 'folder'} at '${pathOnServer}' does not exist`);
   }
   const buffer = isFile
@@ -459,25 +491,64 @@ async function pullFromRealDevice(this: XCUITestDriver, remotePath: string, isFi
  */
 async function deleteFromSimulator(this: XCUITestDriver, remotePath: string): Promise<void> {
   let pathOnServer: string;
+  // Path resolution drops the trailing slash, which limits the match to folders
+  const isFolderRequired = remotePath.endsWith('/');
   const device = this.device as Simulator;
   if (CONTAINER_PATH_PATTERN.test(remotePath)) {
-    const {bundleId, pathInContainer: dstPath} = await parseContainerPath(
+    let containerRoot = '';
+    const {
+      bundleId,
+      pathInContainer: dstPath,
+      containerType,
+    } = await parseContainerPath(
       this,
       remotePath,
-      async (appBundle, containerType) => await device.getAppContainer(appBundle, containerType ?? undefined),
+      async (appBundle, containerType) => {
+        containerRoot = await device.getAppContainer(appBundle, containerType ?? undefined);
+        return containerRoot;
+      },
+      {keepLink: true},
     );
+    if (dstPath === (await resolveRealPath(containerRoot))) {
+      // Emptying the application bundle would only break the application
+      const isAppBundle = (containerType ?? APP_BUNDLE_CONTAINER_TYPE).toLowerCase() === APP_BUNDLE_CONTAINER_TYPE;
+      if (isAppBundle || !isFolderRequired) {
+        throw new errors.InvalidArgumentError(`Refusing to delete the application container root '${containerRoot}'`);
+      }
+      this.log.info(`Deleting the content of the '${containerType}' container of '${bundleId}' at '${dstPath}'`);
+      await resetContainer(dstPath);
+      return;
+    }
     this.log.info(`Parsed bundle identifier '${bundleId}' from '${remotePath}'. ` + `'${dstPath}' will be deleted`);
     pathOnServer = dstPath;
   } else {
     const simRoot = device.getDir();
-    pathOnServer = path.posix.join(simRoot, remotePath);
-    if (path.normalize(pathOnServer) === path.normalize(simRoot)) {
+    const logDir = device.getLogDir();
+    pathOnServer = await resolveWithinRoot(path.posix.join(simRoot, remotePath), simRoot, {
+      keepLink: true,
+      linkedRoots: [logDir],
+    });
+    const realSimRoot = await resolveRealPath(simRoot);
+    if (pathOnServer === realSimRoot) {
       throw new errors.InvalidArgumentError(`Refusing to delete the Simulator root '${simRoot}'`);
     }
-    verifyIsSubPath(pathOnServer, simRoot);
+    // Not compared as strings, because the file system may ignore the letter case
+    const isLogsLink =
+      (await isSameItem(pathOnServer, path.posix.join(realSimRoot, SIMULATOR_LOGS_PATH))) &&
+      (await isLinkTo(pathOnServer, logDir));
+    if (isFolderRequired && isLogsLink) {
+      // Empty the log folder, so neither it nor the link to it gets lost
+      this.log.info(`Deleting the content of '${logDir}'`);
+      await emptyFolder(logDir);
+      return;
+    }
     this.log.info(`Got the full path: ${pathOnServer}`);
   }
-  if (!(await fs.exists(pathOnServer))) {
+  // `exists` follows links, while a dangling link must still be deletable
+  const isFound = isFolderRequired
+    ? await isFolder(pathOnServer)
+    : (await fs.exists(pathOnServer)) || (await isSymlink(pathOnServer));
+  if (!isFound) {
     throw new errors.InvalidArgumentError(`The remote path at '${pathOnServer}' does not exist`);
   }
   await fs.rimraf(pathOnServer);

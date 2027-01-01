@@ -416,7 +416,7 @@ describe('web calibration overlay', () => {
       sandbox.restore();
     }
   });
-  for (const [title, keyboard, expectedY] of [
+  for (const [title, keyboard, expectedY, retry, appId] of [
     ['centers the taps above a docked keyboard', {x: 0, y: 450, width: 400, height: 200}, 250],
     ['centers the taps above a keyboard that ends before the webview', {x: 40, y: 410, width: 320, height: 180}, 230],
     ['keeps the taps at the center when no keyboard is shown', null, 350],
@@ -435,19 +435,62 @@ describe('web calibration overlay', () => {
       {x: 0, y: 700, width: 400, height: 100},
       350,
     ],
+    [
+      'retries the same points after a missed tap above a docked keyboard in portrait Safari',
+      {x: 0, y: 450, width: 400, height: 200},
+      250,
+      {misses: [2], taps: [243, 257, 243, 257]},
+    ],
+    [
+      'returns to the original anchor after the highest pair misses in landscape Safari',
+      {x: 0, y: 213, width: 667, height: 162},
+      106.5,
+      {misses: [1, 2, 3], taps: [99.5, 71.5, 53.25, 99.5, 113.5]},
+    ],
+    [
+      'moves the next pair up if only the upper tap reaches landscape Safari',
+      {x: 0, y: 213, width: 667, height: 162},
+      106.5,
+      {bottom: 105, taps: [99.5, 113.5, 85.5, 99.5]},
+    ],
+    ...(
+      [
+        ['shifts after switching from a native app to Safari', '123', 85.5],
+        ['shifts for a Web Inspector proxy hosted by Safari', '456', 85.5],
+        ['keeps the same points in a hybrid webview when Safari is also available', '789', 99.5],
+      ] as const
+    ).map(
+      ([title, id, nextY]) =>
+        [
+          title,
+          {x: 0, y: 213, width: 667, height: 162},
+          106.5,
+          {misses: [2], taps: [99.5, 113.5, nextY, nextY + 14]},
+          id,
+        ] as const,
+    ),
+    [
+      'retries above the toolbar if neither original point is in the visible strip',
+      {x: 0, y: 213, width: 667, height: 162},
+      106.5,
+      {bottom: 69, taps: [99.5, 71.5, 53.25, 67.25]},
+    ],
   ] as const) {
     it(title, async () => {
       const driver = new XCUITestDriver({} as any);
-      driver.curContext = 'WEBVIEW_keyboard';
-      const rect = {x: 0, y: 50, width: 400, height: 600};
+      driver.curContext = appId ? `${appId}.1` : 'WEBVIEW_keyboard';
+      const rect =
+        keyboard && keyboard.width > 400
+          ? {x: 0, y: 0, width: 667, height: 375}
+          : {x: 0, y: 50, width: 400, height: 600};
       const state = {
-        innerWidth: 400,
-        innerHeight: 600,
-        outerWidth: 400,
-        outerHeight: 600,
+        innerWidth: rect.width,
+        innerHeight: rect.height,
+        outerWidth: rect.width,
+        outerHeight: rect.height,
         isScrolledToTop: true,
-        visualViewportWidth: 400,
-        visualViewportHeight: 600,
+        visualViewportWidth: rect.width,
+        visualViewportHeight: retry && 'bottom' in retry ? retry.bottom : rect.height,
         visualViewportOffsetLeft: 0,
         visualViewportOffsetTop: 0,
         visualViewportScale: 1,
@@ -469,6 +512,8 @@ describe('web calibration overlay', () => {
       const taps: number[] = [];
       const sandbox = sinon.createSandbox();
       try {
+        const clock = sandbox.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']});
+        sandbox.stub(driver, 'isSafari').returns(!appId);
         sandbox.stub(driver, 'waitForAtom').callsFake(async (p: any) => await p);
         sandbox
           .stub(driver, 'findNativeElementOrElements')
@@ -485,9 +530,17 @@ describe('web calibration overlay', () => {
           );
         sandbox.stub(driver, 'mobileTap').callsFake(async (x: number, y: number) => {
           taps.push(y);
+          if (retry && ('misses' in retry ? retry.misses.some((n) => n === taps.length) : y >= retry.bottom)) {
+            return;
+          }
           onClick({clientX: x - rect.x, clientY: y - rect.y});
         });
         driver._remote = {
+          appDict: {
+            'PID:123': {bundleId: 'com.apple.mobilesafari'},
+            'PID:456': {bundleId: 'com.apple.WebKit.WebContent', isProxy: true, hostId: 'PID:123'},
+            'PID:789': {bundleId: 'com.example.app'},
+          },
           executeAtom: async () => true,
           execute: async (script: string) => {
             if (script === toProgram(injectCalibrationOverlay)) {
@@ -501,9 +554,10 @@ describe('web calibration overlay', () => {
           },
         } as any;
 
-        await driver.translateWebCoords(100, 100);
-
-        assert.deepEqual(taps, [expectedY - 7, expectedY + 7]);
+        const translated = driver.translateWebCoords(100, 30);
+        const [result] = await Promise.all([translated, clock.runAllAsync()]);
+        assert.deepEqual(result, {x: 100 + rect.x, y: 30 + rect.y});
+        assert.deepEqual(taps, retry?.taps ?? [expectedY - 7, expectedY + 7]);
       } finally {
         sandbox.restore();
       }

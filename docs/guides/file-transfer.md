@@ -59,6 +59,16 @@ Eventually the whole simulator file system is
 directly from the macOS Finder, so you may pull any file from there by providing a path to it
 relatively to the simulator's file system root.
 
+## Symbolic Links on Simulators
+
+Links are resolved before the access check, so a path must not lead outside of the application
+container or the simulator's file system root it starts from. The only exception is that paths from
+the file system root may lead to the simulator's log folder, as the `Library/Logs` link does.
+
+Deleting a link removes the link itself, not its target (use `mobile: deleteFile` for links to
+files). However, deleting `Library/Logs` as a folder (`mobile: deleteFolder`) empties the log folder
+and keeps the link.
+
 ## Examples
 
 ### `pullFile`
