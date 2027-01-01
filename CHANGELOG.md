@@ -1,3 +1,13 @@
+## [13.17.11](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.10...v13.17.11) (2027-01-01)
+
+### Bug Fixes
+
+* preserve zero-duration pauses when WDA supports shared action ticks ([#3248](https://github.com/appium/appium-xcuitest-driver/issues/3248)) ([d3ac410](https://github.com/appium/appium-xcuitest-driver/commit/d3ac41065a40e4aceebe247a28fcea68d47da55f))
+
+### Code Refactoring
+
+* gather the capability checks in lib/capabilities ([#3253](https://github.com/appium/appium-xcuitest-driver/issues/3253)) ([c1ded1b](https://github.com/appium/appium-xcuitest-driver/commit/c1ded1b285973ae2ea925900b63e10e44300b67f))
+
 ## [13.17.10](https://github.com/appium/appium-xcuitest-driver/compare/v13.17.9...v13.17.10) (2026-12-31)
 
 ### Bug Fixes
