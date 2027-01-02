@@ -15,6 +15,8 @@ declare module '../driver.js' {
   }
 }
 
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 /**
  * Lock the device (and optionally unlock the device after a certain amount of time)
  *
@@ -22,17 +24,25 @@ declare module '../driver.js' {
  * @defaultValue 0
  */
 export async function lock(this: XCUITestDriver, seconds?: number | string): Promise<void> {
+  let delayMs: number | undefined;
+  if (!isNaN(Number(seconds))) {
+    const floatSeconds = parseFloat(String(seconds));
+    if (Number.isFinite(floatSeconds) && floatSeconds > 0) {
+      delayMs = floatSeconds * 1000;
+      if (delayMs > MAX_TIMEOUT_MS) {
+        throw new errors.InvalidArgumentError(
+          `Lock duration of ${floatSeconds} seconds exceeds the maximum supported timeout (${MAX_TIMEOUT_MS / 1000} seconds)`,
+        );
+      }
+    }
+  }
+
   await setLocked(this, true);
-  if (isNaN(Number(seconds))) {
+  if (delayMs === undefined) {
     return;
   }
 
-  const floatSeconds = parseFloat(String(seconds));
-  if (floatSeconds <= 0) {
-    return;
-  }
-
-  await delay(floatSeconds * 1000);
+  await delay(delayMs);
   await this.unlock();
 }
 

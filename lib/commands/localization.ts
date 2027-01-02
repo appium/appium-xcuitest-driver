@@ -37,7 +37,7 @@ export async function mobileConfigureLocalization(
   } = {locale, keyboard};
   if (language) {
     // Assign skipSyncUiDialogTranslation: true option in order to avoid shutting down the WDA session
-    localizationOptions.language = Object.assign(language, {skipSyncUiDialogTranslation: true});
+    localizationOptions.language = {...language, skipSyncUiDialogTranslation: true};
   }
   return await requireSimulator(this, 'Localization configuration').configureLocalization(localizationOptions);
 }
