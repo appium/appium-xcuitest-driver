@@ -66,8 +66,6 @@ class TunnelCreator {
     this._establishedTunnelsByUdid = new Map();
     /** @type {Map<string, () => void>} */
     this._lifecycleWatchStopByUdid = new Map();
-    /** @type {Array<() => void>} */
-    this._registryWatcherStops = [];
     /** @type {Map<string, Promise<void>>} */
     this._reconnectTasks = new Map();
     /** @type {Map<string, import('appium-ios-remotexpc').AppleTVTunnelService>} */
@@ -155,10 +153,9 @@ class TunnelCreator {
       log.warn(`${message}: ${wrapped.message}`);
     };
 
-    while (this._registryWatcherStops.length > 0) {
-      const stop = this._registryWatcherStops.pop();
+    for (const stop of this._lifecycleWatchStopByUdid.values()) {
       try {
-        stop?.();
+        stop();
       } catch (err) {
         recordCleanupError('Failed to stop tunnel registry watcher', /** @type {Error} */ (err));
       }
@@ -591,7 +588,6 @@ class TunnelCreator {
         }
       },
     });
-    this._registryWatcherStops.push(stop);
     this._lifecycleWatchStopByUdid.set(udid, stop);
     return true;
   }
@@ -609,8 +605,13 @@ class TunnelCreator {
     /** @type {string[]} */
     const failedUdids = [];
     for (const result of results) {
-      this.attachTunnelRegistryLifecycleWatch(result, async ({udid}) => {
-        this._reconnectTunnelByUdid(udid);
+      const udid = getTunnelUdid(result);
+      // An Apple TV may be found under several identifiers, and only its last tunnel is still open
+      if (this._establishedTunnelsByUdid.get(udid) !== result) {
+        continue;
+      }
+      this.attachTunnelRegistryLifecycleWatch(result, async ({udid: droppedUdid}) => {
+        this._reconnectTunnelByUdid(droppedUdid);
       });
       try {
         const published = await this.publishDiscoveredTunnelEntry(result);
@@ -618,10 +619,12 @@ class TunnelCreator {
           publishedResults.push(result);
         }
       } catch (err) {
-        const udid = getTunnelUdid(result);
         log.warn(`Failed to publish the tunnel for ${udid}: ${/** @type {Error} */ (err)?.message ?? err}`);
-        failedUdids.push(udid);
-        await this.closeEstablishedTunnel(udid);
+        // The reconnect logic might have replaced the tunnel in the meantime
+        if (this._establishedTunnelsByUdid.get(udid) === result) {
+          failedUdids.push(udid);
+          await this.closeEstablishedTunnel(udid);
+        }
       }
     }
 

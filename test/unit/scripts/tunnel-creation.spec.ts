@@ -14,6 +14,8 @@ const scriptUrl = pathToFileURL(path.resolve('scripts/tunnel-creation.mjs')).hre
 const closedTunnels: string[] = [];
 let registryServer: remotexpc.TunnelRegistryServer;
 const discoverServices = sinon.stub();
+const stopWatch = sinon.stub();
+const watchTunnel = sinon.stub().returns({stop: stopWatch});
 
 mock.module(new URL('./lib/root.mjs', scriptUrl).href, {namedExports: {assertRoot: async () => {}}});
 mock.module('@appium/strongbox', {
@@ -49,8 +51,23 @@ mock.module('appium-ios-remotexpc', {
           closedTunnels.push(udid);
         },
       }),
+      getTunnelPsk: async (deviceId: string) => ({
+        Address: `address-of-${deviceId}`,
+        RsdPort: 1,
+        closer: async () => {
+          closedTunnels.push(deviceId);
+        },
+      }),
       closeAllTunnels: async () => {},
     },
+    // Each given identifier belongs to the same Apple TV
+    AppleTVTunnelService: class {
+      async startTunnel(_host: unknown, deviceId: string) {
+        return {tcpSocket: deviceId, psk: Buffer.alloc(0), device: {identifier: 'tv'}};
+      }
+      disconnect() {}
+    },
+    watchTunnelRegistryOnDead: watchTunnel,
     discoverServices,
     // The real registry without its HTTP listener
     startTunnelRegistryServer: async (...args: ConstructorParameters<typeof remotexpc.TunnelRegistryServer>) => {
@@ -68,6 +85,8 @@ describe('scripts/tunnel-creation', () => {
   beforeEach(() => {
     closedTunnels.length = 0;
     exit = sinon.stub(process, 'exit');
+    stopWatch.resetHistory();
+    watchTunnel.resetHistory();
     discoverServices.reset();
     discoverServices.resolves([]);
   });
@@ -122,6 +141,33 @@ describe('scripts/tunnel-creation', () => {
     assert.deepEqual(closedTunnels, ['bad', 'bad', 'bad']);
   });
 
+  it('keeps the current tunnel of an Apple TV which was found under two identifiers', async () => {
+    discoverServices.withArgs('tv', 'address-of-discovered').rejects(new Error('ECONNREFUSED'));
+
+    await runScript('--appletv-device-id', 'discovered', '--appletv-device-id', 'paired');
+
+    sinon.assert.notCalled(exit);
+    assert.deepEqual(getPublishedUdids(), ['bad', 'good', 'tv']);
+    assert.deepEqual(closedTunnels, ['discovered']);
+  });
+
+  it('keeps a tunnel which was recreated while the service discovery of the old one was running', async () => {
+    discoverServices
+      .withArgs('bad')
+      .onFirstCall()
+      .callsFake(async () => {
+        await watchTunnel.firstCall.args[0].onTunnelDead({udid: 'bad', address: 'address-of-bad'});
+        await waitForCondition(() => getPublishedUdids().includes('bad'), {waitMs: 5000, intervalMs: 5});
+        throw new Error('ECONNREFUSED');
+      });
+
+    await runScript('--disconnect-retry-max-attempts', '1', '--disconnect-retry-interval-ms', '1');
+
+    sinon.assert.notCalled(exit);
+    assert.deepEqual(getPublishedUdids(), ['bad', 'good']);
+    assert.deepEqual(closedTunnels, ['bad']);
+  });
+
   it('exits with an error if no tunnel could be published', async () => {
     discoverServices.rejects(new Error('ECONNREFUSED'));
 
@@ -129,5 +175,7 @@ describe('scripts/tunnel-creation', () => {
 
     sinon.assert.calledOnceWithExactly(exit, 1);
     assert.deepEqual(closedTunnels.toSorted(), ['bad', 'good']);
+    // Once for each tunnel: the cleanup must not keep the watchers which were stopped before
+    sinon.assert.calledTwice(stopWatch);
   });
 });
