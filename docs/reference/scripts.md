@@ -513,7 +513,7 @@ sudo appium driver run xcuitest tunnel-creation
 |--|--|--|--|
 |`--appletv-device-id`|Identifier of a paired Apple TV device (returned by [`pair-appletv`](#pair-appletv)) to create the tunnel for. Repeat this argument to target multiple paired Apple TV devices. If omitted, the script creates one tunnel per discovered paired Apple TV device. If this is provided without `--udid`, setup of non-Apple TV devices is skipped.|string (repeatable)||
 |`--appletv-discovery-timeout-ms`|Apple TV wireless discovery timeout, in milliseconds. Applies to initial discovery and Apple TV tunnel creation/reconnection.|integer|10000|
-|`--disconnect-retry-max-attempts`|Maximum number of tunnel recreation attempts after an unexpected disconnect. Set to `0` for unlimited retries. If omitted, retries are disabled and the tunnel is removed from registry.|integer||
+|`--disconnect-retry-max-attempts`|Maximum number of tunnel recreation attempts after an unexpected disconnect, or after a failed service discovery at startup (if at least one other tunnel was published). Set to `0` for unlimited retries. If omitted, retries are disabled and the tunnel is removed from registry.|integer||
 |`--disconnect-retry-strategy`|Delay strategy between tunnel recreation attempts. Supported values are `fixed` (same delay every attempt) or `exponential` (delay grows on each attempt, up to a cap).|string|`fixed`|
 |`--disconnect-retry-interval-ms`|Delay between tunnel recreation attempts in milliseconds. With `--disconnect-retry-strategy exponential`, this is the initial delay, before it starts growing.|integer|1000|
 |`--disconnect-retry-backoff-multiplier`|Factor the delay grows by on each attempt when `--disconnect-retry-strategy` is `exponential`. Must be greater than `1`.|number|2|

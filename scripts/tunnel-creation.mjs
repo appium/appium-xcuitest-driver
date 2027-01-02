@@ -218,6 +218,21 @@ class TunnelCreator {
   }
 
   /**
+   * Closes the tunnel of a single device and stops tracking it.
+   *
+   * @param {string} udid
+   * @returns {Promise<void>}
+   */
+  async closeEstablishedTunnel(udid) {
+    this._stopLifecycleWatch(udid);
+    const established = this._establishedTunnelsByUdid.get(udid);
+    this._establishedTunnelsByUdid.delete(udid);
+    if (established) {
+      await closeTunnelQuietly(established.tunnelConnection);
+    }
+  }
+
+  /**
    * @param {string} udid
    */
   _stopLifecycleWatch(udid) {
@@ -696,7 +711,7 @@ async function closeTunnelQuietly(tunnelConnection) {
   try {
     await tunnelConnection.closer();
   } catch {
-    // superseded tunnel may already be stopped
+    // the tunnel may already be stopped
   }
 }
 
@@ -1103,14 +1118,30 @@ async function main() {
     }
 
     const publishedResults = [];
+    /** @type {string[]} */
+    const failedUdids = [];
     for (const result of successfulResults) {
       tunnelCreator.attachTunnelRegistryLifecycleWatch(result, async ({udid}) => {
         tunnelCreator._reconnectTunnelByUdid(udid);
       });
-      const published = await tunnelCreator.publishDiscoveredTunnelEntry(result);
-      if (published) {
-        publishedResults.push(result);
+      try {
+        const published = await tunnelCreator.publishDiscoveredTunnelEntry(result);
+        if (published) {
+          publishedResults.push(result);
+        }
+      } catch (err) {
+        const udid = getTunnelUdid(result);
+        log.warn(`Failed to publish the tunnel for ${udid}: ${/** @type {Error} */ (err)?.message ?? err}`);
+        failedUdids.push(udid);
+        await tunnelCreator.closeEstablishedTunnel(udid);
       }
+    }
+
+    if (publishedResults.length === 0 && failedUdids.length > 0) {
+      throw new Error('None of the created tunnels could be published');
+    }
+    for (const udid of failedUdids) {
+      tunnelCreator._reconnectTunnelByUdid(udid);
     }
 
     const successfulUsb = usbResults.filter((r) => r.success);
