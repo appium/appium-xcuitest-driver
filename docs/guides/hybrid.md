@@ -55,6 +55,48 @@ Here are the steps required to talk to a web view in your XCUITest driver test:
    again with the native context id (generally `'NATIVE_APP'`) to leave the web
    context and once again access the native commands.
 
+### Safari tabs and extensions
+
+When Safari reports new pages or closes the current tab, the driver skips
+`safari-web-extension:` URLs during automatic context selection. This includes
+extension popups and background pages. To automate an extension page, use its
+context ID or window handle from the list of available contexts or handles.
+
+If several new pages appear together and the last candidate is `about:blank`,
+the driver normally waits up to 500 ms for Safari to report the URLs. When
+Remote Debugger recognizes blank pages by an Inspector name previously seen
+on a Safari extension in the same app and connection, the driver immediately
+selects the sole remaining candidate. Names also seen on ordinary pages are
+ignored. Older Remote Debugger versions retain the normal wait.
+
+When all new candidates are recognized blank pages, the driver also waits
+up to 500 ms, even for a single page. When the current page is still open and
+the only new candidate is blank, a previously unseen Inspector override name
+also triggers this wait. This weaker hint does not affect the choice between
+multiple new pages. A normal popup without an override is selected immediately,
+as is an unrecognized single popup with an older Remote Debugger. Setting the
+HTML title or `window.name` does not set the Inspector override.
+
+A normal URL makes the tab eligible immediately. If Safari never updates the
+URL, the driver selects the last blank candidate at the original deadline.
+Repeated listings do not restart the timer. A custom Inspector override can
+therefore delay selection of an ordinary blank tab by up to 500 ms.
+
+The 500 ms limit applies to waiting for a listing. Attaching Web Inspector
+can take longer. If an automatically selected blank page resolves to an
+extension during attachment, the driver checks the latest listing for other
+new tabs and then the opener. Explicit selection takes precedence.
+
+With a compatible Remote Debugger, the driver can return to the opener
+while the extension finishes attaching. This requires a single fallback,
+a confirmed extension URL, a bound and unpaused target, and the same
+connected opener. The URL and target can arrive in either order. The
+driver keeps the Inspector connection open, so the extension remains
+available for explicit selection. With an older debugger, a competing
+new tab or an uncertain target binding, the driver waits for attachment
+to finish before processing the saved listing. The automation context can
+temporarily change even when the visible tab stays the same.
+
 ### Automatically entering the web view context on session start
 
 If your application begins in a web view, and you do not want to automate the

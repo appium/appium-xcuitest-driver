@@ -3,6 +3,8 @@ import type {Position} from '@appium/types';
 export interface Page {
   id: number | string;
   isKey?: boolean;
+  matchesKnownExtensionName?: boolean;
+  hasUnconfirmedInspectorName?: boolean;
   url: string;
 }
 

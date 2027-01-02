@@ -83,7 +83,7 @@ import * as simctlCommands from './commands/simctl.js';
 import * as simulatorCommands from './commands/simulator.js';
 import * as sourceCommands from './commands/source.js';
 import * as systemMonitorCommands from './commands/system-monitor.js';
-import type {WaitingAtoms, LogListener, FullContext} from './commands/types.js';
+import type {WaitingAtoms, LogListener, FullContext, PageChangeNotification} from './commands/types.js';
 import * as voiceOverCommands from './commands/voiceover.js';
 import * as watchCommands from './commands/watch.js';
 import {isXcodebuildNeeded as isWdaXcodebuildNeeded} from './commands/wda/constants.js';
@@ -296,6 +296,15 @@ export class XCUITestDriver
   declare opts: XCUITestDriverOpts;
   curWindowHandle: string | null | undefined;
   selectingNewPage: boolean | undefined;
+  /** New Safari pages whose URLs are still ambiguous in the current Inspector listing. */
+  _pendingSafariPages?: {ids: Set<string>; deadline: number};
+  /** An automatically selected blank page can turn out to belong to an extension. */
+  _provisionalSafariPage?: {
+    context: string;
+    alternatives: string[];
+    listing?: PageChangeNotification;
+    checkFallback?: () => void;
+  };
   contexts: string[] = [];
   curContext: string | null = null;
   /** The last selected webview, which keeps owning the Safari log streams after a switch to native. */
@@ -1159,6 +1168,9 @@ export class XCUITestDriver
     this.jwpProxyActive = false;
     this.proxyReqRes = null;
     this.safari = false;
+    this.selectingNewPage = false;
+    this._pendingSafariPages = undefined;
+    this._provisionalSafariPage = undefined;
     this.cachedWdaStatus = null;
 
     this.curWebFrames = [];
