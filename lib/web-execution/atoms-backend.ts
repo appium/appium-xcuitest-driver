@@ -281,6 +281,8 @@ export class AtomsBackend implements WebExecutionBackend {
 
   async switchToWindow(handle: string, skipReadyCheck?: boolean): Promise<void> {
     await this.driver.setContext(handle, () => {}, skipReadyCheck);
+    // Switching to a window selects its top-level document, even if the window is already the current one
+    this.driver.curWebFrames = [];
   }
 
   async getWindowRect(): Promise<Rect> {

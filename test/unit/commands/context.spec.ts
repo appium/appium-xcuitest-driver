@@ -310,6 +310,52 @@ describe('context', function () {
         );
       });
 
+      it('leaves the selected frames behind when another webview is selected', async function () {
+        const {driver} = buildDriver();
+
+        await driver.setContext('WEBVIEW_5191.1');
+        driver.curWebFrames = ['frame-of-page-1'];
+        await driver.setContext('WEBVIEW_5191.2');
+
+        assert.deepStrictEqual(driver.curWebFrames, []);
+      });
+
+      it('leaves the selected frames behind when another webview is selected from the native context', async function () {
+        const {driver} = buildDriver();
+
+        await driver.setContext('WEBVIEW_5191.1');
+        driver.curWebFrames = ['frame-of-page-1'];
+        await driver.setContext('NATIVE_APP');
+        await driver.setContext('WEBVIEW_5191.2');
+
+        assert.deepStrictEqual(driver.curWebFrames, []);
+      });
+
+      it('keeps the selected frames after a native detour back to the same webview', async function () {
+        const {driver} = buildDriver();
+
+        await driver.setContext('WEBVIEW_5191.1');
+        driver.curWebFrames = ['frame-of-page-1'];
+        await driver.setContext('NATIVE_APP');
+        await driver.setContext('WEBVIEW_5191.1');
+
+        assert.deepStrictEqual(driver.curWebFrames, ['frame-of-page-1']);
+      });
+
+      it('keeps the selected frames if selecting another webview fails', async function () {
+        const {driver, rpcClient} = buildDriver();
+
+        await driver.setContext('WEBVIEW_5191.1');
+        driver.curWebFrames = ['frame-of-page-1'];
+        rpcClient.selectPage = async () => {
+          throw new Error('boom');
+        };
+        await assert.rejects(driver.setContext('WEBVIEW_5191.2'), /boom/);
+
+        assert.strictEqual(driver.curContext, '5191.1');
+        assert.deepStrictEqual(driver.curWebFrames, ['frame-of-page-1']);
+      });
+
       it('keeps reporting webview logs in their webview after a switch to the native context', async function () {
         const {driver, rpcClient, bidiEvents} = buildDriver();
         driver.bidiEventSubs = {[LOG_ENTRY_ADDED_EVENT]: ['WEBVIEW_5191.1']};
@@ -376,6 +422,105 @@ describe('context', function () {
       driver.opts.safariIgnoreWebHostnames = 'www.google.com, www.bing.com,yahoo.com, about:blank, ';
       await driver.onPageChange(pageChangeNotification);
       assert.deepStrictEqual(selectPageArgs, ['5191', 1]);
+    });
+    it('should leave the selected frames behind when a new page is selected', async function () {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = '5191.5';
+      driver.contexts = ['5191.5', '5191.3', '5191.4'];
+      driver.curWebFrames = ['frame-of-page-5'];
+      driver._remote = {isConnected: true, selectPage: async () => {}} as any;
+
+      await driver.onPageChange(pageChangeNotification);
+
+      assert.strictEqual(driver.curContext, '5191.1');
+      assert.deepStrictEqual(driver.curWebFrames, []);
+    });
+    it('should not address the frames of the previous page while a new page is being selected', async function () {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = '5191.5';
+      driver.contexts = ['5191.5', '5191.3', '5191.4'];
+      driver.curWebFrames = ['frame-of-page-5'];
+      let framesDuringSelection: string[] | undefined;
+      driver._remote = {
+        isConnected: true,
+        selectPage: async () => {
+          framesDuringSelection = [...driver.curWebFrames];
+        },
+      } as any;
+
+      await driver.onPageChange(pageChangeNotification);
+
+      assert.deepStrictEqual(framesDuringSelection, []);
+    });
+    it('should keep a frame entered in the new page while that page is being selected', async function () {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = '5191.5';
+      driver.contexts = ['5191.5', '5191.3', '5191.4'];
+      driver._remote = {
+        isConnected: true,
+        selectPage: async () => {
+          // Commands are not blocked until the page is ready
+          driver.curWebFrames = ['frame-of-page-1'];
+        },
+      } as any;
+
+      await driver.onPageChange(pageChangeNotification);
+
+      assert.strictEqual(driver.curContext, '5191.1');
+      assert.deepStrictEqual(driver.curWebFrames, ['frame-of-page-1']);
+    });
+    it('should keep the selected frames if the new page cannot be selected', async function () {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = '5191.5';
+      driver.contexts = ['5191.5', '5191.3', '5191.4'];
+      driver.curWebFrames = ['frame-of-page-5'];
+      driver._remote = {
+        isConnected: true,
+        selectPage: async () => {
+          throw new Error('boom');
+        },
+      } as any;
+
+      await driver.onPageChange(pageChangeNotification);
+
+      assert.strictEqual(driver.curContext, '5191.5');
+      assert.deepStrictEqual(driver.curWebFrames, ['frame-of-page-5']);
+    });
+    it('should not bring back frames which were detached while the new page could not be selected', async function () {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = '5191.5';
+      driver.contexts = ['5191.5', '5191.3', '5191.4'];
+      driver.curWebFrames = ['frame-of-page-5'];
+      driver._remote = {
+        isConnected: true,
+        selectPage: async () => {
+          // The listener of the frames detached event replaces the frames
+          driver.curWebFrames = [];
+          throw new Error('boom');
+        },
+      } as any;
+
+      await driver.onPageChange(pageChangeNotification);
+
+      assert.strictEqual(driver.curContext, '5191.5');
+      assert.deepStrictEqual(driver.curWebFrames, []);
+    });
+    it('should drop the frames of a closed page even if its replacement cannot be selected', async function () {
+      const driver = new XCUITestDriver({} as any);
+      driver.curContext = '5191.2';
+      driver.contexts = ['5191.1', '5191.2', '5191.3', '5191.4', '5191.5'];
+      driver.curWebFrames = ['frame-of-page-2'];
+      driver._remote = {
+        isConnected: true,
+        selectPage: async () => {
+          throw new Error('boom');
+        },
+      } as any;
+
+      await driver.onPageChange(pageChangeNotification);
+
+      assert.strictEqual(driver.curContext, '5191.4');
+      assert.deepStrictEqual(driver.curWebFrames, []);
     });
     it('should not call selectPage if a new page is introduced and that page is blacklisted', async function () {
       const driver = new XCUITestDriver({} as any);
