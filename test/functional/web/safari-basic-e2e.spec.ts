@@ -363,5 +363,27 @@ describe('Safari - basics -', function () {
       await driver.closeWindow();
       await spinTitleEquals(driver, 'I am a page title');
     });
+
+    it('should leave the frames of a window behind when switching to another window', async function () {
+      const initialWindowHandle = await driver.getWindowHandle();
+
+      await (await driver.$('#blanklink')).click();
+      await spinTitleEquals(driver, 'I am another page title');
+      const newWindowHandle = await driver.getWindowHandle();
+
+      await driver.switchToWindow(initialWindowHandle);
+      await openPage(driver, guineaPigIframePage(baseUrl));
+      await driver.switchFrame(await driver.$('#id-iframe3'));
+      assert.strictEqual(await (await driver.$('<h1 />')).getText(), SUB_FRAME_3_TITLE);
+
+      // the other window has no such frame, so its own document must be addressed
+      await driver.switchToWindow(newWindowHandle);
+      await spinTitleEquals(driver, 'I am another page title');
+      assert.strictEqual(await (await driver.$('#i_am_an_id')).getText(), 'I am another div');
+
+      // coming back selects the top-level document, not the frame that was left
+      await driver.switchToWindow(initialWindowHandle);
+      assert.strictEqual((await driver.$$('<iframe />')).length, 3);
+    });
   });
 });

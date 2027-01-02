@@ -325,6 +325,22 @@ describe('AtomsBackend', function () {
     assert.strictEqual(executeAtomStub.called, false);
   });
 
+  it('switchToWindow selects the top-level document of the window', async function () {
+    const setContextStub = sandbox.stub(driver, 'setContext').resolves();
+    driver.curWebFrames = ['a', 'b'];
+    await backend.switchToWindow('app.5', true);
+    assert.ok(setContextStub.calledOnce);
+    assert.deepStrictEqual([setContextStub.firstCall.args[0], setContextStub.firstCall.args[2]], ['app.5', true]);
+    assert.deepStrictEqual(driver.curWebFrames, []);
+  });
+
+  it('switchToWindow keeps the selected frames if the window cannot be selected', async function () {
+    sandbox.stub(driver, 'setContext').rejects(new errors.NoSuchContextError());
+    driver.curWebFrames = ['a', 'b'];
+    await assert.rejects(backend.switchToWindow('app.5'), errors.NoSuchContextError);
+    assert.deepStrictEqual(driver.curWebFrames, ['a', 'b']);
+  });
+
   it('getActiveElement returns the result of the active_element atom', async function () {
     executeAtomStub.withArgs('active_element').resolves({ELEMENT: 'active-1'});
     assert.deepStrictEqual(await backend.getActiveElement(), {ELEMENT: 'active-1'});

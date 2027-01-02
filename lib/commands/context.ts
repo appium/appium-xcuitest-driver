@@ -159,11 +159,7 @@ export async function connectToRemoteDebugger(this: XCUITestDriver): Promise<voi
 
   this.remote.on(RemoteDebugger.EVENT_PAGE_CHANGE, this.onPageChange.bind(this));
   this.remote.on(RemoteDebugger.EVENT_FRAMES_DETACHED, () => {
-    if (!isEmpty(this.curWebFrames)) {
-      const curWebFrames = this.curWebFrames;
-      this.log.debug(`Clearing ${util.pluralize('frame', curWebFrames.length, true)}: ${curWebFrames.join(', ')}`);
-    }
-    this.curWebFrames = [];
+    resetWebFrames.call(this);
   });
 
   const timeoutMs = this.opts.webviewConnectTimeout ?? DEFAULT_REMOTE_DEBUGGER_CONNECT_TIMEOUT_MS;
@@ -312,6 +308,8 @@ export async function onPageChange(
 
     this.log.debug(`Debugger already selected page '${keyId}', ` + `confirming that choice.`);
     this.curContext = `${appIdKey}.${keyId}`;
+    // The frames are gone together with the closed page, even if selecting the next one fails
+    resetWebFrames.call(this);
     newPage = keyId;
   } else {
     // at this point, there are no new pages, and the current page still exists
@@ -332,7 +330,11 @@ export async function onPageChange(
     this.selectingNewPage = true;
     const oldContext = this.curContext;
     const oldWebviewContext = this._lastWebviewContext;
+    const oldWebFrames = this.curWebFrames;
     this.curContext = this._lastWebviewContext = `${appIdKey}.${newPage}`;
+    // Reset before selecting the page, since commands may already address it while it is loading
+    resetWebFrames.call(this);
+    const newWebFrames = this.curWebFrames;
     try {
       await this.remote.selectPage(appIdKey, parseInt(newPage, 10));
       await notifyBiDiContextChange.bind(this)();
@@ -340,6 +342,10 @@ export async function onPageChange(
       this.log.warn(`Failed to select page: ${e.message}`);
       this.curContext = oldContext;
       this._lastWebviewContext = oldWebviewContext;
+      // Frames which were detached in the meantime stay cleared
+      if (this.curWebFrames === newWebFrames) {
+        this.curWebFrames = oldWebFrames;
+      }
     } finally {
       this.selectingNewPage = false;
     }
@@ -680,6 +686,18 @@ async function stopPerformanceLog(this: XCUITestDriver): Promise<void> {
 }
 
 /**
+ * Clears the selected web frames, so commands address the top-level document.
+ * Frames only exist in the page they were entered in.
+ */
+function resetWebFrames(this: XCUITestDriver): void {
+  const frames = this.curWebFrames;
+  if (!isEmpty(frames)) {
+    this.log.debug(`Clearing ${util.pluralize('frame', frames.length, true)}: ${frames.join(', ')}`);
+  }
+  this.curWebFrames = [];
+}
+
+/**
  * Selects the page behind the given webview context and makes it current.
  * The context id is in the form of `appId.pageId`. The previous context is restored
  * if the page cannot be selected.
@@ -698,6 +716,10 @@ async function selectWebviewPage(this: XCUITestDriver, contextId: string, skipRe
     this.selectingNewPage = true;
     await this.remote.selectPage(appIdKey, pageIdKey, skipReadyCheck);
     await notifyBiDiContextChange.bind(this)();
+    // The frames belong to the most recent webview page, so they only survive a native detour back to it
+    if (contextId !== oldWebviewContext) {
+      resetWebFrames.call(this);
+    }
   } catch (err) {
     this.curContext = this.curWindowHandle = oldContext;
     this._lastWebviewContext = oldWebviewContext;
