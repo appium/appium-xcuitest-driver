@@ -567,6 +567,106 @@ describe('context', function () {
         assert.equal(driver.curContext, '5191.1');
       });
 
+      function startAttachment() {
+        const {driver, selected} = setup();
+        const events: string[] = [];
+        driver.eventEmitter.on(BIDI_EVENT_NAME, ({params}) => events.push(params.name));
+        let resolve!: () => void;
+        let reject!: (err: Error) => void;
+        const flight = new Promise<void>((done, fail) => {
+          resolve = done;
+          reject = fail;
+        });
+        let bind!: (valid?: () => boolean) => void;
+        driver._remote = {
+          isConnected: true,
+          selectPage: async (_app: string, id: number, _skip: boolean, fallback: any) => {
+            selected.push(id);
+            if (id === 3) {
+              assert.equal(fallback.pageIdKey, '1');
+              bind = (valid = () => true) => fallback.onTargetBound(valid);
+              await flight;
+            }
+          },
+        } as any;
+        const initial = driver.onPageChange({appIdKey, pageArray: [parent, {...extension, url: 'about:blank'}]});
+        const confirm = () => driver.onPageChange({appIdKey, pageArray: [parent, extension]});
+        return {driver, initial, confirm, bind, resolve, reject, selected, events};
+      }
+
+      for (const urlFirst of [true, false]) {
+        it(`returns before attachment finishes without announcing the extension (URL first: ${urlFirst})`, async function () {
+          const {driver, initial, confirm, bind, reject, selected, events} = startAttachment();
+          if (urlFirst) {
+            await confirm();
+            assert.deepEqual(selected, [3]);
+            bind();
+          } else {
+            bind();
+            assert.deepEqual(selected, [3]);
+            await confirm();
+          }
+          await initial;
+          assert.deepEqual(selected, [3, 1]);
+          assert.equal(driver.getCurrentUrl(), parent.url);
+          assert.deepEqual(events, ['WEBVIEW_5191.1']);
+          reject(new Error('late attachment failure'));
+          await new Promise<void>((done) => setImmediate(done));
+          assert.equal(driver.curContext, '5191.1');
+          assert.equal(driver._lastWebviewContext, '5191.1');
+          assert.equal(driver.selectingNewPage, false);
+          assert.deepEqual(events, ['WEBVIEW_5191.1']);
+        });
+      }
+
+      it('rechecks the target before replaying a listing and waits when the binding is lost', async function () {
+        const {initial, confirm, bind, resolve, selected} = startAttachment();
+        let valid = true;
+        bind(() => valid);
+        const listing = confirm();
+        valid = false;
+        await listing;
+        await new Promise<void>((done) => setImmediate(done));
+        assert.deepEqual(selected, [3]);
+        resolve();
+        await initial;
+        assert.deepEqual(selected, [3, 1]);
+      });
+
+      it('defers a competing new tab to the existing selection logic', async function () {
+        const {driver, initial, bind, resolve, selected} = startAttachment();
+        bind();
+        await driver.onPageChange({appIdKey, pageArray: [parent, extension, popup]});
+        await new Promise<void>((done) => setImmediate(done));
+        assert.deepEqual(selected, [3]);
+        resolve();
+        await initial;
+        assert.deepEqual(selected, [3, 2]);
+      });
+
+      it('does not return to a closed opener', async function () {
+        const {driver, initial, bind, resolve, selected} = startAttachment();
+        bind();
+        await driver.onPageChange({appIdKey, pageArray: [extension]});
+        resolve();
+        await initial;
+        assert.deepEqual(selected, [3]);
+      });
+
+      for (const name of ['NATIVE_APP', 'WEBVIEW_5191.3']) {
+        it(`protects explicit ${name} from a stale attachment failure`, async function () {
+          const {driver, initial, confirm, bind, reject, selected} = startAttachment();
+          await confirm();
+          await driver.setContext(name);
+          bind();
+          reject(new Error('stale selection'));
+          await initial;
+          assert.equal(driver.curContext, name === 'NATIVE_APP' ? null : '5191.3');
+          assert.deepEqual(selected, [3]);
+          assert.equal(driver.selectingNewPage, false);
+        });
+      }
+
       it('respects explicit re-selection of a blank page even when it becomes an extension', async function () {
         const {driver, selected} = setup();
         await driver.onPageChange({appIdKey, pageArray: [parent, {...extension, url: 'about:blank'}]});

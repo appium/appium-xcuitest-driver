@@ -237,7 +237,10 @@ export async function mobileGetContexts(this: XCUITestDriver, waitForWebviewMs: 
 
 function cancelSafariSelection(driver: XCUITestDriver): void {
   driver._pendingSafariPages = undefined;
-  driver._provisionalSafariPage = undefined;
+  if (driver._provisionalSafariPage) {
+    driver.selectingNewPage = false;
+    driver._provisionalSafariPage = undefined;
+  }
 }
 
 /**
@@ -256,6 +259,7 @@ export async function onPageChange(
     const provisional = this._provisionalSafariPage;
     if (provisional?.context.startsWith(`${pageChangeNotification.appIdKey}.`)) {
       provisional.listing = pageChangeNotification;
+      provisional.checkFallback?.();
       return;
     }
     this.log.debug('We are in the middle of selecting a page, ignoring');
@@ -398,10 +402,10 @@ export async function onPageChange(
   }
 
   if (util.hasValue(newPage)) {
-    this.selectingNewPage = true;
     const oldContext = this.curContext;
     const oldWebviewContext = this._lastWebviewContext;
     cancelSafariSelection(this);
+    this.selectingNewPage = true;
     this.curContext = this._lastWebviewContext = `${appIdKey}.${newPage}`;
     if (isSafari && candidate?.url === 'about:blank') {
       this._provisionalSafariPage = {
@@ -418,22 +422,125 @@ export async function onPageChange(
               ],
       };
     }
+    const selection = this._provisionalSafariPage;
+    const stillCurrent = () => !selection || this._provisionalSafariPage === selection;
     try {
-      await this.remote.selectPage(appIdKey, parseInt(newPage, 10));
-      await notifyBiDiContextChange.bind(this)();
+      const pageId = parseInt(newPage, 10);
+      let returning = false;
+      if (selection && selection.alternatives.length === 1 && !replacement && current) {
+        const {attached, fallback, ready} = selectBlankPage(this, selection, appIdKey, pageId, curPageIdKey);
+        if ((await Promise.race([attached, fallback])) === true) {
+          // Revalidate in this turn, before replaying the latest listing synchronously.
+          if (ready()) {
+            returning = true;
+            void observeAttachment(this, attached);
+          } else {
+            await attached;
+          }
+        }
+      } else {
+        await this.remote.selectPage(appIdKey, pageId);
+      }
+      if (!returning && stillCurrent()) {
+        await notifyBiDiContextChange.bind(this)();
+      }
     } catch (e: any) {
       this.log.warn(`Failed to select page: ${e.message}`);
-      this._provisionalSafariPage = undefined;
+      if (!stillCurrent()) {
+        return;
+      }
       this.curContext = oldContext;
       this._lastWebviewContext = oldWebviewContext;
-    } finally {
       this.selectingNewPage = false;
+      this._provisionalSafariPage = undefined;
+      return;
+    } finally {
+      delete selection?.checkFallback;
+      if (stillCurrent()) {
+        this.selectingNewPage = false;
+      }
+    }
+    if (!stillCurrent()) {
+      return;
     }
     const deferred = this._provisionalSafariPage?.listing;
     if (deferred) {
       delete this._provisionalSafariPage?.listing;
       await this.onPageChange(deferred);
     }
+  }
+}
+
+type SafariSelection = NonNullable<XCUITestDriver['_provisionalSafariPage']>;
+
+// Older debuggers ignore the optional fourth argument and finish selection normally.
+type SelectWithFallback = (
+  app: string,
+  page: number,
+  skipReadyCheck: boolean,
+  fallback: {pageIdKey: string; onTargetBound: (canReturn: () => boolean) => void},
+) => Promise<void>;
+
+/** Only the original opener can be selected before attachment finishes. */
+function canReturnToOpener(driver: XCUITestDriver, selection: SafariSelection, app: string, opener: string): boolean {
+  const pages = selection.listing?.pageArray;
+  if (!pages || driver._provisionalSafariPage !== selection || driver.curContext !== selection.context) {
+    return false;
+  }
+  let confirmed = false;
+  let eligible = false;
+  for (const page of pages) {
+    const context = `${app}.${page.id}`;
+    if (context === selection.context) {
+      confirmed = SAFARI_EXTENSION_URL.test(page.url);
+    } else if (String(page.id) === opener) {
+      eligible =
+        !SAFARI_EXTENSION_URL.test(page.url) &&
+        !isRecognizedSafariBlank(page) &&
+        !isUrlIgnored(page.url, driver.opts.safariIgnoreWebHostnames);
+    } else if (!driver.contexts.includes(context)) {
+      // Let the normal ranking logic handle a competing new tab.
+      return false;
+    }
+  }
+  return confirmed && eligible;
+}
+
+/** Stop waiting when both the URL and the target binding allow a safe return, in either order. */
+function selectBlankPage(
+  driver: XCUITestDriver,
+  selection: SafariSelection,
+  app: string,
+  page: number,
+  opener: string,
+) {
+  const remote = driver.remote;
+  const select: SelectWithFallback = remote.selectPage.bind(remote);
+  let bound: (() => boolean) | undefined;
+  const ready = () => driver._remote === remote && bound?.() && canReturnToOpener(driver, selection, app, opener);
+  const fallback = new Promise<boolean>((resolve) => {
+    selection.checkFallback = () => {
+      if (ready()) {
+        resolve(true);
+      }
+    };
+  });
+  const attached = select(app, page, false, {
+    pageIdKey: opener,
+    onTargetBound(canReturn) {
+      bound = canReturn;
+      selection.checkFallback?.();
+    },
+  });
+  return {attached, fallback, ready};
+}
+
+// The RPC client retains its per-page lock until initialization settles.
+async function observeAttachment(driver: XCUITestDriver, attached: Promise<void>): Promise<void> {
+  try {
+    await attached;
+  } catch (e: any) {
+    driver.log.warn(`Background page attachment failed: ${e.message}`);
   }
 }
 

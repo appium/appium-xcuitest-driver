@@ -83,12 +83,19 @@ Repeated listings do not restart the timer. A custom Inspector override can
 therefore delay selection of an ordinary blank tab by up to 500 ms.
 
 The 500 ms limit applies to waiting for a listing. Attaching Web Inspector
-to the selected page can take longer. If a blank page turns out to be an
-extension during attachment, the driver saves the latest listing and checks
-it when selection finishes. It tries the other new tabs, then the previous
-page. A temporary change of automation context can therefore outlast the
-500 ms wait even when the visible tab stays the same. An explicit selection
-takes precedence over pending automatic selection and correction.
+can take longer. If an automatically selected blank page resolves to an
+extension during attachment, the driver checks the latest listing for other
+new tabs and then the opener. Explicit selection takes precedence.
+
+With a compatible Remote Debugger, the driver can return to the opener
+while the extension finishes attaching. This requires a single fallback,
+a confirmed extension URL, a bound and unpaused target, and the same
+connected opener. The URL and target can arrive in either order. The
+driver keeps the Inspector connection open, so the extension remains
+available for explicit selection. With an older debugger, a competing
+new tab or an uncertain target binding, the driver waits for attachment
+to finish before processing the saved listing. The automation context can
+temporarily change even when the visible tab stays the same.
 
 ### Automatically entering the web view context on session start
 

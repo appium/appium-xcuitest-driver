@@ -301,7 +301,12 @@ export class XCUITestDriver
   /** New Safari pages whose URLs are still ambiguous in the current Inspector listing. */
   _pendingSafariPages?: {ids: Set<string>; deadline: number};
   /** An automatically selected blank page can turn out to belong to an extension. */
-  _provisionalSafariPage?: {context: string; alternatives: string[]; listing?: PageChangeNotification};
+  _provisionalSafariPage?: {
+    context: string;
+    alternatives: string[];
+    listing?: PageChangeNotification;
+    checkFallback?: () => void;
+  };
   contexts: string[] = [];
   curContext: string | null = null;
   /** The last selected webview, which keeps owning the Safari log streams after a switch to native. */
@@ -1284,6 +1289,7 @@ export class XCUITestDriver
     this.jwpProxyActive = false;
     this.proxyReqRes = null;
     this.safari = false;
+    this.selectingNewPage = false;
     this._pendingSafariPages = undefined;
     this._provisionalSafariPage = undefined;
     this.cachedWdaStatus = null;
