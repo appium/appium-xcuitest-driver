@@ -90,11 +90,38 @@ describe('lock commands', function () {
   });
 
   it('lock should delay by seconds * 1000 and then unlock', async function () {
-    await driver.lock('2.5');
+    const unlockSpy = sinon.spy(driver, 'unlock');
+    let resolveDelay!: () => void;
+    let markDelayStarted!: () => void;
+    const delayStarted = new Promise<void>((resolve) => {
+      markDelayStarted = resolve;
+    });
+    const delayPromise = new Promise<void>((resolve) => {
+      resolveDelay = resolve;
+    });
+    delayStub.callsFake(() => {
+      markDelayStarted();
+      return delayPromise;
+    });
 
-    assert.strictEqual(delayStub.calledOnceWithExactly(2500), true);
-    assert.strictEqual(proxyStub.callCount, 2);
-    assert.deepStrictEqual(proxyStub.firstCall.args, ['/wda/lock', 'POST']);
-    assert.deepStrictEqual(proxyStub.secondCall.args, ['/wda/unlock', 'POST']);
+    try {
+      const lockPromise = driver.lock('2.5');
+      await delayStarted;
+
+      assert.strictEqual(delayStub.calledOnceWithExactly(2500), true);
+      assert.strictEqual(proxyStub.calledOnceWithExactly('/wda/lock', 'POST'), true);
+      assert.strictEqual(unlockSpy.called, false);
+      assert.strictEqual(proxyStub.calledWithExactly('/wda/unlock', 'POST'), false);
+
+      resolveDelay();
+      await lockPromise;
+
+      assert.strictEqual(unlockSpy.calledOnce, true);
+      assert.strictEqual(proxyStub.callCount, 2);
+      assert.deepStrictEqual(proxyStub.secondCall.args, ['/wda/unlock', 'POST']);
+    } finally {
+      delayStub.resetBehavior();
+      delayStub.resolves();
+    }
   });
 });
