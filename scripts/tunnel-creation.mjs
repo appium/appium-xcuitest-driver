@@ -66,8 +66,6 @@ class TunnelCreator {
     this._establishedTunnelsByUdid = new Map();
     /** @type {Map<string, () => void>} */
     this._lifecycleWatchStopByUdid = new Map();
-    /** @type {Array<() => void>} */
-    this._registryWatcherStops = [];
     /** @type {Map<string, Promise<void>>} */
     this._reconnectTasks = new Map();
     /** @type {Map<string, import('appium-ios-remotexpc').AppleTVTunnelService>} */
@@ -86,6 +84,10 @@ class TunnelCreator {
 
   get registryServer() {
     return this._registryServer;
+  }
+
+  get establishedTunnels() {
+    return [...this._establishedTunnelsByUdid.values()];
   }
 
   set tunnelRegistryPort(port) {
@@ -151,10 +153,9 @@ class TunnelCreator {
       log.warn(`${message}: ${wrapped.message}`);
     };
 
-    while (this._registryWatcherStops.length > 0) {
-      const stop = this._registryWatcherStops.pop();
+    for (const stop of this._lifecycleWatchStopByUdid.values()) {
       try {
-        stop?.();
+        stop();
       } catch (err) {
         recordCleanupError('Failed to stop tunnel registry watcher', /** @type {Error} */ (err));
       }
@@ -215,6 +216,21 @@ class TunnelCreator {
       void closeTunnelQuietly(previous.tunnelConnection);
     }
     this._establishedTunnelsByUdid.set(udid, result);
+  }
+
+  /**
+   * Closes the tunnel of a single device and stops tracking it.
+   *
+   * @param {string} udid
+   * @returns {Promise<void>}
+   */
+  async closeEstablishedTunnel(udid) {
+    this._stopLifecycleWatch(udid);
+    const established = this._establishedTunnelsByUdid.get(udid);
+    this._establishedTunnelsByUdid.delete(udid);
+    if (established) {
+      await closeTunnelQuietly(established.tunnelConnection);
+    }
   }
 
   /**
@@ -572,9 +588,53 @@ class TunnelCreator {
         }
       },
     });
-    this._registryWatcherStops.push(stop);
     this._lifecycleWatchStopByUdid.set(udid, stop);
     return true;
+  }
+
+  /**
+   * Publishes the given tunnels. A tunnel which fails to publish is closed and handed over to the reconnect logic.
+   *
+   * @param {EstablishedTunnel[]} results
+   * @returns {Promise<EstablishedTunnel[]>} The published results
+   * @throws {Error} If publishing failed and no tunnel was published
+   */
+  async publishTunnels(results) {
+    /** @type {EstablishedTunnel[]} */
+    const publishedResults = [];
+    /** @type {string[]} */
+    const failedUdids = [];
+    for (const result of results) {
+      const udid = getTunnelUdid(result);
+      // An Apple TV may be found under several identifiers, and only its last tunnel is still open
+      if (this._establishedTunnelsByUdid.get(udid) !== result) {
+        continue;
+      }
+      this.attachTunnelRegistryLifecycleWatch(result, async ({udid: droppedUdid}) => {
+        this._reconnectTunnelByUdid(droppedUdid);
+      });
+      try {
+        const published = await this.publishDiscoveredTunnelEntry(result);
+        if (published) {
+          publishedResults.push(result);
+        }
+      } catch (err) {
+        log.warn(`Failed to publish the tunnel for ${udid}: ${/** @type {Error} */ (err)?.message ?? err}`);
+        // The reconnect logic might have replaced the tunnel in the meantime
+        if (this._establishedTunnelsByUdid.get(udid) === result) {
+          failedUdids.push(udid);
+          await this.closeEstablishedTunnel(udid);
+        }
+      }
+    }
+
+    if (publishedResults.length === 0 && failedUdids.length > 0) {
+      throw new Error('None of the created tunnels could be published');
+    }
+    for (const udid of failedUdids) {
+      this._reconnectTunnelByUdid(udid);
+    }
+    return publishedResults;
   }
 
   /**
@@ -633,6 +693,7 @@ class TunnelCreator {
             }
           } catch (retryErr) {
             log.warn(`Failed to recreate tunnel for ${udid}: ${/** @type {Error} */ (retryErr)?.message ?? retryErr}`);
+            await this.closeEstablishedTunnel(udid);
           }
         }
       } catch (taskErr) {
@@ -696,7 +757,7 @@ async function closeTunnelQuietly(tunnelConnection) {
   try {
     await tunnelConnection.closer();
   } catch {
-    // superseded tunnel may already be stopped
+    // the tunnel may already be stopped
   }
 }
 
@@ -957,7 +1018,8 @@ async function main() {
         name: 'disconnect-retry-max-attempts',
         arg: '<count>',
         description:
-          'Max tunnel recreation attempts after unexpected disconnect: 0 = unlimited; omit to disable retries',
+          'Max tunnel recreation attempts after unexpected disconnect or failed service discovery at startup: ' +
+          '0 = unlimited; omit to disable retries',
         parse: (value) => parseNonNegativeIntegerOption(value, 'disconnect retry max attempts'),
       },
       {
@@ -1102,22 +1164,12 @@ async function main() {
       return;
     }
 
-    const publishedResults = [];
-    for (const result of successfulResults) {
-      tunnelCreator.attachTunnelRegistryLifecycleWatch(result, async ({udid}) => {
-        tunnelCreator._reconnectTunnelByUdid(udid);
-      });
-      const published = await tunnelCreator.publishDiscoveredTunnelEntry(result);
-      if (published) {
-        publishedResults.push(result);
-      }
-    }
+    const publishedResults = await tunnelCreator.publishTunnels(successfulResults);
 
-    const successfulUsb = usbResults.filter((r) => r.success);
-    const successfulAppleTV = appletvResults.filter((r) => r.success);
+    const {establishedTunnels} = tunnelCreator;
     log.info('\n=== TUNNEL CREATION SUMMARY ===');
-    log.info(`USB tunnels: ${successfulUsb.length}`);
-    log.info(`Apple TV (WiFi) tunnels: ${successfulAppleTV.length}`);
+    log.info(`USB tunnels: ${establishedTunnels.filter(({kind}) => kind === 'usb').length}`);
+    log.info(`Apple TV (WiFi) tunnels: ${establishedTunnels.filter(({kind}) => kind === 'appletv').length}`);
     log.info(`Published tunnels: ${publishedResults.length}`);
 
     log.info('\n📁 Tunnel registry API:');
