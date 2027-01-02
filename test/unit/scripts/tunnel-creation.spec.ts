@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, it, mock} from 'node:test';
 import {pathToFileURL} from 'node:url';
 
 import * as remotexpc from 'appium-ios-remotexpc';
+import {logger} from 'appium/support.js';
 import {waitForCondition} from 'asyncbox';
 import sinon from 'sinon';
 
@@ -88,11 +89,15 @@ describe('scripts/tunnel-creation', () => {
   it('keeps the tunnels of other devices if the service discovery of one device fails', async () => {
     discoverServices.withArgs('bad').rejects(new Error('ECONNREFUSED'));
 
+    const info = sinon.spy(logger.getLogger().unwrap(), 'info');
+
     await runScript();
 
     sinon.assert.notCalled(exit);
     assert.deepEqual(getPublishedUdids(), ['good']);
     assert.deepEqual(closedTunnels, ['bad']);
+    sinon.assert.calledWith(info, 'TunnelCreation', 'USB tunnels: 1');
+    sinon.assert.calledWith(info, 'TunnelCreation', 'Published tunnels: 1');
   });
 
   it('recreates the tunnel of the failed device if retries are enabled', async () => {
@@ -104,6 +109,17 @@ describe('scripts/tunnel-creation', () => {
     sinon.assert.notCalled(exit);
     assert.deepEqual(getPublishedUdids(), ['bad', 'good']);
     assert.deepEqual(closedTunnels, ['bad']);
+  });
+
+  it('closes each recreated tunnel which could not be published', async () => {
+    discoverServices.withArgs('bad').rejects(new Error('ECONNREFUSED'));
+
+    await runScript('--disconnect-retry-max-attempts', '2', '--disconnect-retry-interval-ms', '1');
+    await waitForCondition(() => closedTunnels.length === 3, {waitMs: 5000, intervalMs: 5});
+
+    sinon.assert.notCalled(exit);
+    assert.deepEqual(getPublishedUdids(), ['good']);
+    assert.deepEqual(closedTunnels, ['bad', 'bad', 'bad']);
   });
 
   it('exits with an error if no tunnel could be published', async () => {

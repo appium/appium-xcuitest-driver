@@ -88,6 +88,10 @@ class TunnelCreator {
     return this._registryServer;
   }
 
+  get establishedTunnels() {
+    return [...this._establishedTunnelsByUdid.values()];
+  }
+
   set tunnelRegistryPort(port) {
     this._tunnelRegistryPort = port;
   }
@@ -593,6 +597,44 @@ class TunnelCreator {
   }
 
   /**
+   * Publishes the given tunnels. A tunnel which fails to publish is closed and handed over to the reconnect logic.
+   *
+   * @param {EstablishedTunnel[]} results
+   * @returns {Promise<EstablishedTunnel[]>} The published results
+   * @throws {Error} If publishing failed and no tunnel was published
+   */
+  async publishTunnels(results) {
+    /** @type {EstablishedTunnel[]} */
+    const publishedResults = [];
+    /** @type {string[]} */
+    const failedUdids = [];
+    for (const result of results) {
+      this.attachTunnelRegistryLifecycleWatch(result, async ({udid}) => {
+        this._reconnectTunnelByUdid(udid);
+      });
+      try {
+        const published = await this.publishDiscoveredTunnelEntry(result);
+        if (published) {
+          publishedResults.push(result);
+        }
+      } catch (err) {
+        const udid = getTunnelUdid(result);
+        log.warn(`Failed to publish the tunnel for ${udid}: ${/** @type {Error} */ (err)?.message ?? err}`);
+        failedUdids.push(udid);
+        await this.closeEstablishedTunnel(udid);
+      }
+    }
+
+    if (publishedResults.length === 0 && failedUdids.length > 0) {
+      throw new Error('None of the created tunnels could be published');
+    }
+    for (const udid of failedUdids) {
+      this._reconnectTunnelByUdid(udid);
+    }
+    return publishedResults;
+  }
+
+  /**
    * @param {string} udid
    */
   _reconnectTunnelByUdid(udid) {
@@ -648,6 +690,7 @@ class TunnelCreator {
             }
           } catch (retryErr) {
             log.warn(`Failed to recreate tunnel for ${udid}: ${/** @type {Error} */ (retryErr)?.message ?? retryErr}`);
+            await this.closeEstablishedTunnel(udid);
           }
         }
       } catch (taskErr) {
@@ -972,7 +1015,8 @@ async function main() {
         name: 'disconnect-retry-max-attempts',
         arg: '<count>',
         description:
-          'Max tunnel recreation attempts after unexpected disconnect: 0 = unlimited; omit to disable retries',
+          'Max tunnel recreation attempts after unexpected disconnect or failed service discovery at startup: ' +
+          '0 = unlimited; omit to disable retries',
         parse: (value) => parseNonNegativeIntegerOption(value, 'disconnect retry max attempts'),
       },
       {
@@ -1117,38 +1161,12 @@ async function main() {
       return;
     }
 
-    const publishedResults = [];
-    /** @type {string[]} */
-    const failedUdids = [];
-    for (const result of successfulResults) {
-      tunnelCreator.attachTunnelRegistryLifecycleWatch(result, async ({udid}) => {
-        tunnelCreator._reconnectTunnelByUdid(udid);
-      });
-      try {
-        const published = await tunnelCreator.publishDiscoveredTunnelEntry(result);
-        if (published) {
-          publishedResults.push(result);
-        }
-      } catch (err) {
-        const udid = getTunnelUdid(result);
-        log.warn(`Failed to publish the tunnel for ${udid}: ${/** @type {Error} */ (err)?.message ?? err}`);
-        failedUdids.push(udid);
-        await tunnelCreator.closeEstablishedTunnel(udid);
-      }
-    }
+    const publishedResults = await tunnelCreator.publishTunnels(successfulResults);
 
-    if (publishedResults.length === 0 && failedUdids.length > 0) {
-      throw new Error('None of the created tunnels could be published');
-    }
-    for (const udid of failedUdids) {
-      tunnelCreator._reconnectTunnelByUdid(udid);
-    }
-
-    const successfulUsb = usbResults.filter((r) => r.success);
-    const successfulAppleTV = appletvResults.filter((r) => r.success);
+    const {establishedTunnels} = tunnelCreator;
     log.info('\n=== TUNNEL CREATION SUMMARY ===');
-    log.info(`USB tunnels: ${successfulUsb.length}`);
-    log.info(`Apple TV (WiFi) tunnels: ${successfulAppleTV.length}`);
+    log.info(`USB tunnels: ${establishedTunnels.filter(({kind}) => kind === 'usb').length}`);
+    log.info(`Apple TV (WiFi) tunnels: ${establishedTunnels.filter(({kind}) => kind === 'appletv').length}`);
     log.info(`Published tunnels: ${publishedResults.length}`);
 
     log.info('\n📁 Tunnel registry API:');
